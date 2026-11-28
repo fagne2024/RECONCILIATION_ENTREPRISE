@@ -338,7 +338,10 @@
             <td>{{ item.env || 'BO' }}</td>
             <td class="type-decalage-cell">
               <select
-                class="statut-select"
+                class="type-decalage-select"
+                [class.type-decalage--bo]="item.typeDecalage === 'JM1_BO' || item.typeDecalage === 'JP1_BO'"
+                [class.type-decalage--partenaire]="item.typeDecalage === 'JM1_PARTENAIRE' || item.typeDecalage === 'JP1_PARTENAIRE'"
+                [attr.aria-label]="'EBS.typeDecalage.label' | translate"
                 [ngModel]="item.typeDecalage || ''"
                 (ngModelChange)="onTypeDecalageChange(item, $event)"
                 [title]="'EBS.typeDecalage.title' | translate"
