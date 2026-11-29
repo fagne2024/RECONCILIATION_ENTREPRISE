@@ -1,6 +1,6 @@
 import {
   releveCorrespondanceDecalage,
-  releveIdsCorrespondancesAOk,
+  releveMisesAJourCorrespondances,
   releveEcartsBoJm1,
   releveEcartsBoJp1,
   releveEcartsJm1,
@@ -98,7 +98,7 @@ describe('releveCorrespondanceDecalage', () => {
   });
 });
 
-describe('releveIdsCorrespondancesAOk', () => {
+describe('releveMisesAJourCorrespondances', () => {
   it("passe à OK les lignes typées des deux côtés d'une correspondance parfaite encore en cours", () => {
     const base = { service: 'SVC', pays: 'CM', envCode: 'BET', env: 'PARTENAIRE' };
     const scope = { date: '2026-11-23', service: 'SVC', country: 'CM', env: 'BET' };
@@ -113,6 +113,13 @@ describe('releveIdsCorrespondancesAOk', () => {
       releveCorrespondanceDecalage(ecarts, { ...scope, date: '2026-11-24' }, 'JM1_PARTENAIRE'),
       releveCorrespondanceDecalage(ecarts, scope, 'JP1_BO')
     ];
-    expect(releveIdsCorrespondancesAOk(c)).toEqual([1]);
+    // ligne 2 déjà OK mais sans token : reçoit aussi le token commun
+    expect(releveMisesAJourCorrespondances(c, 1000)).toEqual([
+      { id: 1, statut: 'OK', token: 'LINK-1000-1-2' },
+      { id: 2, statut: 'OK', token: 'LINK-1000-1-2' }
+    ]);
+    // token existant réutilisé ; lignes déjà à jour non renvoyées
+    const avecToken = ecarts.map(e => (e.id === 2 ? { ...e, token: 'TK-42' } : e.id === 1 ? { ...e, statut: 'OK', token: 'TK-42' } : e));
+    expect(releveMisesAJourCorrespondances([releveCorrespondanceDecalage(avecToken, scope, 'JP1_PARTENAIRE')])).toEqual([]);
   });
 });

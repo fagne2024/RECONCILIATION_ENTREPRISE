@@ -29,7 +29,7 @@ import {
     CorrespondanceDecalage,
     releveCorrespondanceDecalage,
     normalizeTypeDecalage,
-    releveIdsCorrespondancesAOk,
+    releveMisesAJourCorrespondances,
     TypeDecalage,
     releveEcartsBoJm1,
     releveEcartsBoJp1,
@@ -13171,17 +13171,17 @@ reportData: ReconciliationReportData[] = [];
         for (const type of ['JP1_PARTENAIRE', 'JM1_PARTENAIRE', 'JP1_BO', 'JM1_BO'] as TypeDecalage[]) {
             this.releveCorrespondances[type] = releveCorrespondanceDecalage(ecartData, scope, type);
         }
-        // Correspondance parfaite : les lignes typées des deux côtés passent à OK.
-        const idsOk = releveIdsCorrespondancesAOk(Object.values(this.releveCorrespondances));
-        if (idsOk.length > 0) {
+        // Correspondance parfaite : les lignes typées des deux côtés passent à OK avec un token commun.
+        const majs = releveMisesAJourCorrespondances(Object.values(this.releveCorrespondances));
+        if (majs.length > 0) {
             try {
-                await firstValueFrom(
-                    this.ecartBoSummaryService.applyStatusLinkUpdates(idsOk.map(id => ({ id, statut: 'OK' })))
-                );
-                const ok = new Set(idsOk);
+                await firstValueFrom(this.ecartBoSummaryService.applyStatusLinkUpdates(majs));
+                const parId = new Map(majs.map(m => [m.id, m]));
                 ecartData.forEach(e => {
-                    if (e.id != null && ok.has(e.id)) {
+                    const m = e.id != null ? parId.get(e.id) : undefined;
+                    if (m) {
                         e.statut = 'OK';
+                        e.token = m.token;
                     }
                 });
             } catch (err) {

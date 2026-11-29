@@ -15,7 +15,7 @@ import {
   normalizeTypeDecalage,
   ReleveEcartLigne,
   releveCorrespondanceDecalage,
-  releveIdsCorrespondancesAOk,
+  releveMisesAJourCorrespondances,
   releveLendemain,
   releveVeille,
   releveYmd,
@@ -1167,22 +1167,27 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
    * passent à OK, y compris la contrepartie hors des filtres affichés.
    */
   private async passerCorrespondancesParfaitesAOk(correspondances: Array<CorrespondanceDecalage | null | undefined>): Promise<void> {
-    const ids = releveIdsCorrespondancesAOk(correspondances);
-    if (ids.length === 0) {
+    const majs = releveMisesAJourCorrespondances(correspondances);
+    if (majs.length === 0) {
       return;
     }
-    await firstValueFrom(this.ecartBoSummaryService.applyStatusLinkUpdates(ids.map(id => ({ id, statut: 'OK' }))));
-    const idsOk = new Set(ids);
+    await firstValueFrom(this.ecartBoSummaryService.applyStatusLinkUpdates(majs));
+    const parId = new Map(majs.map(m => [m.id, m]));
     for (const item of this.summaryItems) {
-      if (item.id != null && idsOk.has(item.id)) {
+      const m = item.id != null ? parId.get(item.id) : undefined;
+      if (m) {
         item.statut = 'ok';
+        item.token = m.token;
         (item as any).__originalStatut = 'ok';
+        (item as any).__originalToken = m.token;
       }
     }
     for (const c of correspondances) {
       c?.lignesTypees.forEach(l => {
-        if (l.id != null && idsOk.has(l.id)) {
+        const m = l.id != null ? parId.get(l.id) : undefined;
+        if (m) {
           (l as any).statut = 'OK';
+          (l as any).token = m.token;
         }
       });
     }

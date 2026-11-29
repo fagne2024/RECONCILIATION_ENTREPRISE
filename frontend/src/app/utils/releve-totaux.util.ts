@@ -233,22 +233,46 @@ export function releveStatutOk(statut?: string | null): boolean {
   return (statut || '').trim().toUpperCase() === 'OK';
 }
 
+/** Mise à jour d'une ligne typée en correspondance parfaite : statut OK + token commun. */
+export interface MiseAJourCorrespondance {
+  id: number;
+  statut: 'OK';
+  token: string;
+}
+
 /**
- * Ids des lignes typées à passer à OK : correspondance parfaite et statut encore « en cours ».
- * Une ligne n'apparaît qu'une fois même si elle sert à plusieurs correspondances.
+ * Correspondance parfaite : les lignes typées des deux côtés passent à OK et partagent un même
+ * token (celui déjà porté par l'une d'elles, sinon un nouveau LINK-…). Ne renvoie que les lignes
+ * à modifier ; une ligne n'apparaît qu'une fois même si elle sert à plusieurs correspondances.
  */
-export function releveIdsCorrespondancesAOk(
-  correspondances: Array<CorrespondanceDecalage | null | undefined>
-): number[] {
-  const ids = new Set<number>();
+export function releveMisesAJourCorrespondances(
+  correspondances: Array<CorrespondanceDecalage | null | undefined>,
+  maintenant: number = Date.now()
+): MiseAJourCorrespondance[] {
+  const parId = new Map<number, MiseAJourCorrespondance>();
+  const groupesVus = new Set<string>();
   for (const c of correspondances) {
     if (c?.statut !== 'parfaite') continue;
-    for (const l of c.lignesTypees) {
-      const st = (l as ReleveEcartLigne & { statut?: string | null }).statut;
-      if (l.id != null && l.id > 0 && !releveStatutOk(st)) ids.add(l.id);
+    const lignes = c.lignesTypees.filter(l => l.id != null && l.id > 0) as Array<
+      ReleveEcartLigne & { id: number; statut?: string | null; token?: string | null }
+    >;
+    const ids = [...new Set(lignes.map(l => l.id))].sort((a, b) => a - b);
+    const cle = ids.join('-');
+    if (ids.length === 0 || groupesVus.has(cle)) continue;
+    groupesVus.add(cle);
+    const tokens = lignes.map(l => (l.token || '').trim()).filter(t => t.length > 0);
+    const token =
+      ids.map(id => parId.get(id)?.token).find(t => !!t) ||
+      tokens.find(t => !t.startsWith('LINK-')) ||
+      tokens[0] ||
+      `LINK-${maintenant}-${cle}`;
+    for (const l of lignes) {
+      if (!releveStatutOk(l.statut) || (l.token || '').trim() !== token) {
+        parId.set(l.id, { id: l.id, statut: 'OK', token });
+      }
     }
   }
-  return [...ids];
+  return [...parId.values()];
 }
 
 /** Lendemain calendaire d'une date YYYY-MM-DD (sans décalage UTC). */
