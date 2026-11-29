@@ -24,6 +24,7 @@ export function normalizeTypeDecalage(v: string | null | undefined): TypeDecalag
 
 /** Ligne du Résumé écarts BO (ecart_bo_summary) utilisée par le relevé. */
 export interface ReleveEcartLigne {
+  id?: number | null;
   dateTransaction: string;
   service?: string | null;
   pays?: string | null;
@@ -227,6 +228,29 @@ export function releveTotaux(
   return { rapport, jp1, jm1, bo, partenaire };
 }
 
+/** Statut d'une ligne déjà à OK (OK / ok). */
+export function releveStatutOk(statut?: string | null): boolean {
+  return (statut || '').trim().toUpperCase() === 'OK';
+}
+
+/**
+ * Ids des lignes typées à passer à OK : correspondance parfaite et statut encore « en cours ».
+ * Une ligne n'apparaît qu'une fois même si elle sert à plusieurs correspondances.
+ */
+export function releveIdsCorrespondancesAOk(
+  correspondances: Array<CorrespondanceDecalage | null | undefined>
+): number[] {
+  const ids = new Set<number>();
+  for (const c of correspondances) {
+    if (c?.statut !== 'parfaite') continue;
+    for (const l of c.lignesTypees) {
+      const st = (l as ReleveEcartLigne & { statut?: string | null }).statut;
+      if (l.id != null && l.id > 0 && !releveStatutOk(st)) ids.add(l.id);
+    }
+  }
+  return [...ids];
+}
+
 /** Lendemain calendaire d'une date YYYY-MM-DD (sans décalage UTC). */
 export function releveLendemain(ymd: string): string {
   const m = releveYmd(ymd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -255,6 +279,8 @@ export interface CorrespondanceDecalage {
   typeContrepartie: TypeDecalage;
   dateContrepartie: string;
   contrepartie: ReleveSomme;
+  /** Lignes typées des deux côtés (à passer à OK quand la correspondance est parfaite). */
+  lignesTypees: ReleveEcartLigne[];
 }
 
 const CONTREPARTIE: Record<TypeDecalage, TypeDecalage> = {
@@ -264,16 +290,16 @@ const CONTREPARTIE: Record<TypeDecalage, TypeDecalage> = {
   JM1_BO: 'JP1_BO'
 };
 
-function releveSommeDuType(ecarts: ReleveEcartLigne[], scope: ReleveScope, type: TypeDecalage): ReleveSomme {
+function releveLignesDuType(ecarts: ReleveEcartLigne[], scope: ReleveScope, type: TypeDecalage): ReleveEcartLigne[] {
   switch (type) {
     case 'JP1_PARTENAIRE':
-      return releveSommeEcarts(releveEcartsJp1(ecarts, scope));
+      return releveEcartsJp1(ecarts, scope);
     case 'JM1_PARTENAIRE':
-      return releveSommeEcarts(releveEcartsJm1(ecarts, scope));
+      return releveEcartsJm1(ecarts, scope);
     case 'JP1_BO':
-      return releveSommeEcarts(releveEcartsBoJp1(ecarts, scope));
+      return releveEcartsBoJp1(ecarts, scope);
     case 'JM1_BO':
-      return releveSommeEcarts(releveEcartsBoJm1(ecarts, scope));
+      return releveEcartsBoJm1(ecarts, scope);
   }
 }
 
@@ -295,8 +321,12 @@ export function releveCorrespondanceDecalage(
   const ymd = releveYmd(scope.date);
   const typeContrepartie = CONTREPARTIE[type];
   const dateContrepartie = type.startsWith('JP1') ? releveLendemain(ymd) : releveVeille(ymd);
-  const somme = releveSommeDuType(ecarts, { ...scope, date: ymd }, type);
-  const contrepartie = releveSommeDuType(ecarts, { ...scope, date: dateContrepartie }, typeContrepartie);
+  const lignes = releveLignesDuType(ecarts, { ...scope, date: ymd }, type);
+  const lignesContrepartie = releveLignesDuType(ecarts, { ...scope, date: dateContrepartie }, typeContrepartie);
+  const somme = releveSommeEcarts(lignes);
+  const contrepartie = releveSommeEcarts(lignesContrepartie);
+  // Les anciennes lignes sans type comptent dans les sommes mais leur statut n'est pas touché.
+  const lignesTypees = [...lignes, ...lignesContrepartie].filter(e => !!normalizeTypeDecalage(e.typeDecalage));
   if (sommeVide(somme) && sommeVide(contrepartie)) {
     return null;
   }
@@ -308,5 +338,5 @@ export function releveCorrespondanceDecalage(
   } else {
     statut = 'ecart';
   }
-  return { statut, type, somme, typeContrepartie, dateContrepartie, contrepartie };
+  return { statut, type, somme, typeContrepartie, dateContrepartie, contrepartie, lignesTypees };
 }

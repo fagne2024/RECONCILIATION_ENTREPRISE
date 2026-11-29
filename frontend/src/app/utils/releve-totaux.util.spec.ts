@@ -1,5 +1,6 @@
 import {
   releveCorrespondanceDecalage,
+  releveIdsCorrespondancesAOk,
   releveEcartsBoJm1,
   releveEcartsBoJp1,
   releveEcartsJm1,
@@ -94,5 +95,24 @@ describe('releveCorrespondanceDecalage', () => {
     ];
     expect(releveCorrespondanceDecalage(ecarts, scope, 'JM1_BO')?.statut).toBe('absente');
     expect(releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE')).toBeNull();
+  });
+});
+
+describe('releveIdsCorrespondancesAOk', () => {
+  it("passe à OK les lignes typées des deux côtés d'une correspondance parfaite encore en cours", () => {
+    const base = { service: 'SVC', pays: 'CM', envCode: 'BET', env: 'PARTENAIRE' };
+    const scope = { date: '2026-11-23', service: 'SVC', country: 'CM', env: 'BET' };
+    const ecarts = [
+      { ...base, id: 1, statut: 'EN_COURS', dateTransaction: '2026-11-23', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, id: 2, statut: 'OK', dateTransaction: '2026-11-24', typeDecalage: 'JM1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, id: 3, statut: 'EN_COURS', dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JP1_BO', nombreTransactions: 1, montantTotal: 5 },
+      { ...base, id: 4, statut: 'EN_COURS', dateTransaction: '2026-11-24', env: 'BO', typeDecalage: 'JM1_BO', nombreTransactions: 1, montantTotal: 6 }
+    ];
+    const c = [
+      releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE'),
+      releveCorrespondanceDecalage(ecarts, { ...scope, date: '2026-11-24' }, 'JM1_PARTENAIRE'),
+      releveCorrespondanceDecalage(ecarts, scope, 'JP1_BO')
+    ];
+    expect(releveIdsCorrespondancesAOk(c)).toEqual([1]);
   });
 });

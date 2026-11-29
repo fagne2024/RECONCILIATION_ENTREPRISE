@@ -15,6 +15,7 @@ import {
   normalizeTypeDecalage,
   ReleveEcartLigne,
   releveCorrespondanceDecalage,
+  releveIdsCorrespondancesAOk,
   releveLendemain,
   releveVeille,
   releveYmd,
@@ -1154,10 +1155,38 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
           item.typeDecalage as TypeDecalage
         );
       }
+      await this.passerCorrespondancesParfaitesAOk(typees.map(i => i.correspondance));
     } catch (err) {
       console.error('Erreur chargement des correspondances de décalage:', err);
     }
     this.cdr.markForCheck();
+  }
+
+  /**
+   * Correspondance parfaite (même nombre, même volume) : les lignes typées des deux côtés
+   * passent à OK, y compris la contrepartie hors des filtres affichés.
+   */
+  private async passerCorrespondancesParfaitesAOk(correspondances: Array<CorrespondanceDecalage | null | undefined>): Promise<void> {
+    const ids = releveIdsCorrespondancesAOk(correspondances);
+    if (ids.length === 0) {
+      return;
+    }
+    await firstValueFrom(this.ecartBoSummaryService.applyStatusLinkUpdates(ids.map(id => ({ id, statut: 'OK' }))));
+    const idsOk = new Set(ids);
+    for (const item of this.summaryItems) {
+      if (item.id != null && idsOk.has(item.id)) {
+        item.statut = 'ok';
+        (item as any).__originalStatut = 'ok';
+      }
+    }
+    for (const c of correspondances) {
+      c?.lignesTypees.forEach(l => {
+        if (l.id != null && idsOk.has(l.id)) {
+          (l as any).statut = 'OK';
+        }
+      });
+    }
+    this.applyFilters();
   }
 
   /** Infobulle : contrepartie attendue et sommes des deux côtés. */

@@ -28,6 +28,7 @@ import { countriesMatch, countryNameFromCode } from '../../utils/country-codes.u
 import {
     CorrespondanceDecalage,
     releveCorrespondanceDecalage,
+    releveIdsCorrespondancesAOk,
     TypeDecalage,
     releveEcartsBoJm1,
     releveEcartsBoJp1,
@@ -13079,6 +13080,23 @@ reportData: ReconciliationReportData[] = [];
         // Les écarts J+1 du jour J doivent correspondre aux écarts J-1 du lendemain (même nombre, même volume).
         for (const type of ['JP1_PARTENAIRE', 'JM1_PARTENAIRE', 'JP1_BO', 'JM1_BO'] as TypeDecalage[]) {
             this.releveCorrespondances[type] = releveCorrespondanceDecalage(ecartData, scope, type);
+        }
+        // Correspondance parfaite : les lignes typées des deux côtés passent à OK.
+        const idsOk = releveIdsCorrespondancesAOk(Object.values(this.releveCorrespondances));
+        if (idsOk.length > 0) {
+            try {
+                await firstValueFrom(
+                    this.ecartBoSummaryService.applyStatusLinkUpdates(idsOk.map(id => ({ id, statut: 'OK' })))
+                );
+                const ok = new Set(idsOk);
+                ecartData.forEach(e => {
+                    if (e.id != null && ok.has(e.id)) {
+                        e.statut = 'OK';
+                    }
+                });
+            } catch (err) {
+                console.error('Erreur passage à OK des correspondances parfaites:', err);
+            }
         }
     }
 
