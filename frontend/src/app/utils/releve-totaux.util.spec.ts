@@ -1,4 +1,5 @@
 import {
+  releveCorrespondanceDecalage,
   releveEcartsBoJm1,
   releveEcartsBoJp1,
   releveEcartsJm1,
@@ -65,5 +66,33 @@ describe('releve-totaux.util', () => {
     // Partenaire = BO + J+1 − J-1 + remboursé
     expect(t.partenaire.nombre).toBe(46561 + 4 - 2 + 2);
     expect(t.partenaire.volume).toBeCloseTo(111889362.6 + 1000 - 300 + 20, 2);
+  });
+});
+
+describe('releveCorrespondanceDecalage', () => {
+  const base = { service: 'SVC', pays: 'CM', envCode: 'BET' };
+  const scope = { date: '2026-11-23', service: 'SVC', country: 'CM', env: 'BET' };
+
+  it('J+1 du jour J ↔ J-1 du lendemain : parfaite si nombre et volume identiques', () => {
+    const ecarts = [
+      { ...base, dateTransaction: '2026-11-23', env: 'PARTENAIRE', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, dateTransaction: '2026-11-24', env: 'PARTENAIRE', typeDecalage: 'JM1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JP1_BO', nombreTransactions: 2, montantTotal: 50 },
+      { ...base, dateTransaction: '2026-11-24', env: 'BO', typeDecalage: 'JM1_BO', nombreTransactions: 2, montantTotal: 40 }
+    ];
+    expect(releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE')?.statut).toBe('parfaite');
+    expect(releveCorrespondanceDecalage(ecarts, { ...scope, date: '2026-11-24' }, 'JM1_PARTENAIRE')?.statut).toBe('parfaite');
+    const bo = releveCorrespondanceDecalage(ecarts, scope, 'JP1_BO');
+    expect(bo?.statut).toBe('ecart');
+    expect(bo?.dateContrepartie).toBe('2026-11-24');
+    expect(bo?.contrepartie).toEqual({ nombre: 2, volume: 40 });
+  });
+
+  it('absente sans contrepartie, null sans écart des deux côtés', () => {
+    const ecarts = [
+      { ...base, dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JM1_BO', nombreTransactions: 1, montantTotal: 10 }
+    ];
+    expect(releveCorrespondanceDecalage(ecarts, scope, 'JM1_BO')?.statut).toBe('absente');
+    expect(releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE')).toBeNull();
   });
 });

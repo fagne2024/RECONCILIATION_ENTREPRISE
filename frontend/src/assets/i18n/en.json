@@ -2410,6 +2410,13 @@
       "dateAgenceServicePaysPlateformeBo": "date, branch, service, country, platform (BO/Partner), ENV, number of transactions and total amount",
       "doublonDansVotreSelection": "Duplicate in your selection — {{p0}}",
       "dejaEnregistreN": "Already saved (no. {{p0}}) — {{p1}}"
+    },
+    "correspondance": {
+      "parfaite": "✓ Perfect match",
+      "ecart": "≠ Count / volume gap",
+      "absente": "Counterpart missing",
+      "detail": "{{type}}: {{nombre}} trx / {{volume}} — expected counterpart: {{typeContrepartie}} of {{date}}: {{nombreContrepartie}} trx / {{volumeContrepartie}}",
+      "titre": "Match"
     }
   },
   "FILT": {

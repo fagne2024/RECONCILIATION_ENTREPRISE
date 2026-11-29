@@ -2410,6 +2410,13 @@
       "dateAgenceServicePaysPlateformeBo": "date, agence, service, pays, plateforme (BO/Partenaire), ENV, nombre de transactions et montant total",
       "doublonDansVotreSelection": "Doublon dans votre sélection — {{p0}}",
       "dejaEnregistreN": "Déjà enregistré (n° {{p0}}) — {{p1}}"
+    },
+    "correspondance": {
+      "parfaite": "✓ Correspondance parfaite",
+      "ecart": "≠ Écart nombre / volume",
+      "absente": "Contrepartie absente",
+      "detail": "{{type}} : {{nombre}} trx / {{volume}} — attendu en face : {{typeContrepartie}} du {{date}} : {{nombreContrepartie}} trx / {{volumeContrepartie}}",
+      "titre": "Correspondance"
     }
   },
   "FILT": {

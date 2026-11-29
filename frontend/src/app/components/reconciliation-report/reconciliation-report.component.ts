@@ -26,6 +26,9 @@ import { LoggerService } from '../../services/logger.service';
 import { fixGarbledCharacters } from '../../utils/encoding-fixer';
 import { countriesMatch, countryNameFromCode } from '../../utils/country-codes.util';
 import {
+    CorrespondanceDecalage,
+    releveCorrespondanceDecalage,
+    TypeDecalage,
     releveEcartsBoJm1,
     releveEcartsBoJp1,
     releveEcartsJm1,
@@ -937,7 +940,7 @@ interface AllOkEmailMetrics {
 
                     <!-- Section Trx Partenaire J+1 : synthèse rapport + traité toujours affichée -->
                     <div class="releve-section">
-                        <h5>{{ 'RPT.partnerTrxJ1' | translate }}</h5>
+                        <h5>{{ 'RPT.partnerTrxJ1' | translate }} <span *ngIf="releveCorrespondances.JP1_PARTENAIRE as corr" class="releve-corr" [ngClass]="'releve-corr--' + corr.statut" [title]="getReleveCorrespondanceTitle(corr)">{{ 'EBS.correspondance.' + corr.statut | translate }}</span></h5>
                         <div class="releve-ecart-grid" *ngIf="releveEcartData && releveEcartData.length > 0">
                             <div class="releve-item">
                                 <span class="releve-label">{{ 'RPT.totalCount' | translate }}</span>
@@ -986,7 +989,7 @@ interface AllOkEmailMetrics {
 
                     <!-- Section Données ENV PARTENAIRE J-1 -->
                     <div class="releve-section" *ngIf="releveEcartDataJ1 && releveEcartDataJ1.length > 0">
-                        <h5>{{ 'RPT.partnerTrxJm1' | translate }}</h5>
+                        <h5>{{ 'RPT.partnerTrxJm1' | translate }} <span *ngIf="releveCorrespondances.JM1_PARTENAIRE as corr" class="releve-corr" [ngClass]="'releve-corr--' + corr.statut" [title]="getReleveCorrespondanceTitle(corr)">{{ 'EBS.correspondance.' + corr.statut | translate }}</span></h5>
                         <div class="releve-ecart-grid">
                             <div class="releve-item">
                                 <span class="releve-label">{{ 'RPT.totalCount' | translate }}</span>
@@ -1030,7 +1033,7 @@ interface AllOkEmailMetrics {
 
                     <!-- Sections Trx BO J+1 / J-1 : lignes typées « J+1 BO » / « J-1 BO » sur /ecart-bo-summary (affichage) -->
                     <div class="releve-section" *ngFor="let bloc of releveBlocsBo">
-                        <h5>{{ bloc.titre | translate }}</h5>
+                        <h5>{{ bloc.titre | translate }} <span *ngIf="releveCorrespondances[bloc.type] as corr" class="releve-corr" [ngClass]="'releve-corr--' + corr.statut" [title]="getReleveCorrespondanceTitle(corr)">{{ 'EBS.correspondance.' + corr.statut | translate }}</span></h5>
                         <ng-container *ngIf="bloc.lignes.length > 0; else releveBoVide">
                             <div class="releve-ecart-grid">
                                 <div class="releve-item">
@@ -3130,6 +3133,32 @@ interface AllOkEmailMetrics {
             font-weight: 600;
         }
 
+        .releve-corr {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 1px 8px;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-align: middle;
+            border-radius: 999px;
+            border: 1px solid transparent;
+            cursor: help;
+        }
+        .releve-corr--parfaite {
+            background: var(--color-success-bg);
+            color: var(--color-success-text);
+            border-color: var(--color-success-border);
+        }
+        .releve-corr--ecart {
+            background: var(--color-warning-bg);
+            color: var(--color-warning-text);
+            border-color: var(--color-warning-border);
+        }
+        .releve-corr--absente {
+            background: var(--color-error-bg);
+            color: var(--color-error-text);
+            border-color: var(--color-error-border);
+        }
         .releve-no-data {
             color: var(--color-text-muted);
             font-style: italic;
@@ -4462,7 +4491,9 @@ reportData: ReconciliationReportData[] = [];
     releveEcartDataBoJp1: any[] = [];
     releveEcartDataBoJm1: any[] = [];
     /** Blocs BO J+1 / J-1 affichés dans le relevé. */
-    releveBlocsBo: { titre: string; vide: string; lignes: any[]; somme: ReleveSomme }[] = [];
+    releveBlocsBo: { titre: string; vide: string; type: TypeDecalage; lignes: any[]; somme: ReleveSomme }[] = [];
+    /** Correspondance J+1 du jour J ↔ J-1 du lendemain (nombre et volume) pour chaque bloc du relevé. */
+    releveCorrespondances: Partial<Record<TypeDecalage, CorrespondanceDecalage | null>> = {};
     /** Totaux finaux : affichage des nombres ou des volumes. */
     releveTotauxMode: 'nombre' | 'volume' = 'nombre';
     isLoadingReleve = false;
@@ -13045,19 +13076,41 @@ reportData: ReconciliationReportData[] = [];
         this.releveEcartDataBoJp1 = releveEcartsBoJp1(ecartData, scope);
         this.releveEcartDataBoJm1 = releveEcartsBoJm1(ecartData, scope);
         this.rafraichirBlocsBoReleve();
+        // Les écarts J+1 du jour J doivent correspondre aux écarts J-1 du lendemain (même nombre, même volume).
+        for (const type of ['JP1_PARTENAIRE', 'JM1_PARTENAIRE', 'JP1_BO', 'JM1_BO'] as TypeDecalage[]) {
+            this.releveCorrespondances[type] = releveCorrespondanceDecalage(ecartData, scope, type);
+        }
+    }
+
+    /** Infobulle de la correspondance : sommes des deux côtés et date de la contrepartie. */
+    getReleveCorrespondanceTitle(c: CorrespondanceDecalage): string {
+        const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+        const [y, m, d] = c.dateContrepartie.split('-');
+        return this.translateKey('EBS.correspondance.detail', {
+            type: this.translateKey('EBS.typeDecalage.' + c.type),
+            nombre: fmt(c.somme.nombre),
+            volume: fmt(c.somme.volume),
+            typeContrepartie: this.translateKey('EBS.typeDecalage.' + c.typeContrepartie),
+            date: `${d}/${m}/${y}`,
+            nombreContrepartie: fmt(c.contrepartie.nombre),
+            volumeContrepartie: fmt(c.contrepartie.volume)
+        });
     }
 
     private rafraichirBlocsBoReleve(): void {
+        this.releveCorrespondances = {};
         this.releveBlocsBo = [
             {
                 titre: 'RPT.boTrxJp1',
                 vide: 'RPT.noBoJp1Data',
+                type: 'JP1_BO',
                 lignes: this.releveEcartDataBoJp1,
                 somme: releveSommeEcarts(this.releveEcartDataBoJp1)
             },
             {
                 titre: 'RPT.boTrxJm1',
                 vide: 'RPT.noBoJm1Data',
+                type: 'JM1_BO',
                 lignes: this.releveEcartDataBoJm1,
                 somme: releveSommeEcarts(this.releveEcartDataBoJm1)
             }

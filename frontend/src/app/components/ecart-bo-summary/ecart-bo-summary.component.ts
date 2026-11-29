@@ -10,7 +10,17 @@ import {
   EcartBoSummaryPrefill,
   EcartBoSummaryPendingLine
 } from '../../services/ecart-bo-summary.service';
-import { normalizeTypeDecalage, TypeDecalage, TYPES_DECALAGE } from '../../utils/releve-totaux.util';
+import {
+  CorrespondanceDecalage,
+  normalizeTypeDecalage,
+  ReleveEcartLigne,
+  releveCorrespondanceDecalage,
+  releveLendemain,
+  releveVeille,
+  releveYmd,
+  TypeDecalage,
+  TYPES_DECALAGE
+} from '../../utils/releve-totaux.util';
 import { PopupService } from '../../services/popup.service';
 import { ReconciliationTabsService } from '../../services/reconciliation-tabs.service';
 import { ReconciliationService } from '../../services/reconciliation.service';
@@ -45,6 +55,8 @@ export interface EcartBoSummaryItem {
   envCode?: string;
   /** Type de décalage J-1 / J+1 BO ou Partenaire (ligne datée du jour du rapport) ; vide = écart simple. */
   typeDecalage?: TypeDecalage;
+  /** Correspondance J+1 du jour J ↔ J-1 du lendemain (nombre et volume), lignes typées sauvegardées. */
+  correspondance?: CorrespondanceDecalage | null;
   originalRecords: Record<string, string>[]; // Tous les enregistrements pour ce service
   isManual?: boolean; // Indique si la ligne a été créée manuellement
   commentaire?: string; // Commentaire pour identifier l'origine
@@ -522,6 +534,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
       next: (savedData) => {
         this.applySavedDataToSummary(savedData);
         this.applyFilters();
+        void this.chargerCorrespondancesDecalage();
         this.popupService.showSuccess(I18nService.t('EBS.msg.ligneSTrouveeSPourLe', { p0: this.summaryItems.length }));
       },
       error: (err) => {
@@ -586,6 +599,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
             try {
               this.applySavedDataToSummary(savedData);
               this.applyFilters();
+              void this.chargerCorrespondancesDecalage();
             } catch (processingError) {
               console.error('Erreur lors du traitement des données sauvegardées:', processingError);
               this.popupService.showError(I18nService.t('EBS.msg.erreurLorsDuTraitementDesDonnees'));
@@ -1096,12 +1110,69 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
     }
     try {
       await firstValueFrom(this.ecartBoSummaryService.updateEcartBoSummary(item.id, { typeDecalage: next ?? '' }));
+      await this.chargerCorrespondancesDecalage();
     } catch (err) {
       console.error('Erreur enregistrement type de décalage:', err);
       item.typeDecalage = previous;
       this.popupService.showError(I18nService.t('EBS.typeDecalage.erreur'));
       this.cdr.markForCheck();
     }
+  }
+
+  /**
+   * Correspondance des décalages : les écarts J+1 du jour J doivent correspondre aux écarts J-1
+   * du lendemain (Partenaire comme BO), avec le même nombre et le même volume.
+   * Les contreparties peuvent sortir des filtres affichés : relecture des lignes sur la période ±1 jour.
+   */
+  private async chargerCorrespondancesDecalage(): Promise<void> {
+    const typees = this.summaryItems.filter(i => i.id != null && i.typeDecalage);
+    for (const item of this.summaryItems) {
+      if (!item.typeDecalage) {
+        item.correspondance = undefined;
+      }
+    }
+    if (typees.length === 0) {
+      this.cdr.markForCheck();
+      return;
+    }
+    const dates = typees.map(i => releveYmd(i.date)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    if (dates.length === 0) {
+      return;
+    }
+    try {
+      const ref: ReleveEcartLigne[] = await firstValueFrom(
+        this.ecartBoSummaryService.getEcartBoSummaries({
+          startDate: releveVeille(dates[0]),
+          endDate: releveLendemain(dates[dates.length - 1])
+        })
+      );
+      for (const item of typees) {
+        const pays = item.pays && item.pays !== 'Non spécifié' ? item.pays : '';
+        item.correspondance = releveCorrespondanceDecalage(
+          ref,
+          { date: releveYmd(item.date), service: item.service, country: pays, env: item.envCode || 'T-E' },
+          item.typeDecalage as TypeDecalage
+        );
+      }
+    } catch (err) {
+      console.error('Erreur chargement des correspondances de décalage:', err);
+    }
+    this.cdr.markForCheck();
+  }
+
+  /** Infobulle : contrepartie attendue et sommes des deux côtés. */
+  getCorrespondanceTitle(c: CorrespondanceDecalage): string {
+    const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+    const [y, m, d] = c.dateContrepartie.split('-');
+    return I18nService.t('EBS.correspondance.detail', {
+      type: I18nService.t('EBS.typeDecalage.' + c.type),
+      nombre: fmt(c.somme.nombre),
+      volume: fmt(c.somme.volume),
+      typeContrepartie: I18nService.t('EBS.typeDecalage.' + c.typeContrepartie),
+      date: `${d}/${m}/${y}`,
+      nombreContrepartie: fmt(c.contrepartie.nombre),
+      volumeContrepartie: fmt(c.contrepartie.volume)
+    });
   }
 
   private normalizeSummaryEnv(env: string | undefined): 'BO' | 'PARTENAIRE' {
@@ -2130,6 +2201,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
         // Vérifier si la ligne modifiée peut être liée à une autre
         this.linkMatchingPairs(this.savedDataMode);
         this.refreshUniqueEnvCodes();
+        void this.chargerCorrespondancesDecalage();
       } else {
         // Si c'est un item non sauvegardé (données de réconciliation), mettre à jour localement
         this.editingItem.date = this.editForm.date;

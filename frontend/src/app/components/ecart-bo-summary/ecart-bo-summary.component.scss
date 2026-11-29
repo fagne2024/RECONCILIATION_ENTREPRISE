@@ -854,6 +854,37 @@
                     background: var(--color-surface);
                   }
                 }
+
+                // Correspondance J+1 du jour J ↔ J-1 du lendemain
+                .correspondance-badge {
+                  display: block;
+                  width: fit-content;
+                  margin-top: 4px;
+                  padding: 1px 8px;
+                  font-size: 11px;
+                  font-weight: 600;
+                  border-radius: 999px;
+                  border: 1px solid transparent;
+                  cursor: help;
+
+                  &--parfaite {
+                    background: var(--color-success-bg);
+                    color: var(--color-success-text);
+                    border-color: var(--color-success-border);
+                  }
+
+                  &--ecart {
+                    background: var(--color-warning-bg);
+                    color: var(--color-warning-text);
+                    border-color: var(--color-warning-border);
+                  }
+
+                  &--absente {
+                    background: var(--color-error-bg);
+                    color: var(--color-error-text);
+                    border-color: var(--color-error-border);
+                  }
+                }
               }
 
               &.statut-cell {

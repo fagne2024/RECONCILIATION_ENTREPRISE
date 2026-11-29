@@ -349,6 +349,12 @@
                 <option value="">{{ 'EBS.typeDecalage.none' | translate }}</option>
                 <option *ngFor="let t of typesDecalage" [value]="t">{{ 'EBS.typeDecalage.' + t | translate }}</option>
               </select>
+              <span
+                *ngIf="item.typeDecalage && item.correspondance"
+                class="correspondance-badge"
+                [ngClass]="'correspondance-badge--' + item.correspondance.statut"
+                [title]="getCorrespondanceTitle(item.correspondance)"
+              >{{ 'EBS.correspondance.' + item.correspondance.statut | translate }}</span>
             </td>
             <td>{{ item.envCode || '—' }}</td>
             <td class="token-cell" [title]="item.token || ('EBS.Lienbopartenairerechercherapide' | translate)">{{ getTokenDisplay(item.token) }}</td>

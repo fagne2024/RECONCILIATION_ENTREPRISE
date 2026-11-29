@@ -226,3 +226,87 @@ export function releveTotaux(
   };
   return { rapport, jp1, jm1, bo, partenaire };
 }
+
+/** Lendemain calendaire d'une date YYYY-MM-DD (sans décalage UTC). */
+export function releveLendemain(ymd: string): string {
+  const m = releveYmd(ymd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) {
+    return ymd;
+  }
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Correspondance d'un décalage :
+ * - parfaite : même nombre de transactions ET même volume des deux côtés ;
+ * - ecart : la contrepartie existe mais le nombre ou le volume diffère ;
+ * - absente : aucune contrepartie enregistrée.
+ */
+export type StatutCorrespondanceDecalage = 'parfaite' | 'ecart' | 'absente';
+
+export interface CorrespondanceDecalage {
+  statut: StatutCorrespondanceDecalage;
+  /** Côté évalué (date du rapport). */
+  type: TypeDecalage;
+  somme: ReleveSomme;
+  /** Côté attendu en face : J+1 du jour J ↔ J-1 du lendemain (et inversement). */
+  typeContrepartie: TypeDecalage;
+  dateContrepartie: string;
+  contrepartie: ReleveSomme;
+}
+
+const CONTREPARTIE: Record<TypeDecalage, TypeDecalage> = {
+  JP1_PARTENAIRE: 'JM1_PARTENAIRE',
+  JM1_PARTENAIRE: 'JP1_PARTENAIRE',
+  JP1_BO: 'JM1_BO',
+  JM1_BO: 'JP1_BO'
+};
+
+function releveSommeDuType(ecarts: ReleveEcartLigne[], scope: ReleveScope, type: TypeDecalage): ReleveSomme {
+  switch (type) {
+    case 'JP1_PARTENAIRE':
+      return releveSommeEcarts(releveEcartsJp1(ecarts, scope));
+    case 'JM1_PARTENAIRE':
+      return releveSommeEcarts(releveEcartsJm1(ecarts, scope));
+    case 'JP1_BO':
+      return releveSommeEcarts(releveEcartsBoJp1(ecarts, scope));
+    case 'JM1_BO':
+      return releveSommeEcarts(releveEcartsBoJm1(ecarts, scope));
+  }
+}
+
+function sommeVide(s: ReleveSomme): boolean {
+  return s.nombre === 0 && Math.abs(s.volume) < 0.005;
+}
+
+/**
+ * Correspondance des décalages sur un périmètre (service, pays, ENV) :
+ * les écarts J+1 du jour J doivent correspondre aux écarts J-1 du lendemain (J+1),
+ * côté Partenaire comme côté BO, avec le même nombre de transactions et le même volume.
+ * Renvoie null si aucun des deux côtés n'a d'écart.
+ */
+export function releveCorrespondanceDecalage(
+  ecarts: ReleveEcartLigne[],
+  scope: ReleveScope,
+  type: TypeDecalage
+): CorrespondanceDecalage | null {
+  const ymd = releveYmd(scope.date);
+  const typeContrepartie = CONTREPARTIE[type];
+  const dateContrepartie = type.startsWith('JP1') ? releveLendemain(ymd) : releveVeille(ymd);
+  const somme = releveSommeDuType(ecarts, { ...scope, date: ymd }, type);
+  const contrepartie = releveSommeDuType(ecarts, { ...scope, date: dateContrepartie }, typeContrepartie);
+  if (sommeVide(somme) && sommeVide(contrepartie)) {
+    return null;
+  }
+  let statut: StatutCorrespondanceDecalage;
+  if (sommeVide(contrepartie) || sommeVide(somme)) {
+    statut = 'absente';
+  } else if (somme.nombre === contrepartie.nombre && Math.abs(somme.volume - contrepartie.volume) < 0.005) {
+    statut = 'parfaite';
+  } else {
+    statut = 'ecart';
+  }
+  return { statut, type, somme, typeContrepartie, dateContrepartie, contrepartie };
+}
