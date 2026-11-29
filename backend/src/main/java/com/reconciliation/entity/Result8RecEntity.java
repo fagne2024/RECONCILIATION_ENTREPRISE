@@ -40,6 +40,13 @@ public class Result8RecEntity {
 
     private String createdAt;
 
+    /** Écarts Partenaire J-1 / J+1 enregistrés déjà soustraits de la ligne (null = aucun). */
+    @Column(name = "ecart_decalage_deduit")
+    private Integer ecartDecalageDeduit;
+
+    public Integer getEcartDecalageDeduit() { return ecartDecalageDeduit; }
+    public void setEcartDecalageDeduit(Integer ecartDecalageDeduit) { this.ecartDecalageDeduit = ecartDecalageDeduit; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 

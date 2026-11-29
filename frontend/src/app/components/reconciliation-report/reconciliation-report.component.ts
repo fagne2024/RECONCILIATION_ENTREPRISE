@@ -28,6 +28,7 @@ import { countriesMatch, countryNameFromCode } from '../../utils/country-codes.u
 import {
     CorrespondanceDecalage,
     releveCorrespondanceDecalage,
+    normalizeTypeDecalage,
     releveIdsCorrespondancesAOk,
     TypeDecalage,
     releveEcartsBoJm1,
@@ -107,6 +108,10 @@ export interface ReconciliationReportData {
     comment: string;
     traitement?: string;
     username?: string;
+    /** Écarts Partenaire J-1 / J+1 enregistrés déjà soustraits de la ligne (colonne ecart_decalage_deduit). */
+    ecartDecalageDeduit?: number;
+    /** Valeur de ecartDecalageDeduit telle qu'en base (évite de renvoyer une mise à jour inchangée). */
+    __ecartDecalageDeduitPersiste?: number;
     /**
      * Instantané des valeurs d'origine de la ligne Multiagence, conservé uniquement
      * en mémoire pour rendre idempotent le contrôle des correspondances enregistrées.
@@ -4666,6 +4671,13 @@ reportData: ReconciliationReportData[] = [];
         options?: { maxRetries?: number; baseDelayMs?: number }
     ): Promise<T> {
         const url = `/api/result8rec/${id}`;
+        // Toute mise à jour d'une ligne garde la trace des écarts J±1 déjà soustraits (sinon double déduction).
+        if (payload && typeof payload === 'object' && payload.ecartDecalageDeduit === undefined) {
+            const ligne = this.reportData?.find(r => r.id === id);
+            if (ligne && ligne.ecartDecalageDeduit != null) {
+                payload = { ...payload, ecartDecalageDeduit: this.normalizeNumericValue(ligne.ecartDecalageDeduit) };
+            }
+        }
         const maxRetries = options?.maxRetries ?? 3;
         const baseDelayMs = options?.baseDelayMs ?? 400;
 
@@ -6445,6 +6457,10 @@ reportData: ReconciliationReportData[] = [];
         const matchesMultiAgenceKey = agencyNorm === 'MULTIAGENCE' && !!service;
         if (!matchesLegacyKey && !matchesMultiAgenceKey) {
             return false;
+        }
+        // Ligne sauvegardée déjà réduite (jusqu'à 0) par les écarts J±1 Partenaire enregistrés.
+        if ((Number(item.ecartDecalageDeduit) || 0) > 0) {
+            return true;
         }
 
         // partnerOnly > 0 (ou totalTransactions > 0 si partnerOnly a été modifié à 0)
@@ -10000,6 +10016,8 @@ reportData: ReconciliationReportData[] = [];
                     ? this.normalizeReleveEnvKey(String(rawEnv))
                     : undefined,
                 glpiId: r.glpiId || r.glpi_id || '',
+                ecartDecalageDeduit: Number(r.ecartDecalageDeduit ?? r.ecart_decalage_deduit ?? 0) || 0,
+                __ecartDecalageDeduitPersiste: Number(r.ecartDecalageDeduit ?? r.ecart_decalage_deduit ?? 0) || 0,
                 totalTransactions: r.totalTransactions || r.recordCount || 0,
                 totalVolume: r.totalVolume || 0,
                 matches: r.matches || 0,
@@ -10412,7 +10430,8 @@ reportData: ReconciliationReportData[] = [];
             status: existingStatus,
             comment: finalComment,
             traitement: (item?.traitement ?? '').toString(),
-            glpiId: (item?.glpiId ?? '').toString()
+            glpiId: (item?.glpiId ?? '').toString(),
+            ecartDecalageDeduit: this.normalizeNumericValue(item?.ecartDecalageDeduit)
         };
 
         return payload;
@@ -10580,7 +10599,8 @@ reportData: ReconciliationReportData[] = [];
             matchRate: item.matchRate,
             status: item.status,
             comment: savedComment, // Utiliser le commentaire préservé pour statut OK
-            traitement: traitement
+            traitement: traitement,
+            ecartDecalageDeduit: this.normalizeNumericValue(item.ecartDecalageDeduit)
         };
         
         // Log complet du payload pour déboguer
@@ -10882,7 +10902,8 @@ reportData: ReconciliationReportData[] = [];
                     matchRate: recalculatedData.matchRate,
                     status: recalculatedData.status,
                     comment: recalculatedData.comment,
-                    traitement: traitement
+                    traitement: traitement,
+                    ecartDecalageDeduit: this.normalizeNumericValue(item.ecartDecalageDeduit)
                 },
                 ecartBoHintPreRecalc
             };
@@ -12820,8 +12841,21 @@ reportData: ReconciliationReportData[] = [];
 
 
     /**
-     * Charge les correspondances enregistrées sur /ecart-bo-summary (plateforme PARTENAIRE)
-     * et les agrège par date + service + pays + environnement.
+     * Écart à soustraire de la ligne Partenaire du jour : écart J-1 / J+1 Partenaire
+     * (quelle que soit la plateforme choisie à l'enregistrement) ou ancienne ligne Partenaire
+     * sans type. Les décalages BO ne touchent pas la ligne Partenaire.
+     */
+    private compteDansControlePartenaire(ecart: EcartBoSummary): boolean {
+        const type = normalizeTypeDecalage(ecart.typeDecalage);
+        if (type) {
+            return type === 'JM1_PARTENAIRE' || type === 'JP1_PARTENAIRE';
+        }
+        return this.isPartenairePlatformEcart(ecart);
+    }
+
+    /**
+     * Charge les écarts Partenaire enregistrés sur /ecart-bo-summary (plateforme PARTENAIRE
+     * ou type J-1 / J+1 Partenaire) et les agrège par date + service + pays + environnement.
      */
     private loadSavedCorrespondenceControlData(force = false): Promise<void> {
         if (force) {
@@ -12837,11 +12871,12 @@ reportData: ReconciliationReportData[] = [];
         }
 
         const request = firstValueFrom(
-            this.ecartBoSummaryService.getEcartBoSummaries({ platform: 'PARTENAIRE' })
+            // Sans filtre plateforme : un décalage Partenaire peut être enregistré côté BO.
+            this.ecartBoSummaryService.getEcartBoSummaries()
         ).then(rows => {
             const totals = new Map<string, number>();
             for (const ecart of rows || []) {
-                if (!this.isPartenairePlatformEcart(ecart)) {
+                if (!this.compteDansControlePartenaire(ecart)) {
                     continue;
                 }
                 const date = this.formatDateForSearch(ecart.dateTransaction || '');
@@ -12925,6 +12960,7 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
+        const aPersister: ReconciliationReportData[] = [];
         for (const item of this.reportData) {
             if (!this.isPartnerOnlySpecialLine(item)) {
                 continue;
@@ -12932,17 +12968,36 @@ reportData: ReconciliationReportData[] = [];
 
             let base = item.__savedCorrespondenceControlBase;
             if (!base) {
-                base = {
-                    totalTransactions: this.normalizeNumericValue(item.totalTransactions),
-                    matches: this.normalizeNumericValue(item.matches),
-                    boOnly: this.normalizeNumericValue(item.boOnly),
-                    partnerOnly: this.normalizeNumericValue(item.partnerOnly),
-                    mismatches: this.normalizeNumericValue(item.mismatches),
-                    matchRate: this.normalizeNumericValue(item.matchRate),
-                    status: item.status || '',
-                    comment: item.comment || '',
-                    traitement: item.traitement
-                };
+                // Ligne sauvegardée déjà réduite : l'origine = valeurs en base + écarts J±1 déjà soustraits.
+                const deduit = this.normalizeNumericValue(item.ecartDecalageDeduit);
+                if (deduit > 0) {
+                    const origine = this.normalizeNumericValue(item.partnerOnly) + deduit;
+                    base = {
+                        totalTransactions: this.normalizeNumericValue(item.totalTransactions) + deduit,
+                        matches: 0,
+                        boOnly: 0,
+                        partnerOnly: origine,
+                        mismatches: 0,
+                        matchRate: 0,
+                        status: 'NOK',
+                        comment: this.buildCommentForCounts(0, 0, origine, 0, origine),
+                        traitement: (item.status || '').trim().toUpperCase() === 'NOK' && item.traitement
+                            ? item.traitement
+                            : 'Niveau Support'
+                    };
+                } else {
+                    base = {
+                        totalTransactions: this.normalizeNumericValue(item.totalTransactions),
+                        matches: this.normalizeNumericValue(item.matches),
+                        boOnly: this.normalizeNumericValue(item.boOnly),
+                        partnerOnly: this.normalizeNumericValue(item.partnerOnly),
+                        mismatches: this.normalizeNumericValue(item.mismatches),
+                        matchRate: this.normalizeNumericValue(item.matchRate),
+                        status: item.status || '',
+                        comment: item.comment || '',
+                        traitement: item.traitement
+                    };
+                }
                 item.__savedCorrespondenceControlBase = base;
             }
 
@@ -12958,65 +13013,100 @@ reportData: ReconciliationReportData[] = [];
                 env: item.env
             });
             const savedCount = key ? (this.savedCorrespondenceControlTotals.get(key) || 0) : 0;
-            if (savedCount <= 0) {
-                // Aucune correspondance sur ce périmètre : ne pas toucher aux valeurs
-                // courantes, sauf pour annuler une déduction appliquée précédemment.
-                if (item.__savedCorrespondenceControlAdjusted) {
+            const reportCount = base.partnerOnly > 0 ? base.partnerOnly : base.totalTransactions;
+
+            if (savedCount <= 0 || reportCount <= 0 || savedCount > reportCount) {
+                if (savedCount > reportCount && reportCount > 0) {
+                    // Plus d'écarts enregistrés que la ligne d'origine : incohérent, pas de déduction.
+                    this.debugLog(
+                        `🔎 Contrôle NOK ${item.agency}/${item.service} : ${savedCount} enregistrés > ${reportCount} (pas de déduction)`
+                    );
+                }
+                // Aucune déduction : annuler celle appliquée auparavant (en mémoire ou en base).
+                if (item.__savedCorrespondenceControlAdjusted || this.normalizeNumericValue(item.ecartDecalageDeduit) > 0) {
                     this.restoreSavedCorrespondenceControlBase(item, base);
                     item.__savedCorrespondenceControlAdjusted = false;
                 }
                 item.__savedCorrespondenceControlCleared = false;
-                continue;
-            }
-
-            const reportCount = base.partnerOnly > 0 ? base.partnerOnly : base.totalTransactions;
-            if (reportCount <= 0) {
-                continue;
-            }
-
-            if (savedCount > reportCount) {
-                // Le nombre enregistré dépasse la ligne : elle a probablement déjà été
-                // réduite puis sauvegardée. Ne pas déduire une seconde fois.
-                this.debugLog(
-                    `🔎 Contrôle NOK ${item.agency}/${item.service} : ${savedCount} correspondances > ${reportCount} ` +
-                    `(déduction déjà appliquée ?)`
-                );
-                continue;
-            }
-
-            this.restoreSavedCorrespondenceControlBase(item, base);
-
-            const remaining = Math.max(0, reportCount - savedCount);
-            // Ligne soldée (0 transaction, 0 écart) : elle est retirée du rapport.
-            item.__savedCorrespondenceControlCleared = remaining === 0;
-            if (remaining === 0) {
-                // Toutes les transactions de la ligne sont couvertes par les correspondances enregistrées.
-                item.totalTransactions = 0;
-                item.matches = 0;
-                item.boOnly = 0;
-                item.partnerOnly = 0;
-                item.mismatches = 0;
-                item.matchRate = 0;
-                item.status = 'OK';
-                item.comment = "PAS D'ECARTS CONSTATES";
-                item.traitement = this.defaultOkTraitement;
+                item.ecartDecalageDeduit = 0;
             } else {
-                item.totalTransactions = remaining;
-                item.matches = 0;
-                item.boOnly = 0;
-                item.partnerOnly = remaining;
-                item.mismatches = 0;
-                item.matchRate = 0;
-                item.status = 'NOK';
-                item.comment = this.buildCommentForCounts(0, 0, remaining, 0, remaining);
-                item.traitement = base.traitement || 'Niveau Support';
-            }
-            item.__savedCorrespondenceControlAdjusted = true;
+                this.restoreSavedCorrespondenceControlBase(item, base);
 
-            this.debugLog(
-                `🔎 Contrôle NOK ${item.agency}/${item.service} (${item.date}, ${item.country}, ${item.env || 'T-E'}) : ` +
-                `${reportCount} - ${savedCount} = ${remaining}`
-            );
+                const remaining = Math.max(0, reportCount - savedCount);
+                // Ligne soldée (0 transaction, 0 écart) : elle est retirée du rapport.
+                item.__savedCorrespondenceControlCleared = remaining === 0;
+                if (remaining === 0) {
+                    item.totalTransactions = 0;
+                    item.matches = 0;
+                    item.boOnly = 0;
+                    item.partnerOnly = 0;
+                    item.mismatches = 0;
+                    item.matchRate = 0;
+                    item.status = 'OK';
+                    item.comment = "PAS D'ECARTS CONSTATES";
+                    item.traitement = this.defaultOkTraitement;
+                } else {
+                    item.totalTransactions = remaining;
+                    item.matches = 0;
+                    item.boOnly = 0;
+                    item.partnerOnly = remaining;
+                    item.mismatches = 0;
+                    item.matchRate = 0;
+                    item.status = 'NOK';
+                    item.comment = this.buildCommentForCounts(0, 0, remaining, 0, remaining);
+                    item.traitement = base.traitement || 'Niveau Support';
+                }
+                item.__savedCorrespondenceControlAdjusted = true;
+                item.ecartDecalageDeduit = savedCount;
+
+                this.debugLog(
+                    `🔎 Contrôle NOK ${item.agency}/${item.service} (${item.date}, ${item.country}, ${item.env || 'T-E'}) : ` +
+                    `${reportCount} - ${savedCount} = ${remaining}`
+                );
+            }
+
+            // Ligne déjà sauvegardée : la mise à jour est enregistrée en base.
+            if (item.id && this.normalizeNumericValue(item.__ecartDecalageDeduitPersiste) !== item.ecartDecalageDeduit) {
+                aPersister.push(item);
+            }
+        }
+        if (aPersister.length > 0) {
+            void this.persisterControleDecalages(aPersister);
+        }
+    }
+
+    /** Lignes en cours d'enregistrement du contrôle J±1 (évite les envois en double). */
+    private controleDecalagesEnCours = new Set<number>();
+
+    /**
+     * Enregistre en base les lignes Multiagence mises à jour par les écarts J±1 Partenaire :
+     * compteurs, statut (OK à 0) et nombre déjà soustrait.
+     */
+    private async persisterControleDecalages(lignes: ReconciliationReportData[]): Promise<void> {
+        let enregistrees = 0;
+        for (const item of lignes) {
+            const id = item.id;
+            if (!id || this.controleDecalagesEnCours.has(id)) {
+                continue;
+            }
+            this.controleDecalagesEnCours.add(id);
+            const deduit = this.normalizeNumericValue(item.ecartDecalageDeduit);
+            try {
+                await this.putResult8RecWithRetry<any>(id, this.buildFullUpdatePayloadFromItem(item), {
+                    maxRetries: 5,
+                    baseDelayMs: 600
+                });
+                item.__ecartDecalageDeduitPersiste = deduit;
+                enregistrees++;
+            } catch (err) {
+                console.error(`Contrôle J±1 : échec de la mise à jour de la ligne ${id}`, err);
+            } finally {
+                this.controleDecalagesEnCours.delete(id);
+            }
+        }
+        if (enregistrees > 0) {
+            this.debugLog(`🔎 Contrôle J±1 : ${enregistrees} ligne(s) du rapport mise(s) à jour en base`);
+            this.notifyResult8RecUpdated();
         }
     }
 

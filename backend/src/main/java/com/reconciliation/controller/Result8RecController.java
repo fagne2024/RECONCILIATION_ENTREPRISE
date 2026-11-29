@@ -660,6 +660,7 @@ public class Result8RecController {
                     }
                     
                     if (body.getGlpiId() != null) existing.setGlpiId(body.getGlpiId());
+                    if (body.getEcartDecalageDeduit() != null) existing.setEcartDecalageDeduit(body.getEcartDecalageDeduit());
                     
                     // Mettre à jour le username depuis le contexte de la requête
                     String username = RequestContextUtil.getUsernameFromRequest();
