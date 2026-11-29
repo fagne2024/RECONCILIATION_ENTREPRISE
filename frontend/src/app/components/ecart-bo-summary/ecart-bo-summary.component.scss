@@ -837,16 +837,29 @@
                     outline-offset: 1px;
                   }
 
-                  &.type-decalage--bo {
+                  // Une couleur par type : J-1 et J+1 distincts, côté BO (tons froids) comme Partenaire (tons chauds)
+                  &.type-decalage--jm1_bo {
                     background-color: var(--color-info-bg);
                     color: var(--color-info-text);
                     border-color: var(--color-info-border);
                   }
 
-                  &.type-decalage--partenaire {
-                    background-color: var(--color-warning-bg);
-                    color: var(--color-warning-text);
-                    border-color: var(--color-warning-border);
+                  &.type-decalage--jp1_bo {
+                    background-color: var(--type-appro-bg);
+                    color: var(--type-appro-text);
+                    border-color: var(--type-appro-border);
+                  }
+
+                  &.type-decalage--jm1_partenaire {
+                    background-color: var(--type-compense-bg);
+                    color: var(--type-compense-text);
+                    border-color: var(--type-compense-border);
+                  }
+
+                  &.type-decalage--jp1_partenaire {
+                    background-color: var(--type-crossborder-bg);
+                    color: var(--type-crossborder-text);
+                    border-color: var(--type-crossborder-border);
                   }
 
                   option {

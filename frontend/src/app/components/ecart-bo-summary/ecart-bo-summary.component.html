@@ -339,8 +339,7 @@
             <td class="type-decalage-cell">
               <select
                 class="type-decalage-select"
-                [class.type-decalage--bo]="item.typeDecalage === 'JM1_BO' || item.typeDecalage === 'JP1_BO'"
-                [class.type-decalage--partenaire]="item.typeDecalage === 'JM1_PARTENAIRE' || item.typeDecalage === 'JP1_PARTENAIRE'"
+                [ngClass]="item.typeDecalage ? 'type-decalage--' + item.typeDecalage.toLowerCase() : ''"
                 [attr.aria-label]="'EBS.typeDecalage.label' | translate"
                 [ngModel]="item.typeDecalage || ''"
                 (ngModelChange)="onTypeDecalageChange(item, $event)"
