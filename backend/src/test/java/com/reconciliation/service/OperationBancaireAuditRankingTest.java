@@ -4,6 +4,7 @@ import com.reconciliation.dto.OperationBancaireAuditLineDto;
 import com.reconciliation.dto.OperationBancaireAuditStatDto;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,5 +36,20 @@ class OperationBancaireAuditRankingTest {
 
         assertThat(res).isEmpty();
         assertThat(OperationBancaireAuditService.aggregateLines("clotures", null)).isEmpty();
+    }
+
+    @Test
+    void heureDeLaDerniereActionParLigneEnMinutes() {
+        List<OperationBancaireAuditStatDto> res = OperationBancaireAuditService.aggregateLines("agents", List.of(
+                new OperationBancaireAuditLineDto("a.agent", 1L, 100d, LocalDateTime.of(2026, 11, 30, 8, 0)),
+                new OperationBancaireAuditLineDto("a.agent", 1L, 100d, LocalDateTime.of(2026, 11, 30, 9, 30)),
+                new OperationBancaireAuditLineDto("a.agent", 2L, 50d, LocalDateTime.of(2026, 11, 30, 7, 15)),
+                new OperationBancaireAuditLineDto("a.agent", 3L, 50d, null)));
+
+        assertThat(res).singleElement().satisfies(st -> {
+            assertThat(st.count()).isEqualTo(3);
+            assertThat(st.volume()).isEqualTo(200d);
+            assertThat(st.minutes()).containsExactlyInAnyOrder(9 * 60 + 30, 7 * 60 + 15);
+        });
     }
 }

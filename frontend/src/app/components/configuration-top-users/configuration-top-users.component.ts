@@ -15,6 +15,7 @@ import {
   KNOWN_AUDIT_EVENTS,
   KNOWN_TOP_USER_LEVELS,
   BUILTIN_CATEGORY_KEYS,
+  MAX_TOP_USERS_POINTS,
   cloneTopUsersConfig
 } from '../../services/top-users-config.service';
 import { PopupService } from '../../services/popup.service';
@@ -47,6 +48,7 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
   readonly topNOptions: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   readonly knownEvents = KNOWN_AUDIT_EVENTS;
   readonly knownLevels = KNOWN_TOP_USER_LEVELS;
+  readonly maxPoints = MAX_TOP_USERS_POINTS;
 
   loading = false;
   saving = false;
@@ -76,6 +78,19 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
     return this.config.categories.some(c => c.enabled);
   }
 
+  /** Points maximum d'un utilisateur (somme des trois critères). */
+  get pointsTotal(): number {
+    const p = this.config.points;
+    return [p.servicesPoints, p.volumePoints, p.delaiPoints]
+      .reduce((acc, v) => acc + Math.max(0, Number(v) || 0), 0);
+  }
+
+  /** Plage du délai : heure de fin strictement après l'heure de début. */
+  get plageValide(): boolean {
+    const p = this.config.points;
+    return !!p.heureDebut && !!p.heureFin && p.heureFin > p.heureDebut;
+  }
+
   get canAddCategory(): boolean {
     return this.config.categories.length < this.maxCategories;
   }
@@ -102,6 +117,11 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
   save(): void {
     if (!this.anyCategoryEnabled) {
       this.popupService.showWarning(this.t('CFG.topUsers.noCategory', 'Sélectionnez au moins une catégorie à afficher.'));
+      return;
+    }
+    if (!this.plageValide) {
+      this.popupService.showWarning(this.t('CFG.topUsers.pointsPlageInvalide',
+        'L\'heure de fin du délai doit être après l\'heure de début.'));
       return;
     }
     this.saving = true;

@@ -57,8 +57,20 @@ public class TopUsersConfigEntity {
     @Column(name = "categories_json", columnDefinition = "TEXT")
     private String categoriesJson;
 
+    /** Classement « par points » (points services / volume / délai + plage horaire) serialise en JSON. */
+    @Column(name = "points_json", columnDefinition = "TEXT")
+    private String pointsJson;
+
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    public String getPointsJson() {
+        return pointsJson;
+    }
+
+    public void setPointsJson(String pointsJson) {
+        this.pointsJson = pointsJson;
+    }
 
     public Long getId() {
         return id;

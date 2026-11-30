@@ -103,4 +103,6 @@ export interface OperationBancaireAuditStat {
     count: number;
     /** Somme des montants (valeur absolue) des lignes comptées ; renseigné par /audit-ranking. */
     volume?: number;
+    /** Heure (minutes depuis minuit) de la dernière action sur chaque ligne comptée ; renseigné par /audit-ranking. */
+    minutes?: number[];
 }

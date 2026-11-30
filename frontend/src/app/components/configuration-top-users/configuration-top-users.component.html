@@ -72,6 +72,65 @@
 
     <section class="card">
       <div class="card-head">
+        <i class="fas fa-medal"></i>
+        <div>
+          <h2>{{ 'CFG.topUsers.pointsTitle' | translate }}</h2>
+          <p>{{ 'CFG.topUsers.pointsHint' | translate }}</p>
+        </div>
+      </div>
+
+      <label class="row field">
+        <span class="row-text">
+          <b>{{ 'CFG.topUsers.pointsServices' | translate }}</b>
+          <small>{{ 'CFG.topUsers.pointsServicesHint' | translate }}</small>
+        </span>
+        <input class="ds-input pts-input" type="number" min="0" [max]="maxPoints" step="1"
+               [(ngModel)]="config.points.servicesPoints" [disabled]="saving || !config.enabled">
+      </label>
+
+      <label class="row field">
+        <span class="row-text">
+          <b>{{ 'CFG.topUsers.pointsVolume' | translate }}</b>
+          <small>{{ 'CFG.topUsers.pointsVolumeHint' | translate }}</small>
+        </span>
+        <input class="ds-input pts-input" type="number" min="0" [max]="maxPoints" step="1"
+               [(ngModel)]="config.points.volumePoints" [disabled]="saving || !config.enabled">
+      </label>
+
+      <label class="row field">
+        <span class="row-text">
+          <b>{{ 'CFG.topUsers.pointsDelai' | translate }}</b>
+          <small>{{ 'CFG.topUsers.pointsDelaiHint' | translate:{ debut: config.points.heureDebut, fin: config.points.heureFin } }}</small>
+        </span>
+        <input class="ds-input pts-input" type="number" min="0" [max]="maxPoints" step="1"
+               [(ngModel)]="config.points.delaiPoints" [disabled]="saving || !config.enabled">
+      </label>
+
+      <div class="row field">
+        <span class="row-text">
+          <b>{{ 'CFG.topUsers.pointsPlage' | translate }}</b>
+          <small>{{ 'CFG.topUsers.pointsPlageHint' | translate }}</small>
+        </span>
+        <span class="pts-plage">
+          <input class="ds-input" type="time" [(ngModel)]="config.points.heureDebut"
+                 [attr.aria-label]="'CFG.topUsers.pointsDebut' | translate" [disabled]="saving || !config.enabled">
+          <span>→</span>
+          <input class="ds-input" type="time" [(ngModel)]="config.points.heureFin"
+                 [attr.aria-label]="'CFG.topUsers.pointsFin' | translate" [disabled]="saving || !config.enabled">
+        </span>
+      </div>
+
+      <p class="fields-hint">
+        {{ 'CFG.topUsers.pointsTotal' | translate:{ total: pointsTotal } }}
+      </p>
+      <div class="warn" *ngIf="config.enabled && !plageValide">
+        <i class="fas fa-exclamation-triangle"></i>
+        {{ 'CFG.topUsers.pointsPlageInvalide' | translate }}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
         <i class="fas fa-layer-group"></i>
         <div>
           <h2>{{ 'CFG.topUsers.categoriesTitle' | translate }}</h2>

@@ -31,7 +31,7 @@ import {
     sparkHeights,
     toIsoDate
 } from './etat-reconciliation-bancaire.util';
-import { rankByAverageShare, rankByShare } from '../../utils/top-users-share.util';
+import { maxPoints, rankByAverageShare, rankByPoints, rankByShare } from '../../utils/top-users-share.util';
 
 type StatusFilter = 'ALL' | BankStatus;
 
@@ -50,11 +50,18 @@ export interface BankTopUser {
     volume?: number;
     linesPct?: number;
     volumePct?: number;
+    /** Classement « par points » : total et détail par critère (Configuration > Top utilisateurs). */
+    points?: number;
+    servicesPts?: number;
+    volumePts?: number;
+    delaiPts?: number;
+    /** Heure moyenne de traitement (HH:mm) ; null si inconnue. */
+    heureMoyenne?: string | null;
     photo?: string | null;
 }
 
-/** Classement du top banque : par lignes utiles, par volume de ces lignes, ou moyenne des deux parts. */
-export type BankTopRanking = 'lignes' | 'volume' | 'moyenne';
+/** Classement du top banque : par lignes utiles, par volume de ces lignes, moyenne des deux parts, ou par points. */
+export type BankTopRanking = 'lignes' | 'volume' | 'moyenne' | 'points';
 
 /** Une catégorie (colonne) du top banque. */
 export interface BankTopCategory {
@@ -65,6 +72,8 @@ export interface BankTopCategory {
     total: number;
     /** Classement « moyenne » : volume total (`total` = lignes). */
     volumeTotal?: number;
+    /** Classement « par points » : points maximum d'un utilisateur. */
+    maxPoints?: number;
     users: BankTopUser[];
 }
 
@@ -162,7 +171,7 @@ export class EtatReconciliationBancaireComponent implements OnInit {
     private static readTopUsersRanking(): BankTopRanking {
         try {
             const saved = localStorage.getItem(EtatReconciliationBancaireComponent.TOP_USERS_RANKING_KEY);
-            return saved === 'volume' || saved === 'moyenne' ? saved : 'lignes';
+            return saved === 'volume' || saved === 'moyenne' || saved === 'points' ? saved : 'lignes';
         } catch {
             return 'lignes';
         }
@@ -242,6 +251,9 @@ export class EtatReconciliationBancaireComponent implements OnInit {
         if (this.topUsersRanking === 'moyenne') {
             return this.buildTopCategoriesAverage(current, previous, limit);
         }
+        if (this.topUsersRanking === 'points') {
+            return this.buildTopCategoriesPoints(current, previous, limit);
+        }
         const byVolume = this.topUsersRanking === 'volume';
         const counts = this.aggregateTop(current, byVolume);
         const prevCounts = this.aggregateTop(previous, byVolume);
@@ -314,6 +326,85 @@ export class EtatReconciliationBancaireComponent implements OnInit {
                     volume: Math.round(e.volume),
                     linesPct: e.servicesPct,
                     volumePct: e.volumePct,
+                    photo: null
+                }))
+            };
+        });
+    }
+
+    /** Par catégorie puis utilisateur : heures (minutes depuis minuit) de traitement de chaque ligne comptée. */
+    private aggregateTopMinutes(stats: OperationBancaireAuditStat[]): Record<string, Map<string, number[]>> {
+        const result: Record<string, Map<string, number[]>> = {};
+        BANK_TOP_DEFS.forEach(d => result[d.key] = new Map<string, number[]>());
+        for (const st of stats) {
+            const username = (st?.username || '').trim();
+            const minutes = Array.isArray(st?.minutes) ? st.minutes.filter(m => Number.isFinite(m)) : [];
+            if (!username || !minutes.length) continue;
+            const action = (st.actionType || '').trim().toUpperCase();
+            for (const d of BANK_TOP_DEFS) {
+                if (d.events.includes(action)) {
+                    const m = result[d.key];
+                    m.set(username, (m.get(username) || []).concat(minutes));
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Classement « par points » (Configuration > Top utilisateurs) : points lignes × part des lignes
+     * + points volume × part du volume + points délai × rapidité moyenne (heure de traitement de
+     * chaque ligne dans la plage horaire configurée). L'évolution est l'écart de points avec la
+     * période précédente.
+     */
+    private buildTopCategoriesPoints(
+        current: OperationBancaireAuditStat[],
+        previous: OperationBancaireAuditStat[],
+        limit: number
+    ): BankTopCategory[] {
+        const rules = this.topUsersConfig.points;
+        const max = maxPoints(rules);
+        const lines = this.aggregateTop(current);
+        const vols = this.aggregateTop(current, true);
+        const mins = this.aggregateTopMinutes(current);
+        const prevLines = this.aggregateTop(previous);
+        const prevVols = this.aggregateTop(previous, true);
+        const prevMins = this.aggregateTopMinutes(previous);
+        const sum = (m: Map<string, number>): number => Array.from(m.values()).reduce((a, b) => a + b, 0);
+        return BANK_TOP_DEFS.map(def => {
+            const total = sum(lines[def.key]);
+            const volumeTotal = sum(vols[def.key]);
+            const ranked = rankByPoints(lines[def.key], total, vols[def.key], volumeTotal, mins[def.key], rules);
+            const prevPoints = new Map(rankByPoints(
+                prevLines[def.key], sum(prevLines[def.key]), prevVols[def.key], sum(prevVols[def.key]),
+                prevMins[def.key], rules
+            ).map(r => [r.username, r.exactPoints]));
+            return {
+                key: def.key,
+                titleKey: def.titleKey,
+                actionLabelKey: def.actionLabelKey,
+                accent: def.accent,
+                total,
+                volumeTotal: Math.round(volumeTotal),
+                maxPoints: max,
+                users: ranked.slice(0, limit).map(e => ({
+                    username: e.username,
+                    displayName: this.formatUsername(e.username),
+                    initials: this.usernameInitials(e.username),
+                    count: e.services,
+                    delta: Math.round((e.exactPoints - (prevPoints.get(e.username) || 0)) * 10) / 10,
+                    barPct: max > 0 ? Math.round((e.exactPoints / max) * 100) : 0,
+                    // Largeur de la barre : points obtenus sur le maximum possible.
+                    sharePct: max > 0 ? Math.round((e.exactPoints / max) * 1000) / 10 : 0,
+                    lines: e.services,
+                    volume: Math.round(e.volume),
+                    linesPct: e.servicesPct,
+                    volumePct: e.volumePct,
+                    points: e.points,
+                    servicesPts: e.servicesPts,
+                    volumePts: e.volumePts,
+                    delaiPts: e.delaiPts,
+                    heureMoyenne: e.heureMoyenne,
                     photo: null
                 }))
             };

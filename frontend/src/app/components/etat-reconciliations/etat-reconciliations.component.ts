@@ -33,7 +33,7 @@ import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
-import { rankByAverageShare, rankByShare } from '../../utils/top-users-share.util';
+import { isoToMinutes, maxPoints, rankByAverageShare, rankByPoints, rankByShare } from '../../utils/top-users-share.util';
 
 type RecoSummaryStatus = 'RECONCILIE' | 'NON_RECONCILIE' | 'EN_COURS' | 'NON_RECONCILIE';
 
@@ -93,11 +93,18 @@ export interface TopUserEntry {
     volume?: number;
     servicesPct?: number;
     volumePct?: number;
+    /** Classement « par points » : total et détail par critère (Configuration > Top utilisateurs). */
+    points?: number;
+    servicesPts?: number;
+    volumePts?: number;
+    delaiPts?: number;
+    /** Heure moyenne de fin (HH:mm) ; null si inconnue. */
+    heureMoyenne?: string | null;
     photo?: string | null;
 }
 
-/** Classement du Top : par services × jour, par volume, ou moyenne des deux parts. */
-export type TopUsersRanking = 'services' | 'volume' | 'moyenne';
+/** Classement du Top : par services × jour, par volume, moyenne des deux parts, ou par points. */
+export type TopUsersRanking = 'services' | 'volume' | 'moyenne' | 'points';
 
 /** Une catégorie (colonne) du « Top des utilisateurs ». */
 export interface TopUserCategory {
@@ -112,6 +119,8 @@ export interface TopUserCategory {
     total: number;
     /** Classement « moyenne » : total tous pays en volume (`total` = services). */
     volumeTotal?: number;
+    /** Classement « par points » : points maximum d'un utilisateur. */
+    maxPoints?: number;
     users: TopUserEntry[];
 }
 @Component({
@@ -177,7 +186,7 @@ export class EtatReconciliationsComponent implements OnInit {
     private static readTopUsersRanking(): TopUsersRanking {
         try {
             const saved = localStorage.getItem(EtatReconciliationsComponent.TOP_USERS_RANKING_KEY);
-            return saved === 'volume' || saved === 'moyenne' ? saved : 'services';
+            return saved === 'volume' || saved === 'moyenne' || saved === 'points' ? saved : 'services';
         } catch {
             return 'services';
         }
@@ -1799,6 +1808,9 @@ export class EtatReconciliationsComponent implements OnInit {
         if (this.topUsersRanking === 'moyenne') {
             return this.buildTopUserCategoriesAverage(current, previous, allCountries, categories, limit);
         }
+        if (this.topUsersRanking === 'points') {
+            return this.buildTopUserCategoriesPoints(current, previous, allCountries, categories, limit);
+        }
         const byVolume = this.topUsersRanking === 'volume';
         const counts = this.aggregateTopUserCounts(current, categories, byVolume).counts;
         const prevCounts = this.aggregateTopUserCounts(previous, categories, byVolume).counts;
@@ -1893,6 +1905,77 @@ export class EtatReconciliationsComponent implements OnInit {
         });
     }
 
+    /**
+     * Classement « par points » (Configuration > Top utilisateurs) : points services × part des
+     * services-jours + points volume × part du volume + points délai × rapidité moyenne (heure de la
+     * dernière action de l'utilisateur sur chaque service-jour, dans la plage horaire configurée).
+     * Les parts sont calculées sur le total tous pays. L'évolution est l'écart de points avec la
+     * période précédente.
+     */
+    private buildTopUserCategoriesPoints(
+        current: RecoAuditServiceDayAction[],
+        previous: RecoAuditServiceDayAction[],
+        allCountries: RecoAuditServiceDayAction[],
+        categories: TopUsersCategoryConfig[],
+        limit: number
+    ): TopUserCategory[] {
+        const rules = this.topUsersConfig.points;
+        const cur = this.aggregateTopUserCounts(current, categories, false);
+        const vol = this.aggregateTopUserCounts(current, categories, true).counts;
+        const prevSvc = this.aggregateTopUserCounts(previous, categories, false);
+        const prevVol = this.aggregateTopUserCounts(previous, categories, true);
+        const svcTotals = this.aggregateTopUserCounts(allCountries, categories, false).totals;
+        const volTotals = this.aggregateTopUserCounts(allCountries, categories, true).totals;
+        const empty = () => new Map<string, number>();
+        const emptyMinutes = () => new Map<string, number[]>();
+        const max = maxPoints(rules);
+
+        return categories.map((def, index) => {
+            const total = svcTotals[def.id] || 0;
+            const volumeTotal = volTotals[def.id] || 0;
+            const ranked = rankByPoints(cur.counts[def.id] || empty(), total, vol[def.id] || empty(), volumeTotal,
+                cur.minutes[def.id] || emptyMinutes(), rules);
+            const prevPoints = new Map(rankByPoints(
+                prevSvc.counts[def.id] || empty(), prevSvc.totals[def.id] || 0,
+                prevVol.counts[def.id] || empty(), prevVol.totals[def.id] || 0,
+                prevSvc.minutes[def.id] || emptyMinutes(), rules
+            ).map(r => [r.username, r.exactPoints]));
+            const users: TopUserEntry[] = ranked.slice(0, limit).map(entry => ({
+                username: entry.username,
+                displayName: this.formatUsernameDisplay(entry.username),
+                initials: this.usernameInitials(entry.username),
+                count: entry.services,
+                delta: Math.round((entry.exactPoints - (prevPoints.get(entry.username) || 0)) * 10) / 10,
+                barPct: max > 0 ? Math.round((entry.exactPoints / max) * 100) : 0,
+                // Largeur de la barre : points obtenus sur le maximum possible.
+                sharePct: max > 0 ? Math.round((entry.exactPoints / max) * 1000) / 10 : 0,
+                services: entry.services,
+                volume: entry.volume,
+                servicesPct: entry.servicesPct,
+                volumePct: entry.volumePct,
+                points: entry.points,
+                servicesPts: entry.servicesPts,
+                volumePts: entry.volumePts,
+                delaiPts: entry.delaiPts,
+                heureMoyenne: entry.heureMoyenne,
+                photo: null
+            }));
+            const builtin = BUILTIN_CATEGORY_KEYS[def.id];
+            return {
+                key: def.id,
+                titleKey: builtin ? builtin.titleKey : '',
+                actionLabelKey: builtin ? builtin.actionLabelKey : '',
+                customTitle: def.title ?? (builtin ? null : def.id),
+                customActionLabel: def.actionLabel ?? null,
+                accent: this.accentForIndex(index),
+                total,
+                volumeTotal,
+                maxPoints: max,
+                users
+            };
+        });
+    }
+
     /** Ordre des niveaux de traitement, du moins avancé au plus avancé. */
     private static readonly TOP_LEVEL_PRIORITY: Record<string, number> = {
         none: 0, support: 1, cdo: 2, group: 3, termine: 4
@@ -1912,15 +1995,23 @@ export class EtatReconciliationsComponent implements OnInit {
         actions: RecoAuditServiceDayAction[],
         categories: TopUsersCategoryConfig[],
         byVolume = false
-    ): { counts: Record<string, Map<string, number>>; totals: Record<string, number> } {
+    ): {
+        counts: Record<string, Map<string, number>>;
+        totals: Record<string, number>;
+        /** Par catégorie puis utilisateur : heure (minutes depuis minuit) de sa dernière action sur chaque service-jour compté. */
+        minutes: Record<string, Map<string, number[]>>;
+    } {
         // Par volume : chaque service-jour pèse son volume au lieu de 1.
         const dayVolume = new Map<string, number>();
         const perCategory: Record<string, Map<string, Set<string>>> = {};
+        /** Catégorie → utilisateur → service-jour → horodatage ISO le plus tardif de ses actions. */
+        const lastAt: Record<string, Map<string, Map<string, string>>> = {};
         /** Services × jour distincts de la catégorie, tous utilisateurs confondus (dénominateur du %). */
         const allDays: Record<string, Set<string>> = {};
         for (const category of categories) {
             perCategory[category.id] = new Map<string, Set<string>>();
             allDays[category.id] = new Set<string>();
+            lastAt[category.id] = new Map<string, Map<string, string>>();
         }
         const priority = EtatReconciliationsComponent.TOP_LEVEL_PRIORITY;
         for (const entry of actions || []) {
@@ -1954,10 +2045,23 @@ export class EtatReconciliationsComponent implements OnInit {
                 }
                 days.add(dayKey);
                 allDays[category.id].add(dayKey);
+                const at = (entry.actionAt || '').trim();
+                if (at) {
+                    let userAt = lastAt[category.id].get(username);
+                    if (!userAt) {
+                        userAt = new Map<string, string>();
+                        lastAt[category.id].set(username, userAt);
+                    }
+                    const prevAt = userAt.get(dayKey);
+                    if (!prevAt || at > prevAt) {
+                        userAt.set(dayKey, at);
+                    }
+                }
             }
         }
         const result: Record<string, Map<string, number>> = {};
         const totals: Record<string, number> = {};
+        const minutes: Record<string, Map<string, number[]>> = {};
         const weight = (days: Set<string>): number => {
             if (!byVolume) {
                 return days.size;
@@ -1971,8 +2075,20 @@ export class EtatReconciliationsComponent implements OnInit {
             perCategory[category.id].forEach((days, username) => counts.set(username, weight(days)));
             result[category.id] = counts;
             totals[category.id] = weight(allDays[category.id]);
+            const perUserMinutes = new Map<string, number[]>();
+            lastAt[category.id].forEach((byDay, username) => {
+                const list: number[] = [];
+                byDay.forEach(iso => {
+                    const m = isoToMinutes(iso);
+                    if (m !== null) {
+                        list.push(m);
+                    }
+                });
+                perUserMinutes.set(username, list);
+            });
+            minutes[category.id] = perUserMinutes;
         }
-        return { counts: result, totals };
+        return { counts: result, totals, minutes };
     }
 
     /** Compare des libellés d'action sans tenir compte des accents / de la casse. */

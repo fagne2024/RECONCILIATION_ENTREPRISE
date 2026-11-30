@@ -65,10 +65,14 @@ public class OperationBancaireAuditService {
         return all;
     }
 
-    /** Par utilisateur : nombre de lignes distinctes et somme de leurs montants en valeur absolue. */
+    /**
+     * Par utilisateur : nombre de lignes distinctes, somme de leurs montants en valeur absolue et,
+     * pour chaque ligne, l'heure (minutes depuis minuit) de la dernière action de l'utilisateur dessus.
+     */
     static List<com.reconciliation.dto.OperationBancaireAuditStatDto> aggregateLines(
             String category, List<com.reconciliation.dto.OperationBancaireAuditLineDto> lines) {
         Map<String, Map<Long, Double>> perUser = new LinkedHashMap<>();
+        Map<String, Map<Long, LocalDateTime>> lastAction = new LinkedHashMap<>();
         for (com.reconciliation.dto.OperationBancaireAuditLineDto line : lines == null
                 ? List.<com.reconciliation.dto.OperationBancaireAuditLineDto>of() : lines) {
             if (line == null || line.operationId() == null) continue;
@@ -76,10 +80,20 @@ public class OperationBancaireAuditService {
             if (username.isEmpty()) continue;
             double montant = line.montant() == null || line.montant().isNaN() ? 0d : Math.abs(line.montant());
             perUser.computeIfAbsent(username, k -> new LinkedHashMap<>()).putIfAbsent(line.operationId(), montant);
+            if (line.actionAt() != null) {
+                lastAction.computeIfAbsent(username, k -> new LinkedHashMap<>())
+                        .merge(line.operationId(), line.actionAt(), (a, b) -> a.isAfter(b) ? a : b);
+            }
         }
         List<com.reconciliation.dto.OperationBancaireAuditStatDto> result = new ArrayList<>();
-        perUser.forEach((username, ops) -> result.add(new com.reconciliation.dto.OperationBancaireAuditStatDto(
-                username, category, ops.size(), ops.values().stream().mapToDouble(Double::doubleValue).sum())));
+        perUser.forEach((username, ops) -> {
+            List<Integer> minutes = lastAction.getOrDefault(username, Map.of()).values().stream()
+                    .map(t -> t.getHour() * 60 + t.getMinute())
+                    .collect(Collectors.toList());
+            result.add(new com.reconciliation.dto.OperationBancaireAuditStatDto(
+                    username, category, ops.size(), ops.values().stream().mapToDouble(Double::doubleValue).sum(),
+                    minutes));
+        });
         return result;
     }
 

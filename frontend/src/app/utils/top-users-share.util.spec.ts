@@ -1,4 +1,4 @@
-import { rankByAverageShare, rankByShare, sharePercent } from './top-users-share.util';
+import { delaiRatio, isoToMinutes, rankByAverageShare, rankByPoints, rankByShare, sharePercent } from './top-users-share.util';
 
 describe('Top utilisateurs – moyenne services / volume', () => {
     it('rang = moyenne de la part services et de la part volume', () => {
@@ -43,5 +43,44 @@ describe('Top utilisateurs – part sur le total tous pays', () => {
             { username: 'ali', count: 2, sharePct: 50 },
             { username: 'zoe', count: 2, sharePct: 50 }
         ]);
+    });
+});
+
+describe('Top utilisateurs – classement par points', () => {
+    const rules = { servicesPoints: 10, volumePoints: 20, delaiPoints: 10, heureDebut: '07:00', heureFin: '15:00' };
+
+    it('délai : prorata du temps restant dans la plage', () => {
+        expect(delaiRatio(6 * 60, 420, 900)).toBe(1);
+        expect(delaiRatio(7 * 60, 420, 900)).toBe(1);
+        expect(delaiRatio(8 * 60, 420, 900)).toBe(0.875);
+        expect(delaiRatio(11 * 60, 420, 900)).toBe(0.5);
+        expect(delaiRatio(15 * 60, 420, 900)).toBe(0);
+        expect(delaiRatio(18 * 60, 420, 900)).toBe(0);
+    });
+
+    it('heure lue dans un horodatage ISO', () => {
+        expect(isoToMinutes('2026-11-30T09:45:12')).toBe(585);
+        expect(isoToMinutes(null)).toBeNull();
+    });
+
+    it('points = services + volume + délai au prorata', () => {
+        // a : 25 % des services (2,5), 40 % du volume (8), fini à 09:00 (6/8 → 7,5) = 18.
+        // b : 75 % des services (7,5), 60 % du volume (12), fini à 13:00 et 15:00 (moyenne 1/8 → 1,25) = 20,75.
+        const res = rankByPoints(
+            new Map([['a', 1], ['b', 3]]), 4,
+            new Map([['a', 400], ['b', 600]]), 1000,
+            new Map([['a', [540]], ['b', [780, 900]]]),
+            rules);
+        expect(res.map(r => r.username)).toEqual(['b', 'a']);
+        expect(res[1]).toEqual(expect.objectContaining({
+            servicesPts: 2.5, volumePts: 8, delaiPts: 7.5, points: 18, delaiPct: 75, heureMoyenne: '09:00'
+        }));
+        expect(res[0].points).toBe(20.8);
+        expect(res[0].heureMoyenne).toBe('14:00');
+    });
+
+    it('sans heure connue, aucun point de délai', () => {
+        const res = rankByPoints(new Map([['a', 1]]), 1, new Map([['a', 10]]), 10, new Map(), rules);
+        expect(res[0]).toEqual(expect.objectContaining({ points: 30, delaiPts: 0, delaiPct: null, heureMoyenne: null }));
     });
 });

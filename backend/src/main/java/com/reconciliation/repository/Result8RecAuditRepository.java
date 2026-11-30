@@ -41,15 +41,17 @@ public interface Result8RecAuditRepository extends JpaRepository<Result8RecAudit
 
     /**
      * Actions d'audit distinctes par utilisateur / type / niveau et service × jour de la ligne
-     * rapport (comptage du « Top des utilisateurs » par services et non par lignes).
+     * rapport (comptage du « Top des utilisateurs » par services et non par lignes), avec l'heure
+     * de la DERNIÈRE de ces actions (classement « par points », critère délai).
      */
     @Query("""
-        SELECT DISTINCT a.username, a.actionType, a.traitementSnapshot, r.service, r.country, r.env, r.date
+        SELECT a.username, a.actionType, a.traitementSnapshot, r.service, r.country, r.env, r.date, MAX(a.createdAt)
         FROM Result8RecAuditEntity a, Result8RecEntity r
         WHERE a.result8recId = r.id
           AND a.createdAt >= :start
           AND a.createdAt < :endExclusive
           AND (:service IS NULL OR r.service = :service)
+        GROUP BY a.username, a.actionType, a.traitementSnapshot, r.service, r.country, r.env, r.date
         """)
     List<Object[]> findActionsWithServiceDay(
             @Param("start") LocalDateTime start,

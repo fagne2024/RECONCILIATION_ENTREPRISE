@@ -37,7 +37,8 @@
                     <b>{{ 'ETA.topUsers.title' | translate:{ count: topUsersConfig.topN } }}</b>
                     <span class="tu-period">· {{ summaryPeriodSubtitle }}</span>
                 </div>
-                <span class="tu-sub">{{ (topUsersRanking === 'volume' ? 'ETA.topUsers.subtitleVolume' : topUsersRanking === 'moyenne' ? 'ETA.topUsers.subtitleAverage' : 'ETA.topUsers.subtitle') | translate }}</span>
+                <span class="tu-sub" *ngIf="topUsersRanking !== 'points'">{{ (topUsersRanking === 'volume' ? 'ETA.topUsers.subtitleVolume' : topUsersRanking === 'moyenne' ? 'ETA.topUsers.subtitleAverage' : 'ETA.topUsers.subtitle') | translate }}</span>
+                <span class="tu-sub" *ngIf="topUsersRanking === 'points'">{{ 'ETA.topUsers.subtitlePoints' | translate:{ services: topUsersConfig.points.servicesPoints, volume: topUsersConfig.points.volumePoints, delai: topUsersConfig.points.delaiPoints, debut: topUsersConfig.points.heureDebut, fin: topUsersConfig.points.heureFin } }}</span>
                 <div class="tu-ranking" role="group" [attr.aria-label]="'ETA.topUsers.rankingLabel' | translate">
                     <span>{{ 'ETA.topUsers.rankingLabel' | translate }}</span>
                     <button type="button" class="ds-btn btn-sm" [class.ds-btn--primary]="topUsersRanking === 'services'"
@@ -50,6 +51,10 @@
                             [class.ds-btn--secondary]="topUsersRanking !== 'moyenne'" [attr.aria-pressed]="topUsersRanking === 'moyenne'"
                             [title]="'ETA.topUsers.rankingAverageHint' | translate"
                             (click)="setTopUsersRanking('moyenne')">{{ 'ETA.topUsers.rankingAverage' | translate }}</button>
+                    <button type="button" class="ds-btn btn-sm" [class.ds-btn--primary]="topUsersRanking === 'points'"
+                            [class.ds-btn--secondary]="topUsersRanking !== 'points'" [attr.aria-pressed]="topUsersRanking === 'points'"
+                            [title]="'ETA.topUsers.rankingPointsHint' | translate"
+                            (click)="setTopUsersRanking('points')">{{ 'ETA.topUsers.rankingPoints' | translate }}</button>
                 </div>
             </div>
 
@@ -65,7 +70,7 @@
                 >
                     <div class="tu-col-head">
                         <h2><i></i>{{ cat.customTitle || (cat.titleKey | translate) }}</h2>
-                        <small [title]="(topUsersRanking === 'moyenne' ? 'ETA.topUsers.shareHintAverage' : 'ETA.topUsers.shareHint') | translate"><ng-container *ngIf="topUsersRanking === 'moyenne'">{{ cat.total }} {{ 'ETA.topUsers.services' | translate }} · {{ 'ETA.topUsers.volume' | translate }} {{ (cat.volumeTotal || 0) | number:'1.0-0' }}</ng-container><ng-container *ngIf="topUsersRanking === 'volume'; else totServicesOrAvg">{{ 'ETA.topUsers.volume' | translate }} {{ cat.total | number:'1.0-0' }}</ng-container><ng-template #totServicesOrAvg><ng-container *ngIf="topUsersRanking !== 'moyenne'">{{ cat.total }} {{ 'ETA.topUsers.services' | translate }}</ng-container></ng-template> · {{ 'ETA.topUsers.allCountries' | translate }}</small>
+                        <small [title]="(topUsersRanking === 'moyenne' ? 'ETA.topUsers.shareHintAverage' : 'ETA.topUsers.shareHint') | translate"><ng-container *ngIf="topUsersRanking === 'moyenne' || topUsersRanking === 'points'">{{ cat.total }} {{ 'ETA.topUsers.services' | translate }} · {{ 'ETA.topUsers.volume' | translate }} {{ (cat.volumeTotal || 0) | number:'1.0-0' }}</ng-container><ng-container *ngIf="topUsersRanking === 'volume'; else totServicesOrAvg">{{ 'ETA.topUsers.volume' | translate }} {{ cat.total | number:'1.0-0' }}</ng-container><ng-template #totServicesOrAvg><ng-container *ngIf="topUsersRanking !== 'moyenne' && topUsersRanking !== 'points'">{{ cat.total }} {{ 'ETA.topUsers.services' | translate }}</ng-container></ng-template> · {{ 'ETA.topUsers.allCountries' | translate }}</small>
                     </div>
 
                     <div class="tu-empty" *ngIf="!cat.users.length">
@@ -75,7 +80,9 @@
                     <div
                         class="tu-user"
                         *ngFor="let user of cat.users; let i = index; trackBy: trackByUsername"
-                        [title]="user.displayName + ' : ' + (topUsersRanking === 'moyenne'
+                        [title]="user.displayName + ' : ' + (topUsersRanking === 'points'
+                            ? ('ETA.topUsers.pointsTitle' | translate:{ points: (user.points | number:'1.0-1'), max: cat.maxPoints, servicesPts: (user.servicesPts | number:'1.0-1'), volumePts: (user.volumePts | number:'1.0-1'), delaiPts: (user.delaiPts | number:'1.0-1'), heure: (user.heureMoyenne || '—') })
+                            : topUsersRanking === 'moyenne'
                             ? ('ETA.topUsers.shareTitleAverage' | translate:{ servicesPct: (user.servicesPct | number:'1.0-1'), volumePct: (user.volumePct | number:'1.0-1'), pct: (user.sharePct | number:'1.0-1') })
                             : ('ETA.topUsers.shareTitle' | translate:{ count: (user.count | number:'1.0-0'), total: (cat.total | number:'1.0-0'), pct: (user.sharePct | number:'1.0-1') }))"
                     >
@@ -98,7 +105,13 @@
                         </div>
 
                         <div class="nb">
-                            <b>{{ user.sharePct | number:'1.0-1' }} %</b>
+                            <b *ngIf="topUsersRanking !== 'points'">{{ user.sharePct | number:'1.0-1' }} %</b>
+                            <b *ngIf="topUsersRanking === 'points'">{{ user.points | number:'1.0-1' }} {{ 'ETA.topUsers.pts' | translate }}</b>
+                            <ng-container *ngIf="topUsersRanking === 'points'">
+                                <span class="cnt">{{ user.services }} {{ 'ETA.topUsers.services' | translate }} · {{ user.servicesPts | number:'1.0-1' }} {{ 'ETA.topUsers.pts' | translate }}</span>
+                                <span class="cnt">{{ 'ETA.topUsers.volume' | translate }} {{ user.volumePct | number:'1.0-1' }} % · {{ user.volumePts | number:'1.0-1' }} {{ 'ETA.topUsers.pts' | translate }}</span>
+                                <span class="cnt">{{ 'ETA.topUsers.delai' | translate }} {{ user.heureMoyenne || '—' }} · {{ user.delaiPts | number:'1.0-1' }} {{ 'ETA.topUsers.pts' | translate }}</span>
+                            </ng-container>
                             <span class="cnt" *ngIf="topUsersRanking === 'services'">{{ user.count }} {{ 'ETA.topUsers.services' | translate }}</span>
                             <span class="cnt" *ngIf="topUsersRanking === 'volume'">{{ 'ETA.topUsers.volume' | translate }} {{ user.count | number:'1.0-0' }}</span>
                             <ng-container *ngIf="topUsersRanking === 'moyenne'">
@@ -106,8 +119,8 @@
                                 <span class="cnt">{{ 'ETA.topUsers.volume' | translate }} {{ user.volume | number:'1.0-0' }} ({{ user.volumePct | number:'1.0-1' }} %)</span>
                             </ng-container>
                             <span class="d eq" *ngIf="topUsersConfig.showDelta && user.delta === 0">{{ 'ETA.topUsers.stable' | translate }}</span>
-                            <span class="d up" *ngIf="topUsersConfig.showDelta && user.delta > 0">▲ {{ user.delta | number:(topUsersRanking === 'moyenne' ? '1.0-1' : '1.0-0') }}<ng-container *ngIf="topUsersRanking === 'moyenne'"> {{ 'ETA.topUsers.points' | translate }}</ng-container></span>
-                            <span class="d dn" *ngIf="topUsersConfig.showDelta && user.delta < 0">▼ {{ -user.delta | number:(topUsersRanking === 'moyenne' ? '1.0-1' : '1.0-0') }}<ng-container *ngIf="topUsersRanking === 'moyenne'"> {{ 'ETA.topUsers.points' | translate }}</ng-container></span>
+                            <span class="d up" *ngIf="topUsersConfig.showDelta && user.delta > 0">▲ {{ user.delta | number:(topUsersRanking === 'moyenne' || topUsersRanking === 'points' ? '1.0-1' : '1.0-0') }}<ng-container *ngIf="topUsersRanking === 'moyenne' || topUsersRanking === 'points'"> {{ 'ETA.topUsers.points' | translate }}</ng-container></span>
+                            <span class="d dn" *ngIf="topUsersConfig.showDelta && user.delta < 0">▼ {{ -user.delta | number:(topUsersRanking === 'moyenne' || topUsersRanking === 'points' ? '1.0-1' : '1.0-0') }}<ng-container *ngIf="topUsersRanking === 'moyenne' || topUsersRanking === 'points'"> {{ 'ETA.topUsers.points' | translate }}</ng-container></span>
                         </div>
 
                         <div class="bar"><i [style.width.%]="user.sharePct"></i></div>

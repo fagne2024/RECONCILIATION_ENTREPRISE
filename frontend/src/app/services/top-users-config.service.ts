@@ -32,6 +32,80 @@ export interface TopUsersConfig {
   showDelta: boolean;
   /** Liste ordonnée des catégories. */
   categories: TopUsersCategoryConfig[];
+  /** Classement « par points » (services, volume, délai de traitement). */
+  points: TopUsersPointsConfig;
+}
+
+/**
+ * Classement « par points » : chaque critère rapporte au plus son nombre de points, au prorata.
+ *  - services (lignes en banque) : part de l'utilisateur dans le total ;
+ *  - volume : part de l'utilisateur dans le volume total ;
+ *  - délai : fini à `heureDebut` ou avant = tous les points, à `heureFin` ou après = 0,
+ *    entre les deux au prorata du temps restant (moyenne sur ses services / lignes).
+ */
+export interface TopUsersPointsConfig {
+  servicesPoints: number;
+  volumePoints: number;
+  delaiPoints: number;
+  /** Début de la plage de traitement (HH:mm). */
+  heureDebut: string;
+  /** Fin de la plage de traitement (HH:mm), postérieure au début. */
+  heureFin: string;
+}
+
+export const MAX_TOP_USERS_POINTS = 1000;
+
+export const DEFAULT_TOP_USERS_POINTS: TopUsersPointsConfig = {
+  servicesPoints: 10,
+  volumePoints: 20,
+  delaiPoints: 10,
+  heureDebut: '07:00',
+  heureFin: '15:00'
+};
+
+/** Heure « HH:mm » valide, sinon null. */
+function normalizeHeure(value: unknown): string | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
+  if (!m) {
+    return null;
+  }
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) {
+    return null;
+  }
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+/** Points d'un critère : entier de 0 à MAX_TOP_USERS_POINTS ; invalide → valeur par défaut. */
+function normalizePoints(value: unknown, fallback: number): number {
+  if (value === null || value === undefined || value === '') {
+    return fallback;
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    return fallback;
+  }
+  return Math.min(MAX_TOP_USERS_POINTS, Math.max(0, Math.round(n)));
+}
+
+/** Normalise la configuration des points (mêmes règles que le backend). */
+export function normalizeTopUsersPoints(value: Partial<TopUsersPointsConfig> | null | undefined): TopUsersPointsConfig {
+  const raw = value || {};
+  const d = DEFAULT_TOP_USERS_POINTS;
+  let heureDebut = normalizeHeure(raw.heureDebut) ?? d.heureDebut;
+  let heureFin = normalizeHeure(raw.heureFin) ?? d.heureFin;
+  if (heureFin <= heureDebut) {
+    heureDebut = d.heureDebut;
+    heureFin = d.heureFin;
+  }
+  return {
+    servicesPoints: normalizePoints(raw.servicesPoints, d.servicesPoints),
+    volumePoints: normalizePoints(raw.volumePoints, d.volumePoints),
+    delaiPoints: normalizePoints(raw.delaiPoints, d.delaiPoints),
+    heureDebut,
+    heureFin
+  };
 }
 
 export const MIN_TOP_USERS = 1;
@@ -72,7 +146,8 @@ export const DEFAULT_TOP_USERS_CONFIG: TopUsersConfig = {
   enabled: true,
   topN: 3,
   showDelta: true,
-  categories: defaultTopUsersCategories()
+  categories: defaultTopUsersCategories(),
+  points: { ...DEFAULT_TOP_USERS_POINTS }
 };
 
 /** Normalise un jeton d'action d'audit : trim, sans accent, en majuscules. */
@@ -156,7 +231,8 @@ export function normalizeTopUsersConfig(value: Partial<TopUsersConfig> | null | 
     enabled: raw.enabled !== false,
     topN,
     showDelta: raw.showDelta !== false,
-    categories: categories.length ? categories : defaultTopUsersCategories()
+    categories: categories.length ? categories : defaultTopUsersCategories(),
+    points: normalizeTopUsersPoints(raw.points)
   };
 }
 

@@ -181,21 +181,29 @@ public class Result8RecAuditService {
             dayVolume.merge(key, volume, Double::sum);
         }
 
-        List<com.reconciliation.dto.Result8RecServiceDayActionDto> out = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        // Une entrée par (utilisateur, action, niveau, service-jour) ; l'heure gardée est la plus tardive.
+        Map<String, com.reconciliation.dto.Result8RecServiceDayActionDto> byKey = new java.util.LinkedHashMap<>();
         for (Object[] row : kept) {
             String key = serviceDayKey(row[6], row[3], row[4], row[5]);
             String username = String.valueOf(row[0]).trim();
             String actionType = row[1] != null ? String.valueOf(row[1]) : "";
             String snapshot = row[2] != null ? String.valueOf(row[2]) : null;
-            if (!seen.add(username + "\u0001" + actionType + "\u0001" + snapshot + "\u0001" + key)) {
+            String actionAt = row.length > 7 && row[7] instanceof LocalDateTime t ? t.toString() : null;
+            String dedupKey = username + "\u0001" + actionType + "\u0001" + snapshot + "\u0001" + key;
+            com.reconciliation.dto.Result8RecServiceDayActionDto existing = byKey.get(dedupKey);
+            if (existing != null) {
+                if (actionAt != null && (existing.actionAt() == null || actionAt.compareTo(existing.actionAt()) > 0)) {
+                    byKey.put(dedupKey, new com.reconciliation.dto.Result8RecServiceDayActionDto(
+                            existing.username(), existing.actionType(), existing.traitementSnapshot(),
+                            existing.serviceDayKey(), existing.serviceDayLevel(), existing.serviceDayVolume(), actionAt));
+                }
                 continue;
             }
             String level = LEVELS[dayLevel.getOrDefault(key, 0)];
-            out.add(new com.reconciliation.dto.Result8RecServiceDayActionDto(
-                    username, actionType, snapshot, key, level, dayVolume.getOrDefault(key, 0d)));
+            byKey.put(dedupKey, new com.reconciliation.dto.Result8RecServiceDayActionDto(
+                    username, actionType, snapshot, key, level, dayVolume.getOrDefault(key, 0d), actionAt));
         }
-        return out;
+        return new ArrayList<>(byKey.values());
     }
 
     /** Du moins avancé au plus avancé (index = priorité). */

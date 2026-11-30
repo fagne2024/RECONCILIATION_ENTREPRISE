@@ -1298,7 +1298,9 @@
       "rankingAverageHint": "Average of the share in lines and the share in volume",
       "subtitleVolume": "Each user's share of the total volume (sum of amounts) of processed lines on bank operations (an imported but unprocessed line does not count)",
       "subtitleAverage": "Average of each user's share of processed lines and share of volume (an imported but unprocessed line does not count)",
-      "shareTitleAverage": "lines {{linesPct}} % · volume {{volumePct}} % → average {{pct}} %"
+      "shareTitleAverage": "lines {{linesPct}} % · volume {{volumePct}} % → average {{pct}} %",
+      "subtitlePoints": "Points: lines ({{services}} pts) + volume ({{volume}} pts) in proportion to the total, + processing time ({{delai}} pts) based on the processing time between {{debut}} and {{fin}}",
+      "pointsTitle": "{{points}} / {{max}} pts — lines {{servicesPts}} · volume {{volumePts}} · time {{delaiPts}} (average processing time {{heure}})"
     },
     "title": "Bank reconciliation status",
     "refresh": "Refresh",
@@ -1382,7 +1384,13 @@
       "subtitleAverage": "Average of each user's share of service-days and share of volume, over the all-country total (a service still in progress does not count)",
       "shareHintAverage": "Percentage = average of the share in services and the share in volume, over the category's all-country total; it gives the rank.",
       "shareTitleAverage": "services {{servicesPct}} % · volume {{volumePct}} % → average {{pct}} %",
-      "points": "pt"
+      "points": "pt",
+      "rankingPoints": "Points",
+      "rankingPointsHint": "Services + volume + processing time points (Configuration > Top users)",
+      "subtitlePoints": "Points: services ({{services}} pts) + volume ({{volume}} pts) in proportion to the all-country total, + processing time ({{delai}} pts) based on the finishing time between {{debut}} and {{fin}}",
+      "pointsTitle": "{{points}} / {{max}} pts — services {{servicesPts}} · volume {{volumePts}} · time {{delaiPts}} (average finishing time {{heure}})",
+      "pts": "pts",
+      "delai": "Avg. end"
     },
     "period": {
       "jour": "reference day (D-1)",
@@ -8525,7 +8533,21 @@
       "loading": "Loading configuration...",
       "loadError": "Error while loading the configuration.",
       "saveSuccess": "Configuration saved successfully.",
-      "saveError": "Error while saving the configuration."
+      "saveError": "Error while saving the configuration.",
+      "pointsTitle": "Ranking by points",
+      "pointsHint": "Points awarded to each criterion of the \"Points\" button (transactions and bank). Each user receives a share of these points in proportion to their contribution.",
+      "pointsServices": "Points for the number of services",
+      "pointsServicesHint": "Shared in proportion to the number of services reconciled (lines processed for bank) by the user over the total. E.g. 10 points, 25 % of services → 2.5 points.",
+      "pointsVolume": "Points for volume",
+      "pointsVolumeHint": "Shared in proportion to the volume processed by the user over the total volume. E.g. 20 points, 40 % of volume → 8 points.",
+      "pointsDelai": "Points for processing time",
+      "pointsDelaiHint": "Based on the time the user finishes each service (line for bank): all points at {{debut}} or earlier, none at {{fin}} or later, proportional in between; averaged over their services.",
+      "pointsPlage": "Processing time window",
+      "pointsPlageHint": "Start and end time of reconciliations, used to compute the processing time points.",
+      "pointsDebut": "Start time",
+      "pointsFin": "End time",
+      "pointsTotal": "Maximum total per user: {{total}} points.",
+      "pointsPlageInvalide": "The end time must be after the start time."
     },
     "logo": {
       "section": "Upload your logo",

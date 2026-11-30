@@ -77,6 +77,8 @@ export interface RecoAuditServiceDayAction {
     serviceDayLevel: string;
     /** Volume du service-jour (somme des volumes de ses lignes) : classement « par volume ». */
     serviceDayVolume?: number;
+    /** Heure (ISO local) de la dernière de ces actions : classement « par points », critère délai. */
+    actionAt?: string | null;
 }
 
 export interface ServiceMetricDetails {

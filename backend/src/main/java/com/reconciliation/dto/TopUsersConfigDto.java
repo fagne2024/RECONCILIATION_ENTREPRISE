@@ -17,11 +17,13 @@ public record TopUsersConfigDto(
         boolean enabled,
         int topN,
         boolean showDelta,
-        List<TopUsersCategoryDto> categories) {
+        List<TopUsersCategoryDto> categories,
+        /** Classement « par points » ; null (ancien client) = valeurs par defaut. */
+        TopUsersPointsDto points) {
 
     /** Valeurs par defaut appliquees lorsqu'aucune configuration n'a ete enregistree. */
     public static TopUsersConfigDto defaults() {
-        return new TopUsersConfigDto(true, 3, true, defaultCategories());
+        return new TopUsersConfigDto(true, 3, true, defaultCategories(), TopUsersPointsDto.defaults());
     }
 
     /** Les trois categories historiques (Agents / Responsables / Validateurs). */

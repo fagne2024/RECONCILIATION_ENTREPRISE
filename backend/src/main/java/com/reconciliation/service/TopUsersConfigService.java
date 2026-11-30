@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.reconciliation.dto.TopUsersCategoryDto;
 import com.reconciliation.dto.TopUsersConfigDto;
+import com.reconciliation.dto.TopUsersPointsDto;
 import com.reconciliation.entity.TopUsersConfigEntity;
 import com.reconciliation.repository.TopUsersConfigRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,9 @@ public class TopUsersConfigService {
     /** Nombre maximal de categories autorisees. */
     public static final int MAX_CATEGORIES = 12;
 
+    /** Nombre maximal de points d'un critere du classement « par points ». */
+    public static final int MAX_POINTS = 1000;
+
     /** Longueur maximale d'un libelle. */
     public static final int MAX_LABEL_LENGTH = 120;
 
@@ -67,6 +71,7 @@ public class TopUsersConfigService {
         entity.setTopN(clampTopN(dto.topN()));
         entity.setShowDelta(dto.showDelta());
         entity.setCategoriesJson(serializeCategories(dto.categories()));
+        entity.setPointsJson(serializePoints(dto.points()));
         entity.setUpdatedAt(LocalDateTime.now());
         return toDto(repository.save(entity));
     }
@@ -199,11 +204,74 @@ public class TopUsersConfigService {
         }
     }
 
+    /** Points d'un critere : entier de 0 a {@link #MAX_POINTS} ; null -> valeur par defaut. */
+    private static int clampPoints(Integer value, int fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        return Math.max(0, Math.min(MAX_POINTS, value));
+    }
+
+    /** Heure HH:mm valide (00:00 a 23:59) ; sinon la valeur par defaut. */
+    private static String sanitizeHeure(String value, String fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        String v = value.trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{1,2}):(\\d{2})$").matcher(v);
+        if (!m.matches()) {
+            return fallback;
+        }
+        int h = Integer.parseInt(m.group(1));
+        int min = Integer.parseInt(m.group(2));
+        if (h > 23 || min > 59) {
+            return fallback;
+        }
+        return String.format(Locale.ROOT, "%02d:%02d", h, min);
+    }
+
+    /** Bornes et valeurs par defaut ; une heure de fin non posterieure au debut reprend la plage par defaut. */
+    static TopUsersPointsDto sanitizePoints(TopUsersPointsDto points) {
+        TopUsersPointsDto p = points != null ? points : TopUsersPointsDto.defaults();
+        String debut = sanitizeHeure(p.heureDebut(), TopUsersPointsDto.DEFAULT_HEURE_DEBUT);
+        String fin = sanitizeHeure(p.heureFin(), TopUsersPointsDto.DEFAULT_HEURE_FIN);
+        if (fin.compareTo(debut) <= 0) {
+            debut = TopUsersPointsDto.DEFAULT_HEURE_DEBUT;
+            fin = TopUsersPointsDto.DEFAULT_HEURE_FIN;
+        }
+        return new TopUsersPointsDto(
+                clampPoints(p.servicesPoints(), TopUsersPointsDto.DEFAULT_SERVICES_POINTS),
+                clampPoints(p.volumePoints(), TopUsersPointsDto.DEFAULT_VOLUME_POINTS),
+                clampPoints(p.delaiPoints(), TopUsersPointsDto.DEFAULT_DELAI_POINTS),
+                debut,
+                fin);
+    }
+
+    private String serializePoints(TopUsersPointsDto points) {
+        try {
+            return objectMapper.writeValueAsString(sanitizePoints(points));
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossible de serialiser les points du Top utilisateurs", e);
+        }
+    }
+
+    private TopUsersPointsDto deserializePoints(String json) {
+        if (json == null || json.isBlank()) {
+            return TopUsersPointsDto.defaults();
+        }
+        try {
+            return sanitizePoints(objectMapper.readValue(json, TopUsersPointsDto.class));
+        } catch (Exception e) {
+            return TopUsersPointsDto.defaults();
+        }
+    }
+
     private TopUsersConfigDto toDto(TopUsersConfigEntity entity) {
         return new TopUsersConfigDto(
                 Boolean.TRUE.equals(entity.getEnabled()),
                 entity.getTopN() != null ? clampTopN(entity.getTopN()) : DEFAULT_TOP_N,
                 Boolean.TRUE.equals(entity.getShowDelta()),
-                deserializeCategories(entity.getCategoriesJson()));
+                deserializeCategories(entity.getCategoriesJson()),
+                deserializePoints(entity.getPointsJson()));
     }
 }

@@ -1298,7 +1298,9 @@
       "rankingAverageHint": "Moyenne de la part en lignes et de la part en volume",
       "subtitleVolume": "Part de chaque utilisateur sur le volume total (somme des montants) des lignes traitées sur les opérations bancaires (une ligne importée mais non traitée ne compte pas)",
       "subtitleAverage": "Moyenne de la part de chaque utilisateur en lignes traitées et de sa part en volume (une ligne importée mais non traitée ne compte pas)",
-      "shareTitleAverage": "lignes {{linesPct}} % · volume {{volumePct}} % → moyenne {{pct}} %"
+      "shareTitleAverage": "lignes {{linesPct}} % · volume {{volumePct}} % → moyenne {{pct}} %",
+      "subtitlePoints": "Points : lignes ({{services}} pts) + volume ({{volume}} pts) au prorata du total, + délai ({{delai}} pts) selon l'heure de traitement entre {{debut}} et {{fin}}",
+      "pointsTitle": "{{points}} / {{max}} pts — lignes {{servicesPts}} · volume {{volumePts}} · délai {{delaiPts}} (heure moyenne de traitement {{heure}})"
     },
     "title": "État de réconciliation bancaire",
     "refresh": "Actualiser",
@@ -1382,7 +1384,13 @@
       "subtitleAverage": "Moyenne de la part de chaque utilisateur en services × jour et de sa part en volume, sur le total tous pays (un service resté en traitement ne compte pas)",
       "shareHintAverage": "Pourcentage = moyenne de la part en services et de la part en volume, sur le total tous pays de la catégorie ; il donne le rang.",
       "shareTitleAverage": "services {{servicesPct}} % · volume {{volumePct}} % → moyenne {{pct}} %",
-      "points": "pt"
+      "points": "pt",
+      "rankingPoints": "Points",
+      "rankingPointsHint": "Points services + volume + délai (Configuration > Top utilisateurs)",
+      "subtitlePoints": "Points : services ({{services}} pts) + volume ({{volume}} pts) au prorata du total tous pays, + délai ({{delai}} pts) selon l'heure de fin entre {{debut}} et {{fin}}",
+      "pointsTitle": "{{points}} / {{max}} pts — services {{servicesPts}} · volume {{volumePts}} · délai {{delaiPts}} (heure moyenne de fin {{heure}})",
+      "pts": "pts",
+      "delai": "Fin moy."
     },
     "period": {
       "jour": "jour de référence (J-1)",
@@ -8525,7 +8533,21 @@
       "loading": "Chargement de la configuration...",
       "loadError": "Erreur lors du chargement de la configuration.",
       "saveSuccess": "Configuration enregistrée avec succès.",
-      "saveError": "Erreur lors de l'enregistrement de la configuration."
+      "saveError": "Erreur lors de l'enregistrement de la configuration.",
+      "pointsTitle": "Classement par points",
+      "pointsHint": "Points attribués à chaque critère du bouton « Points » (transactions et banque). Chaque utilisateur reçoit une part de ces points au prorata de sa contribution.",
+      "pointsServices": "Points pour le nombre de services",
+      "pointsServicesHint": "Répartis au prorata du nombre de services réconciliés (lignes traitées en banque) par l'utilisateur sur le total. Ex. 10 points, 25 % des services → 2,5 points.",
+      "pointsVolume": "Points pour le volume",
+      "pointsVolumeHint": "Répartis au prorata du volume traité par l'utilisateur sur le volume total. Ex. 20 points, 40 % du volume → 8 points.",
+      "pointsDelai": "Points pour le délai de traitement",
+      "pointsDelaiHint": "Selon l'heure à laquelle l'utilisateur termine chaque service (ligne en banque) : tous les points à {{debut}} ou avant, aucun à {{fin}} ou après, au prorata entre les deux ; moyenne sur ses services.",
+      "pointsPlage": "Plage horaire de traitement",
+      "pointsPlageHint": "Heure de début et heure de fin des réconciliations, qui servent au calcul des points de délai.",
+      "pointsDebut": "Heure de début",
+      "pointsFin": "Heure de fin",
+      "pointsTotal": "Total maximum par utilisateur : {{total}} points.",
+      "pointsPlageInvalide": "L'heure de fin du délai doit être après l'heure de début."
     },
     "logo": {
       "section": "Charger votre logo",

@@ -234,6 +234,25 @@
   }
 }
 
+/* Classement par points : nombre de points par critère + plage horaire du délai */
+.pts-input {
+  flex: 0 0 auto;
+  width: 96px;
+  text-align: right;
+}
+
+.pts-plage {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+
+  input {
+    width: 120px;
+  }
+}
+
 /* Bloc d'une catégorie : visibilité + libellés + critères d'audit */
 .fields-hint {
   margin: 12px 0 0;
