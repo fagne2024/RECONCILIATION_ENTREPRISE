@@ -148,6 +148,28 @@
         <ng-container *ngIf="isBulkDeleting"><i class="fas fa-clock"></i> {{ 'EBS.Supprimerencours' | translate }}</ng-container>
         <ng-container *ngIf="!isBulkDeleting"><i class="fas fa-trash"></i> {{ 'EBS.Supprimerlasélection' | translate }}</ng-container>{{ selectedDeletableCount > 0 ? ' (' + selectedDeletableCount + ')' : '' }}
       </button>
+      <ng-container *ngIf="selectedRowKeys.size > 0">
+        <select
+          class="bulk-type-decalage ds-select"
+          [(ngModel)]="bulkTypeDecalage"
+          [disabled]="isBulkTypeDecalage"
+          [attr.aria-label]="'EBS.typeDecalage.label' | translate"
+          [title]="'EBS.typeDecalage.bulkTitle' | translate"
+        >
+          <option value="">{{ 'EBS.typeDecalage.none' | translate }}</option>
+          <option *ngFor="let t of typesDecalage" [value]="t">{{ 'EBS.typeDecalage.' + t | translate }}</option>
+        </select>
+        <button
+          type="button"
+          (click)="applyTypeDecalageToSelection()"
+          class="ds-btn ds-btn--secondary ds-btn--sm"
+          [disabled]="isBulkTypeDecalage || isBulkDeleting"
+          [title]="'EBS.typeDecalage.bulkTitle' | translate"
+        >
+          <i class="fas" [ngClass]="isBulkTypeDecalage ? 'fa-clock' : 'fa-calendar-alt'"></i>
+          {{ 'EBS.typeDecalage.bulkApply' | translate }} ({{ selectedRowKeys.size }})
+        </button>
+      </ng-container>
       <button
         type="button"
         *ngIf="selectedRowKeys.size > 0"

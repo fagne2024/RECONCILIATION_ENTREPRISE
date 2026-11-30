@@ -2309,7 +2309,11 @@
       "JM1_PARTENAIRE": "J-1 Partenaire",
       "JP1_BO": "J+1 BO",
       "JP1_PARTENAIRE": "J+1 Partenaire",
-      "erreur": "Impossible d'enregistrer le type de décalage."
+      "erreur": "Impossible d'enregistrer le type de décalage.",
+      "bulkTitle": "Modifier le type de décalage de la sélection",
+      "bulkApply": "Appliquer le type",
+      "bulkConfirm": "Appliquer le type « {{type}} » aux {{p0}} ligne(s) sélectionnée(s) ?",
+      "bulkSucces": "Type « {{type}} » appliqué à {{p0}} ligne(s)."
     },
     "Précédent": "« Précédent",
     "Rechercherapidepartokenapi": "Recherche rapide par token (API)",

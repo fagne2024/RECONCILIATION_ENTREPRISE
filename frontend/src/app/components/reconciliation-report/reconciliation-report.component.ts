@@ -12848,7 +12848,11 @@ reportData: ReconciliationReportData[] = [];
     private compteDansControlePartenaire(ecart: EcartBoSummary): boolean {
         const type = normalizeTypeDecalage(ecart.typeDecalage);
         if (type) {
-            return type === 'JM1_PARTENAIRE' || type === 'JP1_PARTENAIRE';
+            // Seuls les écarts de la ligne Multiagence (sans agence) la réduisent : un écart d'agence
+            // typé J±1 Partenaire est un écart BO de cette agence (ex. GACASHINMOOV 29/11 : 88 + 93 > 88).
+            const agence = (ecart.agence || '').trim().toUpperCase();
+            const ligneMultiagence = !agence || agence === 'MULTIAGENCE' || agence === (ecart.service || '').trim().toUpperCase();
+            return ligneMultiagence && (type === 'JM1_PARTENAIRE' || type === 'JP1_PARTENAIRE');
         }
         return this.isPartenairePlatformEcart(ecart);
     }

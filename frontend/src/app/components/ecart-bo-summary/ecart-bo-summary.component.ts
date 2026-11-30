@@ -2810,6 +2810,53 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  /** Type choisi dans la barre de sélection ('' = écart simple). */
+  bulkTypeDecalage: '' | TypeDecalage = '';
+  isBulkTypeDecalage = false;
+
+  /**
+   * Applique en une fois le type de décalage choisi à toutes les lignes sélectionnées :
+   * une seule requête pour les lignes sauvegardées, les lignes en attente le gardent pour leur sauvegarde.
+   */
+  async applyTypeDecalageToSelection(): Promise<void> {
+    const items = this.getSelectedItems();
+    if (items.length === 0) {
+      this.popupService.showWarning(I18nService.t('EBS.msg.aucuneLigneSelectionnee'));
+      return;
+    }
+    const next = normalizeTypeDecalage(this.bulkTypeDecalage);
+    const label = I18nService.t(next ? 'EBS.typeDecalage.' + next : 'EBS.typeDecalage.none');
+    const confirmed = await ModernPopupComponent.showConfirm(
+      I18nService.t('EBS.typeDecalage.bulkConfirm', { p0: items.length, type: label }),
+      I18nService.t('EBS.typeDecalage.bulkTitle')
+    );
+    if (!confirmed) return;
+
+    this.isBulkTypeDecalage = true;
+    this.cdr.markForCheck();
+    const saved = items.filter(i => i.id != null);
+    const previous = new Map(items.map(i => [i.selectionKey, i.typeDecalage]));
+    items.forEach(i => (i.typeDecalage = next));
+    try {
+      if (saved.length > 0) {
+        await firstValueFrom(
+          this.ecartBoSummaryService.applyStatusLinkUpdates(
+            saved.map(i => ({ id: i.id as number, typeDecalage: next ?? '' }))
+          )
+        );
+        await this.chargerCorrespondancesDecalage();
+      }
+      this.popupService.showSuccess(I18nService.t('EBS.typeDecalage.bulkSucces', { p0: items.length, type: label }));
+    } catch (err) {
+      console.error('Erreur enregistrement en lot du type de décalage:', err);
+      items.forEach(i => (i.typeDecalage = previous.get(i.selectionKey)));
+      this.popupService.showError(I18nService.t('EBS.typeDecalage.erreur'));
+    } finally {
+      this.isBulkTypeDecalage = false;
+      this.cdr.markForCheck();
+    }
+  }
+
   clearSelection(): void {
     this.selectedRowKeys.clear();
     this.refreshSelectionCache();

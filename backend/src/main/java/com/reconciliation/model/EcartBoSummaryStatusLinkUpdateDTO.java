@@ -9,6 +9,16 @@ public class EcartBoSummaryStatusLinkUpdateDTO {
     private String token;
     private String env;
     private String envCode;
+    /** Type de décalage (J-1 / J+1, BO / Partenaire) ; null = inchangé, chaîne vide = écart simple. */
+    private String typeDecalage;
+
+    public String getTypeDecalage() {
+        return typeDecalage;
+    }
+
+    public void setTypeDecalage(String typeDecalage) {
+        this.typeDecalage = typeDecalage;
+    }
 
     public Long getId() {
         return id;

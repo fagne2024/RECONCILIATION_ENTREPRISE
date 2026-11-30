@@ -2309,7 +2309,11 @@
       "JM1_PARTENAIRE": "D-1 Partner",
       "JP1_BO": "D+1 BO",
       "JP1_PARTENAIRE": "D+1 Partner",
-      "erreur": "Unable to save the shift type."
+      "erreur": "Unable to save the shift type.",
+      "bulkTitle": "Change the shift type of the selection",
+      "bulkApply": "Apply type",
+      "bulkConfirm": "Apply the \"{{type}}\" type to the {{p0}} selected row(s)?",
+      "bulkSucces": "\"{{type}}\" type applied to {{p0}} row(s)."
     },
     "Précédent": "« Previous",
     "Rechercherapidepartokenapi": "Quick search by token (API)",

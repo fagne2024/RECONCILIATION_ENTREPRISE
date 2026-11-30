@@ -530,6 +530,11 @@ public class EcartBoSummaryService {
                 entity.setToken(tokenValue.isEmpty() ? null : truncateToken(tokenValue));
             }
 
+            if (update.getTypeDecalage() != null) {
+                // Chaîne vide = retour à « écart simple » (même règle que la mise à jour unitaire).
+                entity.setTypeDecalage(normalizeTypeDecalage(update.getTypeDecalage()));
+            }
+
             entitiesToSave.put(id, entity);
         }
 

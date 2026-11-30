@@ -242,7 +242,7 @@ export class EcartBoSummaryService {
 
   /** Met à jour en lot token/statut/env des liaisons BO/Partenaire. */
   applyStatusLinkUpdates(
-    updates: Array<{ id: number; statut?: string; token?: string | null; env?: string; envCode?: string | null }>
+    updates: Array<{ id: number; statut?: string; token?: string | null; env?: string; envCode?: string | null; typeDecalage?: string }>
   ): Observable<{ updated: number; skipped: number }> {
     return this.with429Retry(() =>
       this.http.post<{ updated: number; skipped: number }>(
