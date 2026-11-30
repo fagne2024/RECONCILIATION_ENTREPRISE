@@ -257,7 +257,7 @@ public class SharepointSyncService {
     // ============================================================ Historique
 
     public List<SharepointSyncRunEntity> history() {
-        return runRepository.findTop50ByOrderByStartedAtDescIdDesc();
+        return runRepository.findTop50ByOngletOrderByStartedAtDescIdDesc(SharepointSyncRunEntity.ONGLET_SUIVI_OP);
     }
 
     // ============================================================ Exécution

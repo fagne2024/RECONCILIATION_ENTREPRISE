@@ -5,7 +5,7 @@
       <p>{{ 'CFG.sharepoint.subtitle' | translate }}</p>
     </div>
     <div class="top-acts">
-      <button type="button" class="ds-btn ds-btn--secondary btn p" (click)="runAll()"
+      <button type="button" class="ds-btn ds-btn--secondary btn p" (click)="runAll()" *ngIf="tab === 'suivi'"
               [disabled]="loading || anyBusy || !sources.length">
         <i class="fas" [ngClass]="busy === 'all' ? 'fa-spinner fa-spin' : 'fa-play'"></i>
         {{ 'CFG.sharepoint.runAll' | translate }}
@@ -16,11 +16,22 @@
     </div>
   </header>
 
-  <div class="loading" *ngIf="loading">
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" class="tab" [class.active]="tab === 'suivi'" [attr.aria-selected]="tab === 'suivi'"
+            (click)="selectTab('suivi')">
+      <i class="fas fa-table-list"></i> {{ 'CFG.sharepoint.tabSuiviOp' | translate }}
+    </button>
+    <button type="button" role="tab" class="tab" [class.active]="tab === 'opgu1'" [attr.aria-selected]="tab === 'opgu1'"
+            (click)="selectTab('opgu1')">
+      <i class="fas fa-building-columns"></i> {{ 'CFG.sharepoint.tabOpGu1' | translate }}
+    </button>
+  </nav>
+
+  <div class="loading" *ngIf="tab === 'suivi' && loading">
     <i class="fas fa-spinner fa-spin"></i> {{ 'CFG.sharepoint.loading' | translate }}
   </div>
 
-  <ng-container *ngIf="!loading">
+  <ng-container *ngIf="tab === 'suivi' && !loading">
     <!-- Résultat d'un test ou d'une exécution -->
     <section class="card report-card" *ngIf="reports.length">
       <div class="card-head">
@@ -290,6 +301,217 @@
                 <div class="muted" *ngIf="h.declencheur !== 'AUTO' && h.utilisateur">{{ h.utilisateur }}</div></td>
               <td>{{ h.sourceLibelle || '—' }}</td>
               <td>{{ h.fileName || '—' }}</td>
+              <td class="num">{{ h.lignesLues }}</td>
+              <td class="num"><b>{{ h.lignesChargees }}</b></td>
+              <td class="num">{{ h.doublons }}</td>
+              <td>
+                <span class="status" [class.ok]="h.status === 'OK'" [class.ko]="h.status !== 'OK'">{{ h.status }}</span>
+                <div class="msg" [title]="h.message || ''">{{ h.message }}</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ============================== Onglet OP GU1 ============================== -->
+  <div class="loading" *ngIf="tab === 'opgu1' && opgu1Loading && !opgu1Loaded">
+    <i class="fas fa-spinner fa-spin"></i> {{ 'CFG.sharepoint.loading' | translate }}
+  </div>
+
+  <ng-container *ngIf="tab === 'opgu1' && opgu1Loaded">
+    <p class="warn" *ngIf="opgu1Config && !opgu1Config.connexionPrete">
+      <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.sharepoint.opgu1.noConnexion' | translate }}
+    </p>
+
+    <!-- Résultat d'un test ou d'une exécution -->
+    <section class="card report-card" *ngIf="opgu1Report as r">
+      <div class="card-head">
+        <i class="fas fa-clipboard-check"></i>
+        <div>
+          <h2>{{ (r.test ? 'CFG.sharepoint.testResult' : 'CFG.sharepoint.runResult') | translate }}</h2>
+          <p>
+            <span class="status" [class.ok]="r.status === 'OK'" [class.ko]="r.status !== 'OK'">{{ r.status }}</span>
+            {{ 'CFG.sharepoint.opgu1.reportHead' | translate:{ jour: (r.jour | date:'dd/MM/yyyy'), dossier: r.dossier || '—', modele: r.modele || '—' } }}
+          </p>
+        </div>
+        <button type="button" class="icon-btn sm" (click)="closeOpGu1Report()" [title]="'CFG.sharepoint.close' | translate">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <p class="report-msg" *ngIf="!r.pays?.length">{{ r.message }}</p>
+      <div class="tbl-wrap" *ngIf="r.pays?.length">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>{{ 'CFG.sharepoint.opgu1.folder' | translate }}</th>
+              <th>{{ 'CFG.sharepoint.file' | translate }}</th>
+              <th class="num">{{ 'CFG.sharepoint.opgu1.read' | translate }}</th>
+              <th class="num">{{ 'CFG.sharepoint.opgu1.kept' | translate }}</th>
+              <th class="num" *ngIf="!r.test">{{ 'CFG.sharepoint.loaded' | translate }}</th>
+              <th class="num" *ngIf="!r.test">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
+              <th class="num" *ngIf="!r.test">{{ 'CFG.sharepoint.opgu1.rejected' | translate }}</th>
+              <th>{{ 'CFG.sharepoint.remark' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <ng-container *ngFor="let c of r.pays">
+              <tr *ngIf="!c.fichiers.length">
+                <td><b>{{ c.dossier }}</b> <span class="tag">{{ c.pays }}</span></td>
+                <td>—</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td class="num" *ngIf="!r.test">—</td>
+                <td class="num" *ngIf="!r.test">—</td>
+                <td class="num" *ngIf="!r.test">—</td>
+                <td [class.ko-text]="c.status === 'ERREUR'" [class.muted]="c.status !== 'ERREUR'">{{ c.message }}</td>
+              </tr>
+              <tr *ngFor="let f of c.fichiers; let first = first">
+                <td><ng-container *ngIf="first"><b>{{ c.dossier }}</b> <span class="tag">{{ c.pays }}</span></ng-container></td>
+                <td>
+                  <a *ngIf="f.fichierUrl; else nomFichierGu1" [href]="f.fichierUrl" target="_blank" rel="noopener">{{ f.fichier }}</a>
+                  <ng-template #nomFichierGu1>{{ f.fichier }}</ng-template>
+                </td>
+                <td class="num">{{ f.lignesLues }}</td>
+                <td class="num"><b>{{ f.lignesRetenues }}</b></td>
+                <td class="num" *ngIf="!r.test"><b>{{ f.chargees }}</b></td>
+                <td class="num" *ngIf="!r.test">{{ f.doublons }}</td>
+                <td class="num" *ngIf="!r.test">{{ f.rejetees }}</td>
+                <td>
+                  <span class="ko-text" *ngIf="f.erreur">{{ f.erreur }}</span>
+                  <span class="ko-text" *ngIf="!f.erreur && f.erreurs?.length" [title]="f.erreurs.join(', ')">{{ f.erreurs[0] }}</span>
+                </td>
+              </tr>
+            </ng-container>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="panels">
+      <!-- Dossier et modèle -->
+      <section class="card">
+        <div class="card-head">
+          <i class="fas fa-folder-tree"></i>
+          <div>
+            <h2>{{ 'CFG.sharepoint.opgu1.folderTitle' | translate }}</h2>
+            <p>{{ 'CFG.sharepoint.opgu1.folderHint' | translate }}</p>
+          </div>
+        </div>
+        <label class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.folderUrl' | translate }}</span>
+          <input type="url" [(ngModel)]="opgu1Form.folderUrl" placeholder="https://xxx.sharepoint.com/sites/.../Shared Documents/OPGU1">
+          <small>{{ 'CFG.sharepoint.opgu1.folderUrlHint' | translate }}</small>
+        </label>
+        <label class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.filePattern' | translate }}</span>
+          <input type="text" [(ngModel)]="opgu1Form.filePattern" placeholder="OPGU1" maxlength="200">
+          <small>{{ 'CFG.sharepoint.opgu1.filePatternHint' | translate }}</small>
+        </label>
+        <label class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.model' | translate }}</span>
+          <select [(ngModel)]="opgu1Form.modelId">
+            <option value="">{{ 'CFG.sharepoint.opgu1.modelAuto' | translate:{ name: opgu1DefaultModel?.name || '—' } }}</option>
+            <option *ngFor="let m of opgu1Models" [value]="m.modelId">{{ m.name }}</option>
+          </select>
+          <small>{{ 'CFG.sharepoint.opgu1.modelHint' | translate }}</small>
+        </label>
+        <label class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.envValue' | translate }}</span>
+          <input type="text" [(ngModel)]="opgu1Form.envValue" maxlength="50">
+          <small>{{ 'CFG.sharepoint.opgu1.envValueHint' | translate }}</small>
+        </label>
+      </section>
+
+      <!-- Planification -->
+      <section class="card">
+        <div class="card-head">
+          <i class="fas fa-clock"></i>
+          <div>
+            <h2>{{ 'CFG.sharepoint.scheduleTitle' | translate }}</h2>
+            <p>{{ 'CFG.sharepoint.opgu1.scheduleHint' | translate }}</p>
+          </div>
+        </div>
+        <label class="row toggle">
+          <span class="row-text">
+            <b>{{ 'CFG.sharepoint.enabled' | translate }}</b>
+            <small>{{ 'CFG.sharepoint.opgu1.enabledHint' | translate }}</small>
+          </span>
+          <input type="checkbox" [(ngModel)]="opgu1Form.enabled" [disabled]="opgu1Saving">
+        </label>
+        <label class="fld">
+          <span>{{ 'CFG.sharepoint.hours' | translate }}</span>
+          <input type="text" [(ngModel)]="opgu1Form.heuresExecution" placeholder="08:00, 14:00">
+          <small>{{ 'CFG.sharepoint.hoursHint' | translate }}</small>
+        </label>
+        <dl class="facts" *ngIf="opgu1Config">
+          <div><dt>{{ 'CFG.sharepoint.nextRun' | translate }}</dt>
+            <dd>{{ opgu1Config.prochainLancement ? (opgu1Config.prochainLancement | date:'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+          <div><dt>{{ 'CFG.sharepoint.opgu1.lastRun' | translate }}</dt>
+            <dd>
+              <ng-container *ngIf="opgu1Config.lastRunAt; else jamaisGu1">
+                {{ opgu1Config.lastRunAt | date:'dd/MM/yyyy HH:mm' }}
+                <span class="status" [class.ok]="opgu1Config.lastStatus === 'OK'" [class.ko]="opgu1Config.lastStatus !== 'OK'">{{ opgu1Config.lastStatus }}</span>
+              </ng-container>
+              <ng-template #jamaisGu1>—</ng-template>
+            </dd></div>
+        </dl>
+        <p class="warn" *ngIf="opgu1Config && !opgu1Config.schedulerActif">
+          <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.sharepoint.schedulerOff' | translate }}
+        </p>
+        <div class="acts">
+          <button type="button" class="btn p" (click)="saveOpGu1()" [disabled]="opgu1Saving">
+            <i class="fas" [ngClass]="opgu1Saving ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+            {{ 'CFG.sharepoint.save' | translate }}
+          </button>
+          <button type="button" class="btn" (click)="testOpGu1()"
+                  [disabled]="!!opgu1Busy || !opgu1Config?.folderUrl || !opgu1Config?.connexionPrete"
+                  [title]="'CFG.sharepoint.opgu1.testHint' | translate">
+            <i class="fas" [ngClass]="opgu1Busy === 'test' ? 'fa-spinner fa-spin' : 'fa-vial'"></i>
+            {{ 'CFG.sharepoint.opgu1.test' | translate }}
+          </button>
+          <button type="button" class="btn" (click)="runOpGu1()"
+                  [disabled]="!!opgu1Busy || !opgu1Config?.folderUrl || !opgu1Config?.connexionPrete">
+            <i class="fas" [ngClass]="opgu1Busy === 'run' ? 'fa-spinner fa-spin' : 'fa-play'"></i>
+            {{ 'CFG.sharepoint.opgu1.run' | translate }}
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Historique OP GU1 -->
+    <section class="card wide">
+      <div class="card-head">
+        <i class="fas fa-clock-rotate-left"></i>
+        <div>
+          <h2>{{ 'CFG.sharepoint.historyTitle' | translate }}</h2>
+          <p>{{ 'CFG.sharepoint.opgu1.historyHint' | translate }}</p>
+        </div>
+        <button type="button" class="icon-btn sm" (click)="loadOpGu1History()" [title]="'CFG.sharepoint.refresh' | translate">
+          <i class="fas fa-rotate"></i>
+        </button>
+      </div>
+      <p class="empty" *ngIf="!opgu1History.length">{{ 'CFG.sharepoint.noHistory' | translate }}</p>
+      <div class="tbl-wrap" *ngIf="opgu1History.length">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>{{ 'CFG.sharepoint.date' | translate }}</th>
+              <th>{{ 'CFG.sharepoint.trigger' | translate }}</th>
+              <th>{{ 'CFG.sharepoint.file' | translate }}</th>
+              <th class="num">{{ 'CFG.sharepoint.opgu1.kept' | translate }}</th>
+              <th class="num">{{ 'CFG.sharepoint.loaded' | translate }}</th>
+              <th class="num">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
+              <th>{{ 'CFG.sharepoint.status' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let h of opgu1History">
+              <td>{{ h.startedAt | date:'dd/MM/yyyy HH:mm' }}</td>
+              <td>{{ (h.declencheur === 'AUTO' ? 'CFG.sharepoint.triggerAuto' : 'CFG.sharepoint.triggerManual') | translate }}
+                <div class="muted" *ngIf="h.declencheur !== 'AUTO' && h.utilisateur">{{ h.utilisateur }}</div></td>
+              <td><div class="msg" [title]="h.fileName || ''">{{ h.fileName || '—' }}</div></td>
               <td class="num">{{ h.lignesLues }}</td>
               <td class="num"><b>{{ h.lignesChargees }}</b></td>
               <td class="num">{{ h.doublons }}</td>

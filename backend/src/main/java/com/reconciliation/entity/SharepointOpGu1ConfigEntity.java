@@ -1,0 +1,74 @@
+package com.reconciliation.entity;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
+
+/**
+ * Configuration &gt; Synchronisation SharePoint, onglet « OP GU1 » : dossier OneDrive / SharePoint
+ * (un sous-dossier par pays), modèle de traitement appliqué et heures du job (une ligne par entreprise).
+ * La connexion Microsoft Graph est celle de l'onglet Suivi OP ({@link SharepointSyncConfigEntity}).
+ */
+@Entity
+@EntityListeners(com.reconciliation.tenant.TenantGuardEntityListener.class)
+@Table(name = "sharepoint_opgu1_config",
+        uniqueConstraints = @UniqueConstraint(name = "uk_sharepoint_opgu1_config_tenant", columnNames = "entreprise_id"))
+@Getter
+@Setter
+public class SharepointOpGu1ConfigEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** Entreprise proprietaire (isolation multi-entreprise, colonne technique). */
+    @org.hibernate.annotations.TenantId
+    @Column(name = "entreprise_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private Long entrepriseId;
+
+    /** Job automatique actif. */
+    @Column(name = "enabled", nullable = false)
+    private Boolean enabled = false;
+
+    /** Heures de lancement HH:mm séparées par des virgules. */
+    @Column(name = "heures_execution", nullable = false, length = 200)
+    private String heuresExecution = "08:00";
+
+    /** Lien du dossier racine (un sous-dossier par pays). */
+    @Column(name = "folder_url", length = 2000)
+    private String folderUrl;
+
+    /** Texte que le nom du fichier doit contenir en plus de la date du jour (facultatif). */
+    @Column(name = "file_pattern", length = 200)
+    private String filePattern;
+
+    /** Modèle de traitement automatique appliqué (model_id) ; vide = modèle OPGU1. */
+    @Column(name = "model_id", length = 255)
+    private String modelId;
+
+    /** Valeur de la colonne ENV si le modèle la déclare sans valeur (facultatif). */
+    @Column(name = "env_value", length = 50)
+    private String envValue;
+
+    /** Dernier lancement automatique (verrou entre instances partageant la base). */
+    @Column(name = "last_auto_run_at")
+    private LocalDateTime lastAutoRunAt;
+
+    @Column(name = "last_run_at")
+    private LocalDateTime lastRunAt;
+
+    @Column(name = "last_status", length = 20)
+    private String lastStatus;
+
+    @Column(name = "last_message", length = 2000)
+    private String lastMessage;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @Column(name = "updated_by")
+    private String updatedBy;
+}

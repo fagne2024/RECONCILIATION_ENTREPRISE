@@ -1,9 +1,13 @@
-# Synchronisation SharePoint → suivi des compenses OP
+# Synchronisation SharePoint
 
-Écran : **Configuration > Synchronisation SharePoint** (administrateurs de l'entreprise).
-Les lignes sont chargées dans le **suivi des compenses OP** de l'écran Banque.
+Écran : **Configuration > Synchronisation SharePoint** (administrateurs de l'entreprise), deux onglets :
 
-## Fonctionnement
+- **Suivi OP** : les lignes sont chargées dans le **suivi des compenses OP** de l'écran Banque ;
+- **OP GU1** : les fichiers Excel du jour, rangés par pays, sont traités par le modèle OPGU1 puis chargés dans les **opérations bancaires** (voir plus bas).
+
+La connexion Microsoft (application Entra ID) se saisit dans l'onglet Suivi OP et sert aux deux onglets.
+
+## Onglet Suivi OP : fonctionnement
 
 1. Pour chaque lien configuré, l'application identifie le site SharePoint (ex. `https://intouchgroup.sharepoint.com/sites/INTRANETTEST/...`) et y recherche, dans toutes les bibliothèques, les classeurs Excel dont le nom contient le **motif** (ex. `SN_SUIVI_OPS`).
 2. Le **dernier fichier** est retenu : mois `AAAAMM` le plus récent dans le nom (`202611_SN_SUIVI_OPS.xlsx`), puis date de modification.
@@ -19,6 +23,26 @@ Les lignes sont chargées dans le **suivi des compenses OP** de l'écran Banque.
 Le job vérifie chaque minute si une **heure de lancement** est atteinte (heure du serveur). Un créneau n'est lancé qu'une fois, même si plusieurs backends partagent la base. Chaque exécution (automatique ou manuelle) est visible dans l'historique de l'écran.
 
 Boutons par lien : **Tester** (montre le fichier trouvé et les lignes qui seraient chargées, sans rien enregistrer), **Synchroniser maintenant**, **Réinitialiser le curseur** (relire tout le fichier ; les lignes déjà chargées sont écartées comme doublons).
+
+## Onglet OP GU1 : fichiers du jour → opérations bancaires
+
+Automatise « Banque > Traitement automatique avec le modèle OPGU1, puis **Charger** ».
+
+1. **Lien du dossier** : dossier OneDrive / SharePoint qui contient **un sous-dossier par pays** (lien copié depuis la vue de la bibliothèque, ex. `.../Shared Documents/Forms/AllItems.aspx?id=/sites/X/Shared Documents/OPGU1`, lien direct ou lien de partage).
+2. Dans chaque sous-dossier, les classeurs Excel (`.xlsx`, `.xlsm`, `.xls`) dont le **nom porte la date du jour** sont pris : `AAAAMMJJ`, `AAAA-MM-JJ`, `JJ-MM-AAAA` (séparateurs `-`, `_` ou `.`). Un texte supplémentaire peut être exigé dans le nom (champ facultatif).
+3. Le **modèle** (par défaut le modèle dont le nom, le motif ou l'identifiant contient `OPGU1`, modèle bancaire en priorité) est appliqué comme à l'écran :
+   - lecture de la première feuille, ligne d'en-tête détectée dans les 20 premières lignes ;
+   - **normalisation** : colonnes équivalentes renommées vers celles du modèle (cellule vide complétée par l'équivalent suivant, conditions d'équivalence) ;
+   - **filtres de lignes** du modèle (valeurs exactes et conditions par valeur) ;
+   - colonne **PAYS** = code du pays déduit du nom du sous-dossier (ex. `SENEGAL` → `SN`) ; colonne **ENV** si le modèle la déclare.
+   Un modèle qui utilise d'autres étapes (formats, concaténations, calculs, renommages de valeurs ou de colonnes, doublons entre colonnes, règles de colonnes, filtre des colonnes exportées) est **refusé** avec un message, pour ne pas charger un résultat différent de l'écran.
+4. Le résultat est chargé par l'import des opérations bancaires (mêmes en-têtes que le bouton Charger). Les lignes **déjà présentes** sont **écartées** et comptées comme doublons ; les lignes rejetées par l'import (pays inconnu, montant ou date invalides…) sont signalées.
+
+Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé), **Lancer maintenant**. Le job planifié suit les heures de lancement de l'onglet (même mécanisme que Suivi OP). L'historique de l'onglet liste les chargements OP GU1.
+
+Les opérations chargées par le job n'ont pas d'utilisateur dans le journal d'audit : elles ne comptent pas dans le classement des utilisateurs.
+
+Droits Microsoft Graph : `Sites.Read.All` couvre les bibliothèques SharePoint. Pour un dossier OneDrive personnel ou un lien de partage, l'application peut avoir besoin de `Files.Read.All`.
 
 ## Prérequis : application Microsoft Entra ID
 

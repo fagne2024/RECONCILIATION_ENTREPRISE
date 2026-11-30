@@ -4,6 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, finalize, takeUntil } from 'rxjs';
 import {
+  SharepointOpGu1Config,
+  SharepointOpGu1ModelOption,
+  SharepointOpGu1RunReport,
   SharepointSourceReport,
   SharepointSyncConfig,
   SharepointSyncRun,
@@ -23,6 +26,10 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
  * SharePoint à scanner (dernier fichier du site, feuilles « Compense client » et
  * « Compense fournisseur ») et historique. Les lignes du mois sont chargées dans le suivi
  * des compenses OP (écran Banque), en reprenant après la dernière ligne chargée.</p>
+ *
+ * <p>Deux onglets : « Suivi OP » (ci-dessus) et « OP GU1 » : dossier OneDrive / SharePoint avec
+ * un sous-dossier par pays, fichiers Excel du jour traités par le modèle OPGU1 puis chargés dans
+ * les opérations bancaires (doublons écartés). La connexion Microsoft est partagée.</p>
  */
 @Component({
   selector: 'app-configuration-sharepoint-sync',
@@ -34,6 +41,9 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
 export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
+
+  /** Onglet affiché. */
+  tab: 'suivi' | 'opgu1' = 'suivi';
 
   config: SharepointSyncConfig | null = null;
   form = { enabled: false, heuresExecution: '08:00', azureTenantId: '', clientId: '', clientSecret: '' };
@@ -63,6 +73,11 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.load();
+  }
+
+  selectTab(tab: 'suivi' | 'opgu1'): void {
+    this.tab = tab;
+    if (tab === 'opgu1' && !this.opgu1Loaded) this.loadOpGu1();
   }
 
   ngOnDestroy(): void {
@@ -295,5 +310,121 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   close(): void {
     this.location.back();
+  }
+
+  // ------------------------------------------------------------ Onglet OP GU1
+
+  opgu1Config: SharepointOpGu1Config | null = null;
+  opgu1Form = { enabled: false, heuresExecution: '08:00', folderUrl: '', filePattern: '', modelId: '', envValue: '' };
+  opgu1Models: SharepointOpGu1ModelOption[] = [];
+  opgu1History: SharepointSyncRun[] = [];
+  opgu1Report: SharepointOpGu1RunReport | null = null;
+  opgu1Loaded = false;
+  opgu1Loading = false;
+  opgu1Saving = false;
+  /** 'test' ou 'run' pendant l'action. */
+  opgu1Busy: 'test' | 'run' | null = null;
+
+  loadOpGu1(): void {
+    this.opgu1Loading = true;
+    this.service.getOpGu1Config().pipe(takeUntil(this.destroy$), finalize(() => {
+      this.opgu1Loading = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: cfg => {
+        this.opgu1Loaded = true;
+        this.applyOpGu1Config(cfg);
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+    this.service.opGu1Models().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.opgu1Models = list || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { /* liste facultative */ }
+    });
+    this.loadOpGu1History();
+  }
+
+  loadOpGu1History(): void {
+    this.service.opGu1History().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.opgu1History = list || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { /* historique facultatif */ }
+    });
+  }
+
+  private applyOpGu1Config(cfg: SharepointOpGu1Config): void {
+    this.opgu1Config = cfg;
+    this.opgu1Form = {
+      enabled: cfg.enabled,
+      heuresExecution: cfg.heuresExecution || '08:00',
+      folderUrl: cfg.folderUrl || '',
+      filePattern: cfg.filePattern || '',
+      modelId: cfg.modelId || '',
+      envValue: cfg.envValue || ''
+    };
+  }
+
+  /** Modèle trouvé automatiquement (option « par défaut » de la liste). */
+  get opgu1DefaultModel(): SharepointOpGu1ModelOption | undefined {
+    return this.opgu1Models.find(m => m.parDefaut);
+  }
+
+  saveOpGu1(): void {
+    this.opgu1Saving = true;
+    const f = this.opgu1Form;
+    this.service.saveOpGu1Config({
+      enabled: f.enabled,
+      heuresExecution: f.heuresExecution,
+      folderUrl: f.folderUrl.trim() || null,
+      filePattern: f.filePattern.trim() || null,
+      modelId: f.modelId || null,
+      envValue: f.envValue.trim() || null
+    }).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.opgu1Saving = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: cfg => {
+        this.applyOpGu1Config(cfg);
+        this.popupService.showSuccess(this.t('configSaved'));
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  testOpGu1(): void {
+    this.opgu1Busy = 'test';
+    this.service.testOpGu1().pipe(takeUntil(this.destroy$), finalize(() => {
+      this.opgu1Busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: report => this.opgu1Report = report,
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  async runOpGu1(): Promise<void> {
+    if (!(await this.popupService.showConfirm(this.t('opgu1.confirmRun')))) return;
+    this.opgu1Busy = 'run';
+    this.service.runOpGu1().pipe(takeUntil(this.destroy$), finalize(() => {
+      this.opgu1Busy = null;
+      this.loadOpGu1History();
+      this.service.getOpGu1Config().pipe(takeUntil(this.destroy$)).subscribe({
+        next: cfg => { this.opgu1Config = cfg; this.cdr.markForCheck(); },
+        error: () => { /* rafraîchissement facultatif */ }
+      });
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: report => this.opgu1Report = report,
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  closeOpGu1Report(): void {
+    this.opgu1Report = null;
   }
 }

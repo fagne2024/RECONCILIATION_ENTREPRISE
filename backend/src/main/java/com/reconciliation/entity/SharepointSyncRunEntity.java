@@ -20,6 +20,10 @@ public class SharepointSyncRunEntity {
     public static final String DECLENCHEUR_AUTO = "AUTO";
     public static final String DECLENCHEUR_MANUEL = "MANUEL";
 
+    /** Onglet de l'écran : suivi des compenses OP (historique) ou OP GU1 (opérations bancaires). */
+    public static final String ONGLET_SUIVI_OP = "SUIVI_OP";
+    public static final String ONGLET_OPGU1 = "OPGU1";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -69,4 +73,8 @@ public class SharepointSyncRunEntity {
 
     @Column(name = "message", length = 4000)
     private String message;
+
+    /** Onglet d'origine ({@link #ONGLET_SUIVI_OP} ou {@link #ONGLET_OPGU1}). */
+    @Column(name = "onglet", nullable = false, length = 20)
+    private String onglet = ONGLET_SUIVI_OP;
 }

@@ -3,6 +3,7 @@ package com.reconciliation.controller;
 import com.reconciliation.entity.SharepointSyncRunEntity;
 import com.reconciliation.entity.SharepointSyncSourceEntity;
 import com.reconciliation.service.sharepoint.GraphClient;
+import com.reconciliation.service.sharepoint.SharepointOpGu1Service;
 import com.reconciliation.service.sharepoint.SharepointSyncService;
 import com.reconciliation.service.sharepoint.SharepointSyncService.ConfigRequest;
 import com.reconciliation.service.sharepoint.SharepointSyncService.ConfigView;
@@ -32,9 +33,11 @@ import java.util.function.Supplier;
 public class SharepointSyncController {
 
     private final SharepointSyncService service;
+    private final SharepointOpGu1Service opgu1;
 
-    public SharepointSyncController(SharepointSyncService service) {
+    public SharepointSyncController(SharepointSyncService service, SharepointOpGu1Service opgu1) {
         this.service = service;
+        this.opgu1 = opgu1;
     }
 
     @GetMapping
@@ -103,6 +106,41 @@ public class SharepointSyncController {
     @GetMapping("/historique")
     public List<SharepointSyncRunEntity> history() {
         return service.history();
+    }
+
+    // ======================================================= Onglet OP GU1
+
+    @GetMapping("/opgu1")
+    public SharepointOpGu1Service.ConfigView getOpGu1Config() {
+        return opgu1.getConfig();
+    }
+
+    @PutMapping("/opgu1")
+    public ResponseEntity<?> saveOpGu1Config(@RequestBody SharepointOpGu1Service.ConfigRequest req) {
+        return handle(() -> opgu1.saveConfig(req, currentUser()));
+    }
+
+    /** Modèles de traitement automatique proposés (modèle OPGU1 marqué par défaut). */
+    @GetMapping("/opgu1/modeles")
+    public List<SharepointOpGu1Service.ModelOption> opGu1Models() {
+        return opgu1.listModels();
+    }
+
+    /** Test à blanc : fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé. */
+    @PostMapping("/opgu1/tester")
+    public ResponseEntity<?> testOpGu1() {
+        return handle(opgu1::test);
+    }
+
+    /** Traite les fichiers du jour et charge les opérations bancaires (doublons écartés). */
+    @PostMapping("/opgu1/executer")
+    public ResponseEntity<?> runOpGu1() {
+        return handle(() -> opgu1.runNow(currentUser()));
+    }
+
+    @GetMapping("/opgu1/historique")
+    public List<SharepointSyncRunEntity> opGu1History() {
+        return opgu1.history();
     }
 
     private ResponseEntity<?> handle(Supplier<?> action) {

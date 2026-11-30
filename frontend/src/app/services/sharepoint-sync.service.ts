@@ -97,6 +97,77 @@ export interface SharepointSyncRun {
   message: string | null;
 }
 
+/** Onglet OP GU1 : dossier par pays → traitement par le modèle → opérations bancaires. */
+export interface SharepointOpGu1Config {
+  enabled: boolean;
+  heuresExecution: string;
+  folderUrl: string | null;
+  filePattern: string | null;
+  /** Modèle choisi ; null = modèle OPGU1 trouvé automatiquement. */
+  modelId: string | null;
+  modelName: string | null;
+  envValue: string | null;
+  /** Connexion Microsoft de l'onglet Suivi OP renseignée. */
+  connexionPrete: boolean;
+  lastAutoRunAt: string | null;
+  prochainLancement: string | null;
+  schedulerActif: boolean;
+  lastRunAt: string | null;
+  lastStatus: string | null;
+  lastMessage: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface SharepointOpGu1ConfigRequest {
+  enabled: boolean;
+  heuresExecution: string;
+  folderUrl: string | null;
+  filePattern: string | null;
+  modelId: string | null;
+  envValue: string | null;
+}
+
+export interface SharepointOpGu1ModelOption {
+  modelId: string;
+  name: string;
+  bankModel: boolean;
+  parDefaut: boolean;
+}
+
+export interface SharepointOpGu1FileReport {
+  fichier: string;
+  fichierUrl: string | null;
+  lignesLues: number;
+  /** Lignes gardées par le modèle (filtres). */
+  lignesRetenues: number;
+  chargees: number;
+  doublons: number;
+  /** Lignes refusées par l'import (pays, montant, date…). */
+  rejetees: number;
+  erreurs: string[];
+  erreur: string | null;
+}
+
+export interface SharepointOpGu1CountryReport {
+  dossier: string;
+  pays: string;
+  /** OK, ERREUR ou AUCUN_FICHIER. */
+  status: string;
+  fichiers: SharepointOpGu1FileReport[];
+  message: string | null;
+}
+
+export interface SharepointOpGu1RunReport {
+  status: string;
+  dossier: string | null;
+  jour: string;
+  modele: string | null;
+  pays: SharepointOpGu1CountryReport[];
+  message: string;
+  test: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SharepointSyncService {
   private readonly apiUrl = '/api/configuration/sharepoint-sync';
@@ -149,5 +220,31 @@ export class SharepointSyncService {
 
   history(): Observable<SharepointSyncRun[]> {
     return this.http.get<SharepointSyncRun[]>(`${this.apiUrl}/historique`);
+  }
+
+  // ------------------------------------------------------------ Onglet OP GU1
+
+  getOpGu1Config(): Observable<SharepointOpGu1Config> {
+    return this.http.get<SharepointOpGu1Config>(`${this.apiUrl}/opgu1`);
+  }
+
+  saveOpGu1Config(req: SharepointOpGu1ConfigRequest): Observable<SharepointOpGu1Config> {
+    return this.http.put<SharepointOpGu1Config>(`${this.apiUrl}/opgu1`, req);
+  }
+
+  opGu1Models(): Observable<SharepointOpGu1ModelOption[]> {
+    return this.http.get<SharepointOpGu1ModelOption[]>(`${this.apiUrl}/opgu1/modeles`);
+  }
+
+  testOpGu1(): Observable<SharepointOpGu1RunReport> {
+    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/tester`, {});
+  }
+
+  runOpGu1(): Observable<SharepointOpGu1RunReport> {
+    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/executer`, {});
+  }
+
+  opGu1History(): Observable<SharepointSyncRun[]> {
+    return this.http.get<SharepointSyncRun[]>(`${this.apiUrl}/opgu1/historique`);
   }
 }

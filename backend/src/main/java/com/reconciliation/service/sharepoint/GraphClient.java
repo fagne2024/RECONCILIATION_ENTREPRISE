@@ -94,6 +94,71 @@ public class GraphClient {
         return out;
     }
 
+    /** Élément d'un dossier (sous-dossier ou fichier). */
+    public record DriveChild(String driveId, String itemId, String name, boolean folder,
+                             OffsetDateTime lastModified, String webUrl) {
+        public SharepointLink.FileItem asFile() {
+            return new SharepointLink.FileItem(driveId, itemId, name, lastModified, webUrl);
+        }
+    }
+
+    /**
+     * Dossier désigné par un lien SharePoint / OneDrive (lien du navigateur, éventuellement avec
+     * {@code ?id=/sites/X/Documents partages/OPGU1}). On cherche la bibliothèque du site dont l'adresse
+     * préfixe le chemin du dossier, puis le dossier par son chemin relatif ; à défaut (lien de partage
+     * court), l'API {@code /shares} est essayée.
+     */
+    public DriveChild resolveFolder(Credentials c, String url) {
+        SharepointLink.Site site = SharepointLink.parseSite(url);
+        String folderPath = SharepointLink.folderPath(url);
+        if (folderPath != null) {
+            String siteRef = site.sitePath().isEmpty()
+                    ? "/sites/" + site.host()
+                    : "/sites/" + site.host() + ":" + encodePath(site.sitePath());
+            JsonNode siteNode = getJson(c, GRAPH + siteRef + "?$select=id");
+            String siteId = siteNode.path("id").asText(null);
+            if (siteId == null) throw new GraphException("Site SharePoint introuvable : " + site.host() + site.sitePath());
+            String wanted = SharepointLink.comparablePath(folderPath);
+            for (JsonNode drive : getAll(c, GRAPH + "/sites/" + siteId + "/drives?$select=id,name,webUrl")) {
+                String drivePath = SharepointLink.comparablePath(SharepointLink.pathOf(drive.path("webUrl").asText("")));
+                if (drivePath.isEmpty() || !(wanted.equals(drivePath) || wanted.startsWith(drivePath + "/"))) continue;
+                String driveId = drive.path("id").asText();
+                String relative = folderPath.substring(Math.min(folderPath.length(),
+                        SharepointLink.pathOf(drive.path("webUrl").asText("")).length())).replaceAll("^/+|/+$", "");
+                String itemUrl = relative.isEmpty()
+                        ? GRAPH + "/drives/" + driveId + "/root"
+                        : GRAPH + "/drives/" + driveId + "/root:" + encodePath(relative);
+                return toChild(driveId, getJson(c, itemUrl + (relative.isEmpty() ? "" : ":")
+                        + "?$select=id,name,folder,file,lastModifiedDateTime,webUrl"));
+            }
+        }
+        // Lien de partage : /shares/u!{base64url}/driveItem
+        String shareId = "u!" + java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(url.trim().getBytes(StandardCharsets.UTF_8));
+        JsonNode item = getJson(c, GRAPH + "/shares/" + shareId + "/driveItem?$select=id,name,folder,file,lastModifiedDateTime,webUrl,parentReference");
+        String driveId = item.path("parentReference").path("driveId").asText(null);
+        if (driveId == null) throw new GraphException("Dossier introuvable pour le lien : " + url);
+        return toChild(driveId, item);
+    }
+
+    /** Contenu direct d'un dossier (sous-dossiers et fichiers). */
+    public List<DriveChild> listChildren(Credentials c, String driveId, String itemId) {
+        List<DriveChild> out = new ArrayList<>();
+        String url = GRAPH + "/drives/" + driveId + "/items/" + itemId
+                + "/children?$select=id,name,folder,file,lastModifiedDateTime,webUrl&$top=200";
+        for (JsonNode item : getAll(c, url)) {
+            out.add(toChild(driveId, item));
+        }
+        return out;
+    }
+
+    private static DriveChild toChild(String driveId, JsonNode item) {
+        String modified = item.path("lastModifiedDateTime").asText(null);
+        return new DriveChild(driveId, item.path("id").asText(), item.path("name").asText(),
+                item.has("folder"), modified == null ? null : OffsetDateTime.parse(modified),
+                item.path("webUrl").asText(null));
+    }
+
     /** Télécharge le contenu d'un fichier. */
     public byte[] download(Credentials c, SharepointLink.FileItem file) {
         JsonNode item = getJson(c, GRAPH + "/drives/" + file.driveId() + "/items/" + file.itemId());

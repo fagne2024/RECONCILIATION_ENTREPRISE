@@ -43,6 +43,42 @@
   }
 }
 
+/* Onglets Suivi OP / OP GU1 */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: 600 13.5px/1 var(--font-ui);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &.active {
+    color: var(--ink);
+    border-bottom-color: var(--primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
 /* Boutons */
 .btn {
   display: inline-flex;
@@ -253,7 +289,8 @@
     font-weight: 600;
   }
 
-  input {
+  input,
+  select {
     padding: 9px 12px;
     border: 1px solid var(--line);
     border-radius: 10px;
