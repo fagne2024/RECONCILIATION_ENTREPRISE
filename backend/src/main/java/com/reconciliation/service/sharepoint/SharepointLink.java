@@ -100,6 +100,33 @@ public final class SharepointLink {
         return path.isEmpty() ? null : path;
     }
 
+    /**
+     * Site désigné par un chemin relatif au serveur ({@code /sites/X/...}, {@code /teams/X/...},
+     * {@code /personal/X/...}), sinon {@code null}. Sert pour les liens dont le dossier est dans le
+     * paramètre {@code id=} (ex. OneDrive « Mes fichiers » : {@code /my?id=/personal/x/Documents/OPGU1}).
+     */
+    public static String sitePathOf(String serverRelativePath) {
+        if (serverRelativePath == null) return null;
+        String[] parts = serverRelativePath.split("/");
+        if (parts.length > 2 && ("sites".equalsIgnoreCase(parts[1]) || "teams".equalsIgnoreCase(parts[1])
+                || "personal".equalsIgnoreCase(parts[1]))) {
+            return "/" + parts[1].toLowerCase(Locale.ROOT) + "/" + parts[2];
+        }
+        return null;
+    }
+
+    /** Lien vers une page du site (bibliothèque « Pages du site »), pas vers un dossier. */
+    public static boolean isSitePage(String serverRelativePath) {
+        if (serverRelativePath == null) return false;
+        String p = serverRelativePath.toLowerCase(Locale.ROOT);
+        return p.endsWith("/sitepages") || p.contains("/sitepages/");
+    }
+
+    /** Lien de partage court ({@code /:f:/...}, {@code /:x:/...}). */
+    public static boolean isShareLink(String url) {
+        return pathOf(url).startsWith("/:");
+    }
+
     /** Chemin décodé d'une URL (sans hôte ni paramètres). */
     public static String pathOf(String url) {
         try {

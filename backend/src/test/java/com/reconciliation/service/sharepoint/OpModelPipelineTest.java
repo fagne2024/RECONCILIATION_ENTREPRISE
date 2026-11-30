@@ -173,6 +173,15 @@ class OpModelPipelineTest {
                 .isEqualTo(new SharepointLink.Site("intouchgroup-my.sharepoint.com", "/personal/jean_dupont_intouchgroup_net"));
         assertThat(SharepointLink.comparablePath(SharepointLink.pathOf("https://x.sharepoint.com/sites/A/Shared%20Documents/")))
                 .isEqualTo("/sites/a/shared documents");
+        // OneDrive « Mes fichiers » : le site vient du paramètre id=, pas de /my
+        String my = "https://intouchgroup-my.sharepoint.com/my?id=%2Fpersonal%2Fjean_dupont_intouchgroup_net%2FDocuments%2FOPGU1";
+        assertThat(SharepointLink.folderPath(my)).isEqualTo("/personal/jean_dupont_intouchgroup_net/Documents/OPGU1");
+        assertThat(SharepointLink.sitePathOf(SharepointLink.folderPath(my))).isEqualTo("/personal/jean_dupont_intouchgroup_net");
+        // Page du site : refusée (ce n'est pas un dossier)
+        assertThat(SharepointLink.isSitePage(SharepointLink.folderPath(
+                "https://intouchgroup.sharepoint.com/sites/INTRANETTEST/SitePages/Accueil.aspx"))).isTrue();
+        assertThat(SharepointLink.isSitePage("/sites/INTRANETTEST/Shared Documents/OPGU1")).isFalse();
+        assertThat(SharepointLink.isShareLink("https://intouchgroup.sharepoint.com/:f:/s/INTRANETTEST/EaBc123")).isTrue();
     }
 
     @Test

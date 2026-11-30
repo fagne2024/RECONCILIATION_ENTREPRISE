@@ -111,7 +111,16 @@ public class GraphClient {
     public DriveChild resolveFolder(Credentials c, String url) {
         SharepointLink.Site site = SharepointLink.parseSite(url);
         String folderPath = SharepointLink.folderPath(url);
+        if (folderPath != null && SharepointLink.isSitePage(folderPath)) {
+            throw new GraphException("Le lien désigne une page du site, pas un dossier. Ouvrez le dossier dans la "
+                    + "bibliothèque de documents (ou dans OneDrive) et copiez l'adresse affichée par le navigateur.");
+        }
         if (folderPath != null) {
+            // Le dossier du paramètre id= fixe le site (ex. https://x-my.sharepoint.com/my?id=/personal/...)
+            String fromPath = SharepointLink.sitePathOf(folderPath);
+            if (fromPath != null && !fromPath.equalsIgnoreCase(site.sitePath())) {
+                site = new SharepointLink.Site(site.host(), fromPath);
+            }
             String siteRef = site.sitePath().isEmpty()
                     ? "/sites/" + site.host()
                     : "/sites/" + site.host() + ":" + encodePath(site.sitePath());
@@ -119,9 +128,12 @@ public class GraphClient {
             String siteId = siteNode.path("id").asText(null);
             if (siteId == null) throw new GraphException("Site SharePoint introuvable : " + site.host() + site.sitePath());
             String wanted = SharepointLink.comparablePath(folderPath);
+            List<String> libraries = new ArrayList<>();
             for (JsonNode drive : getAll(c, GRAPH + "/sites/" + siteId + "/drives?$select=id,name,webUrl")) {
                 String drivePath = SharepointLink.comparablePath(SharepointLink.pathOf(drive.path("webUrl").asText("")));
-                if (drivePath.isEmpty() || !(wanted.equals(drivePath) || wanted.startsWith(drivePath + "/"))) continue;
+                libraries.add(drive.path("name").asText(""));
+                if (drivePath.isEmpty() || SharepointLink.isSitePage(drivePath)
+                        || !(wanted.equals(drivePath) || wanted.startsWith(drivePath + "/"))) continue;
                 String driveId = drive.path("id").asText();
                 String relative = folderPath.substring(Math.min(folderPath.length(),
                         SharepointLink.pathOf(drive.path("webUrl").asText("")).length())).replaceAll("^/+|/+$", "");
@@ -130,6 +142,11 @@ public class GraphClient {
                         : GRAPH + "/drives/" + driveId + "/root:" + encodePath(relative);
                 return toChild(driveId, getJson(c, itemUrl + (relative.isEmpty() ? "" : ":")
                         + "?$select=id,name,folder,file,lastModifiedDateTime,webUrl"));
+            }
+            if (!SharepointLink.isShareLink(url)) {
+                throw new GraphException("Dossier « " + folderPath + " » introuvable dans les bibliothèques du site "
+                        + site.host() + site.sitePath() + " (" + String.join(", ", libraries) + "). Copiez l'adresse "
+                        + "du dossier depuis la bibliothèque de documents ou utilisez un lien de partage du dossier.");
             }
         }
         // Lien de partage : /shares/u!{base64url}/driveItem
