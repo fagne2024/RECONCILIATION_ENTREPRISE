@@ -8798,9 +8798,9 @@
         "kept": "Kept",
         "rejected": "Rejected",
         "folderTitle": "Folder and model",
-        "folderHint": "OneDrive / SharePoint folder with one sub-folder per country. In each sub-folder, Excel files whose name carries today's date are processed by the model then loaded into bank operations.",
-        "folderUrl": "Folder link",
-        "folderUrlHint": "Copy the folder link from the browser (library view) or a sharing link. The country is taken from the sub-folder name.",
+        "folderHint": "Expected tree in the site: OPGU1 folder › one sub-folder per country (SN, GA, CM…) › month sub-folder › Excel file carrying today's date. Today's files are processed by the model then loaded into bank operations.",
+        "folderUrl": "Site link (or folder link)",
+        "folderUrlHint": "The same link as for OP tracking is enough (site page): the folder is then looked up by name in the site libraries. A direct folder link or a sharing link also works.",
         "filePattern": "Name also contains (optional)",
         "filePatternHint": "Today's date recognised as YYYYMMDD, YYYY-MM-DD, DD-MM-YYYY (separators - _ . accepted).",
         "model": "Automatic processing model",
@@ -8815,7 +8815,9 @@
         "testHint": "Lists today's files and the rows kept by the model, without loading anything.",
         "run": "Run now",
         "confirmRun": "Load today's files into bank operations now? Duplicates will be skipped.",
-        "historyHint": "Last 50 OP GU1 loads (automatic and manual)."
+        "historyHint": "Last 50 OP GU1 loads (automatic and manual).",
+        "folderName": "Folder name",
+        "folderNameHint": "Folder looked up in the site when the link is not a folder (OPGU1 by default). The month sub-folder is recognised as 202611, 11-2026, November 2026, 11…"
       }
     },
     "bigquery": {

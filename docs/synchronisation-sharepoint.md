@@ -28,15 +28,18 @@ Boutons par lien : **Tester** (montre le fichier trouvé et les lignes qui serai
 
 Automatise « Banque > Traitement automatique avec le modèle OPGU1, puis **Charger** ».
 
-1. **Lien du dossier** : dossier OneDrive / SharePoint qui contient **un sous-dossier par pays** (lien copié depuis la vue de la bibliothèque, ex. `.../Shared Documents/Forms/AllItems.aspx?id=/sites/X/Shared Documents/OPGU1`, lien direct ou lien de partage).
-2. Dans chaque sous-dossier, les classeurs Excel (`.xlsx`, `.xlsm`, `.xls`) dont le **nom porte la date du jour** sont pris : `AAAAMMJJ`, `AAAA-MM-JJ`, `JJ-MM-AAAA` (séparateurs `-`, `_` ou `.`). Un texte supplémentaire peut être exigé dans le nom (champ facultatif).
-3. Le **modèle** (par défaut le modèle dont le nom, le motif ou l'identifiant contient `OPGU1`, modèle bancaire en priorité) est appliqué comme à l'écran :
+Arborescence attendue : `OPGU1` › un sous-dossier par pays (`SN`, `GA`, `CM`…) › sous-dossier du mois › fichier daté du jour.
+
+1. **Lien** : le même lien que pour Suivi OP suffit (page du site, ex. `https://intouchgroup.sharepoint.com/sites/INTRANETTEST/SitePages/OPERATION-SENEGAL.aspx`) : il identifie le site, où le dossier **`OPGU1`** (nom modifiable) est cherché à la racine des bibliothèques, puis par la recherche. Un lien direct vers le dossier (vue de la bibliothèque `...AllItems.aspx?id=...`, OneDrive `/my?id=...`) ou un lien de partage `/:f:/` est pris tel quel.
+2. Chaque sous-dossier est un pays (code déduit du nom : `SN`, `SENEGAL` → `SN`). On y lit les fichiers posés directement et ceux du **sous-dossier du mois** en cours, reconnu sous les formes `202611`, `2026-11`, `11-2026`, `Novembre 2026`, `NOV`, `11 - Novembre`, `11` (une année présente dans le nom doit être l'année en cours).
+3. Les classeurs Excel (`.xlsx`, `.xlsm`, `.xls`) dont le **nom porte la date du jour** sont pris : `AAAAMMJJ`, `AAAA-MM-JJ`, `JJ-MM-AAAA` (séparateurs `-`, `_` ou `.`). Un texte supplémentaire peut être exigé dans le nom (champ facultatif).
+4. Le **modèle** (par défaut le modèle dont le nom, le motif ou l'identifiant contient `OPGU1`, modèle bancaire en priorité) est appliqué comme à l'écran :
    - lecture de la première feuille, ligne d'en-tête détectée dans les 20 premières lignes ;
    - **normalisation** : colonnes équivalentes renommées vers celles du modèle (cellule vide complétée par l'équivalent suivant, conditions d'équivalence) ;
    - **filtres de lignes** du modèle (valeurs exactes et conditions par valeur) ;
    - colonne **PAYS** = code du pays déduit du nom du sous-dossier (ex. `SENEGAL` → `SN`) ; colonne **ENV** si le modèle la déclare.
    Un modèle qui utilise d'autres étapes (formats, concaténations, calculs, renommages de valeurs ou de colonnes, doublons entre colonnes, règles de colonnes, filtre des colonnes exportées) est **refusé** avec un message, pour ne pas charger un résultat différent de l'écran.
-4. Le résultat est chargé par l'import des opérations bancaires (mêmes en-têtes que le bouton Charger). Les lignes **déjà présentes** sont **écartées** et comptées comme doublons ; les lignes rejetées par l'import (pays inconnu, montant ou date invalides…) sont signalées.
+5. Le résultat est chargé par l'import des opérations bancaires (mêmes en-têtes que le bouton Charger). Les lignes **déjà présentes** sont **écartées** et comptées comme doublons ; les lignes rejetées par l'import (pays inconnu, montant ou date invalides…) sont signalées.
 
 Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé), **Lancer maintenant**. Le job planifié suit les heures de lancement de l'onglet (même mécanisme que Suivi OP). L'historique de l'onglet liste les chargements OP GU1.
 

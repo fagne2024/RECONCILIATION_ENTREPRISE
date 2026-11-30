@@ -41,6 +41,10 @@ public class SharepointOpGu1ConfigEntity {
     @Column(name = "folder_url", length = 2000)
     private String folderUrl;
 
+    /** Nom du dossier recherché dans le site du lien (vide = OPGU1). */
+    @Column(name = "folder_name", length = 200)
+    private String folderName;
+
     /** Texte que le nom du fichier doit contenir en plus de la date du jour (facultatif). */
     @Column(name = "file_pattern", length = 200)
     private String filePattern;

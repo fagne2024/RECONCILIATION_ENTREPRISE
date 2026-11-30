@@ -8798,9 +8798,9 @@
         "kept": "Retenues",
         "rejected": "Rejetées",
         "folderTitle": "Dossier et modèle",
-        "folderHint": "Dossier OneDrive / SharePoint contenant un sous-dossier par pays. Dans chaque sous-dossier, les fichiers Excel dont le nom porte la date du jour sont traités par le modèle puis chargés dans les opérations bancaires.",
-        "folderUrl": "Lien du dossier",
-        "folderUrlHint": "Copiez le lien du dossier depuis le navigateur (vue de la bibliothèque) ou un lien de partage. Le pays est déduit du nom du sous-dossier.",
+        "folderHint": "Arborescence attendue dans le site : dossier OPGU1 › un sous-dossier par pays (SN, GA, CM…) › sous-dossier du mois › fichier Excel portant la date du jour. Les fichiers du jour sont traités par le modèle puis chargés dans les opérations bancaires.",
+        "folderUrl": "Lien du site (ou du dossier)",
+        "folderUrlHint": "Le même lien que pour Suivi OP suffit (page du site) : le dossier est alors cherché par son nom dans les bibliothèques du site. Un lien direct vers le dossier ou un lien de partage fonctionne aussi.",
         "filePattern": "Le nom contient aussi (facultatif)",
         "filePatternHint": "Date du jour reconnue : AAAAMMJJ, AAAA-MM-JJ, JJ-MM-AAAA (séparateurs - _ . acceptés).",
         "model": "Modèle de traitement automatique",
@@ -8815,7 +8815,9 @@
         "testHint": "Liste les fichiers du jour et les lignes retenues par le modèle, sans rien charger.",
         "run": "Lancer maintenant",
         "confirmRun": "Charger maintenant les fichiers du jour dans les opérations bancaires ? Les doublons seront écartés.",
-        "historyHint": "50 derniers chargements OP GU1 (automatiques et manuels)."
+        "historyHint": "50 derniers chargements OP GU1 (automatiques et manuels).",
+        "folderName": "Nom du dossier",
+        "folderNameHint": "Dossier cherché dans le site quand le lien ne désigne pas un dossier (OPGU1 par défaut). Le sous-dossier du mois est reconnu sous les formes 202611, 11-2026, Novembre 2026, 11…"
       }
     },
     "bigquery": {

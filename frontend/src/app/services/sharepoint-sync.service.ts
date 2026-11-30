@@ -102,6 +102,8 @@ export interface SharepointOpGu1Config {
   enabled: boolean;
   heuresExecution: string;
   folderUrl: string | null;
+  /** Dossier cherché dans le site du lien ; null = OPGU1. */
+  folderName: string | null;
   filePattern: string | null;
   /** Modèle choisi ; null = modèle OPGU1 trouvé automatiquement. */
   modelId: string | null;
@@ -123,6 +125,7 @@ export interface SharepointOpGu1ConfigRequest {
   enabled: boolean;
   heuresExecution: string;
   folderUrl: string | null;
+  folderName: string | null;
   filePattern: string | null;
   modelId: string | null;
   envValue: string | null;

@@ -179,6 +179,67 @@ public final class SharepointLink {
         return false;
     }
 
+    private static final List<List<String>> MONTH_NAMES = List.of(
+            List.of("janvier", "january"), List.of("fevrier", "february"), List.of("mars", "march"),
+            List.of("avril", "april"), List.of("mai", "may"), List.of("juin", "june"),
+            List.of("juillet", "july"), List.of("aout", "august"), List.of("septembre", "september"),
+            List.of("octobre", "october"), List.of("novembre", "november"), List.of("decembre", "december"));
+
+    private static final Pattern YEAR = Pattern.compile("(?<!\\d)(20\\d{2})(?!\\d)");
+
+    /**
+     * Le nom d'un sous-dossier désigne-t-il le mois {@code ym} ? Formes reconnues : 202611,
+     * 2026-11, 11-2026, 112026 (séparateurs - _ . ou espace), « Novembre 2026 », « NOV »,
+     * « 11 - Novembre », « 11 ». Une année présente dans le nom doit être celle du mois.
+     */
+    public static boolean nameHasMonth(String name, YearMonth ym) {
+        if (name == null || ym == null) return false;
+        String n = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "").toLowerCase(Locale.ROOT).trim();
+        String y = Integer.toString(ym.getYear());
+        String mm = String.format("%02d", ym.getMonthValue());
+        for (String token : List.of(y + mm, y + "-" + mm, y + "_" + mm, y + "." + mm, y + " " + mm,
+                mm + "-" + y, mm + "_" + y, mm + "." + y, mm + " " + y, mm + y)) {
+            if (hasToken(n, token)) return true;
+        }
+        Matcher years = YEAR.matcher(n);
+        boolean anyYear = false;
+        boolean sameYear = false;
+        while (years.find()) {
+            anyYear = true;
+            if (years.group(1).equals(y)) sameYear = true;
+        }
+        if (anyYear && !sameYear) return false;
+        for (String word : n.split("[^a-z]+")) {
+            if (word.length() < 3) continue;
+            for (int i = 0; i < MONTH_NAMES.size(); i++) {
+                final String w = word;
+                if (MONTH_NAMES.get(i).stream().anyMatch(m -> m.startsWith(w))) {
+                    if (i + 1 == ym.getMonthValue()) return true;
+                    break;
+                }
+            }
+        }
+        String withoutYear = n.replaceAll("(?<!\\d)20\\d{2}(?!\\d)", " ");
+        for (String digits : withoutYear.split("\\D+")) {
+            if (!digits.isEmpty() && digits.length() <= 2 && Integer.parseInt(digits) == ym.getMonthValue()) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasToken(String name, String token) {
+        int from = 0;
+        int at;
+        while ((at = name.indexOf(token, from)) >= 0) {
+            int end = at + token.length();
+            boolean before = at == 0 || !Character.isDigit(name.charAt(at - 1));
+            boolean after = end >= name.length() || !Character.isDigit(name.charAt(end));
+            if (before && after) return true;
+            from = at + 1;
+        }
+        return false;
+    }
+
     /** Classeur Excel (.xlsx, .xlsm, .xls), hors fichier de verrou Office. */
     public static boolean isWorkbook(String name) {
         if (name == null) return false;

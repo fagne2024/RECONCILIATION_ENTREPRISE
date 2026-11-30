@@ -315,7 +315,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   // ------------------------------------------------------------ Onglet OP GU1
 
   opgu1Config: SharepointOpGu1Config | null = null;
-  opgu1Form = { enabled: false, heuresExecution: '08:00', folderUrl: '', filePattern: '', modelId: '', envValue: '' };
+  opgu1Form = { enabled: false, heuresExecution: '08:00', folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: '' };
   opgu1Models: SharepointOpGu1ModelOption[] = [];
   opgu1History: SharepointSyncRun[] = [];
   opgu1Report: SharepointOpGu1RunReport | null = null;
@@ -363,6 +363,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       enabled: cfg.enabled,
       heuresExecution: cfg.heuresExecution || '08:00',
       folderUrl: cfg.folderUrl || '',
+      folderName: cfg.folderName || '',
       filePattern: cfg.filePattern || '',
       modelId: cfg.modelId || '',
       envValue: cfg.envValue || ''
@@ -381,6 +382,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       enabled: f.enabled,
       heuresExecution: f.heuresExecution,
       folderUrl: f.folderUrl.trim() || null,
+      folderName: f.folderName.trim() || null,
       filePattern: f.filePattern.trim() || null,
       modelId: f.modelId || null,
       envValue: f.envValue.trim() || null

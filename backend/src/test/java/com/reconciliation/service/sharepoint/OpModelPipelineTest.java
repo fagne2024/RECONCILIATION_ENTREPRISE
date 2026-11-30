@@ -223,4 +223,19 @@ class OpModelPipelineTest {
         assertThat(op.getDateOperation()).isEqualTo(LocalDateTime.of(2026, 11, 30, 9, 15));
         assertThat(op.getStatut()).isEqualTo("OK");
     }
+
+    @Test
+    void sousDossierDuMois() {
+        java.time.YearMonth nov = java.time.YearMonth.of(2026, 11);
+        for (String ok : List.of("202611", "2026-11", "11-2026", "11_2026", "112026", "Novembre 2026", "NOVEMBRE",
+                "Nov", "11 - Novembre", "11", "novembre-2026", "OPGU1 NOVEMBRE 2026")) {
+            assertThat(SharepointLink.nameHasMonth(ok, nov)).as(ok).isTrue();
+        }
+        for (String ko : List.of("202610", "Octobre 2026", "Novembre 2025", "12", "2026", "Décembre", "202612")) {
+            assertThat(SharepointLink.nameHasMonth(ko, nov)).as(ko).isFalse();
+        }
+        assertThat(SharepointLink.nameHasMonth("Août 2026", java.time.YearMonth.of(2026, 8))).isTrue();
+        assertThat(SharepointLink.nameHasMonth("Juin", java.time.YearMonth.of(2026, 6))).isTrue();
+        assertThat(SharepointLink.nameHasMonth("Juillet", java.time.YearMonth.of(2026, 7))).isTrue();
+    }
 }

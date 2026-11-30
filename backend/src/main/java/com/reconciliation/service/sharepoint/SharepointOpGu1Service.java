@@ -29,6 +29,7 @@ import java.io.ByteArrayInputStream;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -56,6 +57,9 @@ public class SharepointOpGu1Service {
 
     /** Motif reconnaissant le modèle par défaut (nom, motif de fichier ou identifiant). */
     static final String DEFAULT_MODEL_HINT = "opgu1";
+
+    /** Dossier cherché dans le site du lien quand aucun nom n'est configuré. */
+    public static final String DEFAULT_FOLDER_NAME = "OPGU1";
 
     private final SharepointOpGu1ConfigRepository configRepository;
     private final SharepointSyncConfigRepository connexionRepository;
@@ -107,13 +111,13 @@ public class SharepointOpGu1Service {
 
     // ================================================================ DTO
 
-    public record ConfigView(boolean enabled, String heuresExecution, String folderUrl, String filePattern,
+    public record ConfigView(boolean enabled, String heuresExecution, String folderUrl, String folderName, String filePattern,
                              String modelId, String modelName, String envValue, boolean connexionPrete,
                              LocalDateTime lastAutoRunAt, LocalDateTime prochainLancement, boolean schedulerActif,
                              LocalDateTime lastRunAt, String lastStatus, String lastMessage,
                              LocalDateTime updatedAt, String updatedBy) {}
 
-    public record ConfigRequest(Boolean enabled, String heuresExecution, String folderUrl, String filePattern,
+    public record ConfigRequest(Boolean enabled, String heuresExecution, String folderUrl, String folderName, String filePattern,
                                 String modelId, String envValue) {}
 
     /** Modèle proposé dans la liste de l'écran. */
@@ -147,6 +151,8 @@ public class SharepointOpGu1Service {
         String heures = HeuresLancement.normalize(req.heuresExecution());
         String url = trimToNull(req.folderUrl());
         String pattern = trimToNull(req.filePattern());
+        String folderName = trimToNull(req.folderName());
+        if (folderName != null && folderName.length() > 200) throw new IllegalArgumentException("Nom du dossier trop long.");
         String modelId = trimToNull(req.modelId());
         String env = trimToNull(req.envValue());
         if (url != null) {
@@ -159,13 +165,14 @@ public class SharepointOpGu1Service {
             throw new IllegalArgumentException("Modèle introuvable : " + modelId);
         }
         boolean enabled = Boolean.TRUE.equals(req.enabled());
-        if (enabled && url == null) throw new IllegalArgumentException("Renseignez le lien du dossier avant d'activer le job.");
+        if (enabled && url == null) throw new IllegalArgumentException("Renseignez le lien du site ou du dossier avant d'activer le job.");
         if (enabled && !connexionPrete()) {
             throw new IllegalArgumentException("Renseignez la connexion Microsoft (onglet Suivi OP) avant d'activer le job.");
         }
         c.setHeuresExecution(heures);
         c.setFolderUrl(url);
         c.setFilePattern(pattern);
+        c.setFolderName(folderName);
         c.setModelId(modelId);
         c.setEnvValue(env);
         c.setEnabled(enabled);
@@ -201,7 +208,7 @@ public class SharepointOpGu1Service {
         }
         AutoProcessingModel model = resolveModelOrNull(c.getModelId());
         return new ConfigView(Boolean.TRUE.equals(c.getEnabled()), c.getHeuresExecution(), c.getFolderUrl(),
-                c.getFilePattern(), c.getModelId(), model == null ? null : model.getName(), c.getEnvValue(),
+                c.getFolderName(), c.getFilePattern(), c.getModelId(), model == null ? null : model.getName(), c.getEnvValue(),
                 connexionPrete(), c.getLastAutoRunAt(), next, schedulerEnabled, c.getLastRunAt(), c.getLastStatus(),
                 c.getLastMessage(), c.getUpdatedAt(), c.getUpdatedBy());
     }
@@ -302,8 +309,9 @@ public class SharepointOpGu1Service {
             }
             filters.forEach(f -> expected.add(f.column()));
 
-            if (c.getFolderUrl() == null) throw new IllegalArgumentException("Lien du dossier non renseigné.");
-            GraphClient.DriveChild root = graph.resolveFolder(creds, c.getFolderUrl());
+            if (c.getFolderUrl() == null) throw new IllegalArgumentException("Lien du site ou du dossier non renseigné.");
+            GraphClient.DriveChild root = graph.resolveFolder(creds, c.getFolderUrl(),
+                    c.getFolderName() != null ? c.getFolderName() : DEFAULT_FOLDER_NAME);
             if (!root.folder()) throw new IllegalArgumentException("Le lien ne désigne pas un dossier : " + root.name());
             dossier = root.name();
             List<GraphClient.DriveChild> subfolders = graph.listChildren(creds, root.driveId(), root.itemId()).stream()
@@ -357,15 +365,35 @@ public class SharepointOpGu1Service {
         List<FileReport> reports = new ArrayList<>();
         try {
             String pattern = c.getFilePattern();
-            List<GraphClient.DriveChild> files = graph.listChildren(creds, folder.driveId(), folder.itemId()).stream()
+            // Fichiers du dossier pays et de son sous-dossier du mois (ex. SN/202611/OPGU1_20261130.xlsx)
+            List<GraphClient.DriveChild> children = graph.listChildren(creds, folder.driveId(), folder.itemId());
+            List<GraphClient.DriveChild> candidates = new ArrayList<>(children);
+            List<String> monthFolders = new ArrayList<>();
+            List<String> otherFolders = new ArrayList<>();
+            YearMonth month = YearMonth.from(day);
+            for (GraphClient.DriveChild sub : children) {
+                if (!sub.folder()) continue;
+                if (SharepointLink.nameHasMonth(sub.name(), month)) {
+                    monthFolders.add(sub.name());
+                    candidates.addAll(graph.listChildren(creds, sub.driveId(), sub.itemId()));
+                } else {
+                    otherFolders.add(sub.name());
+                }
+            }
+            List<GraphClient.DriveChild> files = candidates.stream()
                     .filter(f -> !f.folder() && SharepointLink.isWorkbook(f.name()))
                     .filter(f -> SharepointLink.nameHasDay(f.name(), day))
                     .filter(f -> pattern == null || SharepointLink.normalize(f.name()).contains(SharepointLink.normalize(pattern)))
                     .sorted(Comparator.comparing(GraphClient.DriveChild::name, String.CASE_INSENSITIVE_ORDER))
                     .toList();
             if (files.isEmpty()) {
+                String where = !monthFolders.isEmpty()
+                        ? " (sous-dossier du mois : " + String.join(", ", monthFolders) + ")"
+                        : otherFolders.isEmpty() ? "" : " (aucun sous-dossier du mois " + month + " parmi : "
+                            + String.join(", ", otherFolders.subList(0, Math.min(10, otherFolders.size())))
+                            + (otherFolders.size() > 10 ? "…" : "") + ")";
                 return new CountryReport(folder.name(), code, STATUS_AUCUN_FICHIER, reports,
-                        "Aucun fichier Excel daté du " + day + (pattern == null ? "" : " contenant « " + pattern + " »") + ".");
+                        "Aucun fichier Excel daté du " + day + (pattern == null ? "" : " contenant « " + pattern + " »") + where + ".");
             }
             for (GraphClient.DriveChild file : files) {
                 reports.add(processFile(c, creds, file, model, equivalences, filters, expected, code, dryRun));

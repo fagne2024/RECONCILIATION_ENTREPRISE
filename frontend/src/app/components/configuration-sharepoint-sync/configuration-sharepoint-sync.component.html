@@ -401,8 +401,13 @@
         </div>
         <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.folderUrl' | translate }}</span>
-          <input type="url" [(ngModel)]="opgu1Form.folderUrl" placeholder="https://xxx.sharepoint.com/sites/.../Shared Documents/OPGU1">
+          <input type="url" [(ngModel)]="opgu1Form.folderUrl" placeholder="https://xxx.sharepoint.com/sites/INTRANETTEST/SitePages/....aspx">
           <small>{{ 'CFG.sharepoint.opgu1.folderUrlHint' | translate }}</small>
+        </label>
+        <label class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.folderName' | translate }}</span>
+          <input type="text" [(ngModel)]="opgu1Form.folderName" placeholder="OPGU1" maxlength="200">
+          <small>{{ 'CFG.sharepoint.opgu1.folderNameHint' | translate }}</small>
         </label>
         <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.filePattern' | translate }}</span>
