@@ -2697,21 +2697,31 @@
       <ng-container *ngIf="checkPopup.step === 'results' && checkPopup.result as r">
         <!-- Filtres d'affichage : agence et banque (opérations + suivi compense) -->
         <div class="check-dates check-filters">
-          <label class="check-dates__field">
-            {{ 'TBL.ui.checkFiltreAgence' | translate }}
-            <select class="ds-input" [(ngModel)]="checkPopup.filtreAgence">
-              <option value="">{{ 'TBL.ui.checkToutesLesAgences' | translate }}</option>
-              <option *ngFor="let a of checkAgences" [value]="a">{{ a }}</option>
-            </select>
-          </label>
-          <label class="check-dates__field">
-            {{ 'TBL.ui.checkFiltreBanque' | translate }}
-            <select class="ds-input" [(ngModel)]="checkPopup.filtreBanque">
-              <option value="">{{ 'TBL.ui.checkToutesLesBanques' | translate }}</option>
-              <option *ngFor="let b of checkBanques" [value]="b">{{ b }}</option>
-              <option *ngIf="checkHasSansBanque" [value]="CHECK_SANS_BANQUE">{{ 'TBL.ui.checkSansBanque' | translate }}</option>
-            </select>
-          </label>
+          <div class="check-dates__field check-filter">
+            <span>{{ 'TBL.ui.checkFiltreAgence' | translate }}</span>
+            <mat-form-field appearance="fill" class="bq-multi-filter">
+              <mat-select placeholder="{{ 'TBL.ui.checkToutesLesAgences' | translate }}" [(ngModel)]="checkPopup.filtreAgences" multiple
+                          [attr.aria-label]="'TBL.ui.checkFiltreAgence' | translate">
+                <mat-option>
+                  <ngx-mat-select-search [(ngModel)]="checkAgenceSearch" [placeholderLabel]="'SEARCH.agency' | translate" [noEntriesFoundLabel]="'SEARCH.noResult' | translate"></ngx-mat-select-search>
+                </mat-option>
+                <mat-option *ngFor="let a of checkAgenceFiltered" [value]="a">{{ a }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+          <div class="check-dates__field check-filter">
+            <span>{{ 'TBL.ui.checkFiltreBanque' | translate }}</span>
+            <mat-form-field appearance="fill" class="bq-multi-filter">
+              <mat-select placeholder="{{ 'TBL.ui.checkToutesLesBanques' | translate }}" [(ngModel)]="checkPopup.filtreBanques" multiple
+                          [attr.aria-label]="'TBL.ui.checkFiltreBanque' | translate">
+                <mat-option>
+                  <ngx-mat-select-search [(ngModel)]="checkBanqueSearch" [placeholderLabel]="'SEARCH.bank' | translate" [noEntriesFoundLabel]="'SEARCH.noResult' | translate"></ngx-mat-select-search>
+                </mat-option>
+                <mat-option *ngIf="checkSansBanqueVisible" [value]="CHECK_SANS_BANQUE">{{ 'TBL.ui.checkSansBanque' | translate }}</mat-option>
+                <mat-option *ngFor="let b of checkBanqueFiltered" [value]="b">{{ b }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
           <button type="button" class="ds-btn ds-btn--secondary" *ngIf="checkFiltresActifs" (click)="clearCheckFilters()">
             {{ 'TBL.ui.checkEffacerFiltres' | translate }}
           </button>

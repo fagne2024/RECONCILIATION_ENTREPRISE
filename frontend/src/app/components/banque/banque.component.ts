@@ -5217,10 +5217,13 @@ export class BanqueComponent implements OnInit {
     dateDebut: string;
     dateFin: string;
     /** Filtres d'affichage des résultats (vide = tout) ; la validation ne porte que sur les lignes filtrées. */
-    filtreAgence: string;
-    filtreBanque: string;
+    filtreAgences: string[];
+    filtreBanques: string[];
   } = { visible: false, step: 'types', types: [], type: '', result: null, applying: false, message: '', dateDebut: '', dateFin: '',
-        filtreAgence: '', filtreBanque: '' };
+        filtreAgences: [], filtreBanques: [] };
+  /** Texte de recherche des listes de filtres du pop-up Check (comme les filtres de la liste des opérations). */
+  checkAgenceSearch = '';
+  checkBanqueSearch = '';
 
   /** Valeur spéciale du filtre banque : lignes sans banque (écarts). */
   readonly CHECK_SANS_BANQUE = '__SANS_BANQUE__';
@@ -5236,16 +5239,31 @@ export class BanqueComponent implements OnInit {
   }
 
   get checkFiltresActifs(): boolean {
-    return !!this.checkPopup.filtreAgence || !!this.checkPopup.filtreBanque;
+    return this.checkPopup.filtreAgences.length > 0 || this.checkPopup.filtreBanques.length > 0;
+  }
+
+  get checkAgenceFiltered(): string[] {
+    return this.searchOptions(this.checkAgences, this.checkAgenceSearch, this.checkPopup.filtreAgences);
+  }
+
+  get checkBanqueFiltered(): string[] {
+    return this.searchOptions(this.checkBanques, this.checkBanqueSearch, this.checkPopup.filtreBanques);
+  }
+
+  /** L'option « (Sans banque) » reste visible tant qu'aucune recherche n'est saisie, ou si elle est cochée. */
+  get checkSansBanqueVisible(): boolean {
+    return this.checkHasSansBanque
+      && (!(this.checkBanqueSearch || '').trim() || this.checkPopup.filtreBanques.includes(this.CHECK_SANS_BANQUE));
   }
 
   private checkLigneVisible(agence: string | null | undefined, banque: string | null | undefined): boolean {
-    const { filtreAgence, filtreBanque } = this.checkPopup;
+    const { filtreAgences, filtreBanques } = this.checkPopup;
     const norm = (v: string | null | undefined) => (v || '').trim().toUpperCase();
-    if (filtreAgence && norm(agence) !== norm(filtreAgence)) return false;
-    if (filtreBanque) {
-      if (filtreBanque === this.CHECK_SANS_BANQUE) return !norm(banque);
-      if (norm(banque) !== norm(filtreBanque)) return false;
+    if (filtreAgences.length && !filtreAgences.some(a => norm(a) === norm(agence))) return false;
+    if (filtreBanques.length) {
+      const b = norm(banque);
+      const ok = filtreBanques.some(f => f === this.CHECK_SANS_BANQUE ? !b : norm(f) === b);
+      if (!ok) return false;
     }
     return true;
   }
@@ -5269,7 +5287,7 @@ export class BanqueComponent implements OnInit {
     return this.checkFilteredRows.filter(r => r.status === 'MATCH');
   }
 
-  /** Recalcule les listes des filtres ; un filtre dont la valeur a disparu est effacé. */
+  /** Recalcule les listes des filtres ; les valeurs cochées qui ont disparu sont retirées. */
   private refreshCheckFilterOptions(): void {
     const r = this.checkPopup.result;
     const agences = new Map<string, string>();
@@ -5291,15 +5309,15 @@ export class BanqueComponent implements OnInit {
     this.checkAgences = tri(agences);
     this.checkBanques = tri(banques);
     this.checkHasSansBanque = sansBanque;
-    const { filtreAgence, filtreBanque } = this.checkPopup;
-    if (filtreAgence && !agences.has(filtreAgence.trim().toUpperCase())) this.checkPopup.filtreAgence = '';
-    if (filtreBanque && (filtreBanque === this.CHECK_SANS_BANQUE ? !sansBanque : !banques.has(filtreBanque.trim().toUpperCase()))) {
-      this.checkPopup.filtreBanque = '';
-    }
+    this.checkPopup.filtreAgences = this.checkPopup.filtreAgences.filter(a => agences.has(a.trim().toUpperCase()));
+    this.checkPopup.filtreBanques = this.checkPopup.filtreBanques.filter(b =>
+      b === this.CHECK_SANS_BANQUE ? sansBanque : banques.has(b.trim().toUpperCase()));
   }
 
   clearCheckFilters(): void {
-    this.checkPopup = { ...this.checkPopup, filtreAgence: '', filtreBanque: '' };
+    this.checkPopup = { ...this.checkPopup, filtreAgences: [], filtreBanques: [] };
+    this.checkAgenceSearch = '';
+    this.checkBanqueSearch = '';
   }
 
   openCheckPopup(): void {
@@ -5333,8 +5351,9 @@ export class BanqueComponent implements OnInit {
     // Les filtres agence / banque sont conservés à l'actualisation du même type, effacés sinon.
     const memeType = type === this.checkPopup.type;
     this.checkPopup = { ...this.checkPopup, step: 'loading', type, result: null, message: '',
-      filtreAgence: memeType ? this.checkPopup.filtreAgence : '',
-      filtreBanque: memeType ? this.checkPopup.filtreBanque : '' };
+      filtreAgences: memeType ? this.checkPopup.filtreAgences : [],
+      filtreBanques: memeType ? this.checkPopup.filtreBanques : [] };
+    if (!memeType) { this.checkAgenceSearch = ''; this.checkBanqueSearch = ''; }
     const { dateDebut, dateFin } = this.checkPopup;
     this.operationBancaireService.check(type, dateDebut || undefined, dateFin || undefined).subscribe({
       next: (result) => {
