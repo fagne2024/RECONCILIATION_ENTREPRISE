@@ -1,16 +1,21 @@
 package com.reconciliation.service.sharepoint;
 
 import com.reconciliation.entity.AutoProcessingModel;
+import com.reconciliation.entity.BigQueryConfigEntity;
 import com.reconciliation.entity.ModelColumnEquivalenceEntity;
+import com.reconciliation.entity.SharepointOpGu1ChargementEntity;
 import com.reconciliation.entity.SharepointOpGu1ConfigEntity;
 import com.reconciliation.entity.SharepointSyncConfigEntity;
 import com.reconciliation.entity.SharepointSyncRunEntity;
 import com.reconciliation.repository.AutoProcessingModelRepository;
+import com.reconciliation.repository.BigQueryConfigRepository;
 import com.reconciliation.repository.ColumnProcessingRuleRepository;
 import com.reconciliation.repository.ModelColumnEquivalenceRepository;
+import com.reconciliation.repository.SharepointOpGu1ChargementRepository;
 import com.reconciliation.repository.SharepointOpGu1ConfigRepository;
 import com.reconciliation.repository.SharepointSyncConfigRepository;
 import com.reconciliation.repository.SharepointSyncRunRepository;
+import com.reconciliation.service.EntrepriseWatchFolderService;
 import com.reconciliation.service.OperationBancaireImportService;
 import com.reconciliation.tenant.TenantContext;
 import com.reconciliation.util.CountryNormalizationUtil;
@@ -26,30 +31,42 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Synchronisation SharePoint, onglet « OP GU1 » : dossier OneDrive / SharePoint avec un
- * sous-dossier par pays. Pour chaque sous-dossier, les classeurs Excel dont le nom porte la date
- * du jour sont traités par le modèle choisi (OPGU1 par défaut, voir {@link OpModelPipeline}) puis
- * chargés dans les opérations bancaires par l'import habituel ; les lignes déjà présentes en base
- * (doublons) sont écartées, comme le refus du pop-up de l'import manuel.
+ * Synchronisation SharePoint, onglets de chargement (« OP GU1 » et ses copies) : dossier OneDrive /
+ * SharePoint avec un sous-dossier par pays. Pour chaque pays, les classeurs Excel dont le nom porte
+ * la date du jour sont traités par le modèle de l'onglet (voir {@link OpModelPipeline}) puis :
+ * <ul>
+ *   <li>modèle bancaire : chargés dans les opérations bancaires par l'import habituel, doublons
+ *       écartés (comme le refus du pop-up de l'import manuel) ;</li>
+ *   <li>autre modèle (réconciliation) : déposés en CSV dans le dossier surveillé de l'entreprise
+ *       (sous-dossier partenaires), prêts pour le Lanceur.</li>
+ * </ul>
  *
- * <p>Le job vérifie chaque minute si une heure de lancement est passée ; la colonne
- * {@code last_auto_run_at} est réservée par un UPDATE conditionnel (une seule instance par créneau).</p>
+ * <p>Un pays chargé pour une date est mémorisé ({@code sharepoint_opgu1_chargement}) : il n'est plus
+ * retraité ce jour-là. Le job lance chaque onglet aux heures configurées, puis le relance toutes les
+ * N minutes jusqu'à l'heure de fin tant qu'un pays manque ({@link RelancePlanning}). Les créneaux sont
+ * réservés par un UPDATE conditionnel sur {@code last_auto_run_at} (une seule instance).</p>
  */
 @Service
 @Slf4j
@@ -61,18 +78,35 @@ public class SharepointOpGu1Service {
     /** Dossier cherché dans le site du lien quand aucun nom n'est configuré. */
     public static final String DEFAULT_FOLDER_NAME = "OPGU1";
 
+    public static final String DEFAULT_LIBELLE = "OP GU1";
+
+    public static final String STATUS_AUCUN_FICHIER = "AUCUN_FICHIER";
+    public static final String STATUS_DEJA_CHARGE = "DEJA_CHARGE";
+
+    public static final String DESTINATION_BANQUE = "BANQUE";
+    public static final String DESTINATION_DOSSIER = "DOSSIER_SURVEILLE";
+
+    public static final String DECLENCHEUR_RELANCE = "RELANCE";
+
+    private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
+    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
+
     private final SharepointOpGu1ConfigRepository configRepository;
+    private final SharepointOpGu1ChargementRepository chargementRepository;
     private final SharepointSyncConfigRepository connexionRepository;
     private final SharepointSyncRunRepository runRepository;
     private final AutoProcessingModelRepository modelRepository;
     private final ModelColumnEquivalenceRepository equivalenceRepository;
     private final ColumnProcessingRuleRepository ruleRepository;
     private final OperationBancaireImportService importService;
+    private final EntrepriseWatchFolderService watchFolderService;
+    private final BigQueryConfigRepository bigQueryConfigRepository;
     private final GraphClient graph;
     private final SecretCipher cipher;
     private final JdbcTemplate jdbcTemplate;
     private final boolean schedulerEnabled;
 
+    /** Onglets (id de configuration) en cours de traitement. */
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "sharepoint-opgu1");
@@ -81,23 +115,29 @@ public class SharepointOpGu1Service {
     });
 
     public SharepointOpGu1Service(SharepointOpGu1ConfigRepository configRepository,
+                                  SharepointOpGu1ChargementRepository chargementRepository,
                                   SharepointSyncConfigRepository connexionRepository,
                                   SharepointSyncRunRepository runRepository,
                                   AutoProcessingModelRepository modelRepository,
                                   ModelColumnEquivalenceRepository equivalenceRepository,
                                   ColumnProcessingRuleRepository ruleRepository,
                                   OperationBancaireImportService importService,
+                                  EntrepriseWatchFolderService watchFolderService,
+                                  BigQueryConfigRepository bigQueryConfigRepository,
                                   GraphClient graph,
                                   SecretCipher cipher,
                                   JdbcTemplate jdbcTemplate,
                                   @Value("${sharepoint.sync.scheduler-enabled:true}") boolean schedulerEnabled) {
         this.configRepository = configRepository;
+        this.chargementRepository = chargementRepository;
         this.connexionRepository = connexionRepository;
         this.runRepository = runRepository;
         this.modelRepository = modelRepository;
         this.equivalenceRepository = equivalenceRepository;
         this.ruleRepository = ruleRepository;
         this.importService = importService;
+        this.watchFolderService = watchFolderService;
+        this.bigQueryConfigRepository = bigQueryConfigRepository;
         this.graph = graph;
         this.cipher = cipher;
         this.jdbcTemplate = jdbcTemplate;
@@ -111,13 +151,17 @@ public class SharepointOpGu1Service {
 
     // ================================================================ DTO
 
-    public record ConfigView(boolean enabled, String heuresExecution, String folderUrl, String folderName, String filePattern,
-                             String modelId, String modelName, String envValue, boolean connexionPrete,
-                             LocalDateTime lastAutoRunAt, LocalDateTime prochainLancement, boolean schedulerActif,
-                             LocalDateTime lastRunAt, String lastStatus, String lastMessage,
+    public record ConfigView(Long id, String libelle, boolean enabled, String heuresExecution,
+                             Integer relanceMinutes, String relanceFin,
+                             String folderUrl, String folderName, String filePattern,
+                             String modelId, String modelName, boolean modelBancaire, String destination,
+                             String envValue, boolean connexionPrete,
+                             LocalDateTime lastAutoRunAt, LocalDateTime prochainLancement, LocalDate completLe,
+                             boolean schedulerActif, LocalDateTime lastRunAt, String lastStatus, String lastMessage,
                              LocalDateTime updatedAt, String updatedBy) {}
 
-    public record ConfigRequest(Boolean enabled, String heuresExecution, String folderUrl, String folderName, String filePattern,
+    public record ConfigRequest(String libelle, Boolean enabled, String heuresExecution, Integer relanceMinutes,
+                                String relanceFin, String folderUrl, String folderName, String filePattern,
                                 String modelId, String envValue) {}
 
     /** Modèle proposé dans la liste de l'écran. */
@@ -125,30 +169,72 @@ public class SharepointOpGu1Service {
 
     /** Bilan d'un fichier d'un sous-dossier pays. */
     public record FileReport(String fichier, String fichierUrl, int lignesLues, int lignesRetenues, int chargees,
-                             int doublons, int rejetees, List<String> erreurs, String erreur) {}
+                             int doublons, int rejetees, List<String> erreurs, String erreur, String depose) {}
 
-    /** Bilan d'un sous-dossier pays. */
+    /** Bilan d'un sous-dossier pays (OK, ERREUR, AUCUN_FICHIER ou DEJA_CHARGE). */
     public record CountryReport(String dossier, String pays, String status, List<FileReport> fichiers, String message) {}
 
     /** Bilan d'une exécution (ou d'un test à blanc). */
-    public record RunReport(String status, String dossier, String jour, String modele, List<CountryReport> pays,
-                            String message, boolean test) {}
-
-    public static final String STATUS_AUCUN_FICHIER = "AUCUN_FICHIER";
+    public record RunReport(Long configId, String libelle, String status, String dossier, String jour, String modele,
+                            String destination, List<CountryReport> pays, String message, boolean test) {}
 
     // ======================================================== Configuration
 
-    public ConfigView getConfig() {
-        return toView(configRepository.findFirstByOrderByIdAsc().orElseGet(SharepointOpGu1ConfigEntity::new));
+    public List<ConfigView> list() {
+        List<ConfigView> out = new ArrayList<>();
+        for (SharepointOpGu1ConfigEntity c : configRepository.findAllByOrderByIdAsc()) out.add(toView(c));
+        return out;
     }
 
-    public ConfigView saveConfig(ConfigRequest req, String username) {
+    public ConfigView create(ConfigRequest req, String username) {
+        return save(new SharepointOpGu1ConfigEntity(), req, username);
+    }
+
+    public ConfigView update(Long id, ConfigRequest req, String username) {
+        return save(require(id), req, username);
+    }
+
+    /** Copie d'un onglet (désactivée, libellé « … (copie) ») pour l'utiliser avec un autre modèle. */
+    public ConfigView duplicate(Long id, String username) {
+        SharepointOpGu1ConfigEntity src = require(id);
+        SharepointOpGu1ConfigEntity c = new SharepointOpGu1ConfigEntity();
+        c.setLibelle(limit(src.getLibelle() + " (copie)", 100));
+        c.setEnabled(false);
+        c.setHeuresExecution(src.getHeuresExecution());
+        c.setRelanceMinutes(src.getRelanceMinutes());
+        c.setRelanceFin(src.getRelanceFin());
+        c.setFolderUrl(src.getFolderUrl());
+        c.setFolderName(src.getFolderName());
+        c.setFilePattern(src.getFilePattern());
+        c.setModelId(src.getModelId());
+        c.setEnvValue(src.getEnvValue());
+        c.setUpdatedAt(LocalDateTime.now());
+        c.setUpdatedBy(trimToNull(username));
+        return toView(configRepository.save(c));
+    }
+
+    public void delete(Long id) {
+        SharepointOpGu1ConfigEntity c = require(id);
+        if (running.contains(c.getId())) {
+            throw new IllegalStateException("Chargement en cours pour cet onglet : réessayez dans quelques instants.");
+        }
+        configRepository.delete(c);
+    }
+
+    private ConfigView save(SharepointOpGu1ConfigEntity c, ConfigRequest req, String username) {
         if (req == null) throw new IllegalArgumentException("Configuration absente.");
-        SharepointOpGu1ConfigEntity c = configRepository.findFirstByOrderByIdAsc().orElseGet(SharepointOpGu1ConfigEntity::new);
         boolean wasEnabled = Boolean.TRUE.equals(c.getEnabled());
         String oldHeures = c.getHeuresExecution();
 
+        String libelle = trimToNull(req.libelle());
+        if (libelle == null) libelle = DEFAULT_LIBELLE;
+        if (libelle.length() > 100) throw new IllegalArgumentException("Nom de l'onglet trop long (100 caractères).");
         String heures = HeuresLancement.normalize(req.heuresExecution());
+        Integer relance = req.relanceMinutes() == null || req.relanceMinutes() <= 0 ? null : req.relanceMinutes();
+        if (relance != null && !RelancePlanning.INTERVALLES.contains(relance)) {
+            throw new IllegalArgumentException("Intervalle de relance non proposé : " + relance + " min.");
+        }
+        String fin = RelancePlanning.normalizeFin(req.relanceFin());
         String url = trimToNull(req.folderUrl());
         String pattern = trimToNull(req.filePattern());
         String folderName = trimToNull(req.folderName());
@@ -169,7 +255,10 @@ public class SharepointOpGu1Service {
         if (enabled && !connexionPrete()) {
             throw new IllegalArgumentException("Renseignez la connexion Microsoft (onglet Suivi OP) avant d'activer le job.");
         }
+        c.setLibelle(libelle);
         c.setHeuresExecution(heures);
+        c.setRelanceMinutes(relance);
+        c.setRelanceFin(fin);
         c.setFolderUrl(url);
         c.setFilePattern(pattern);
         c.setFolderName(folderName);
@@ -185,7 +274,7 @@ public class SharepointOpGu1Service {
         return toView(configRepository.save(c));
     }
 
-    /** Modèles proposés (modèles bancaires d'abord) ; le modèle par défaut est marqué. */
+    /** Modèles proposés (modèles bancaires d'abord) ; le modèle OPGU1 trouvé par défaut est marqué. */
     public List<ModelOption> listModels() {
         AutoProcessingModel def = defaultModel();
         List<ModelOption> out = new ArrayList<>();
@@ -207,9 +296,12 @@ public class SharepointOpGu1Service {
             } catch (IllegalArgumentException ignored) { }
         }
         AutoProcessingModel model = resolveModelOrNull(c.getModelId());
-        return new ConfigView(Boolean.TRUE.equals(c.getEnabled()), c.getHeuresExecution(), c.getFolderUrl(),
-                c.getFolderName(), c.getFilePattern(), c.getModelId(), model == null ? null : model.getName(), c.getEnvValue(),
-                connexionPrete(), c.getLastAutoRunAt(), next, schedulerEnabled, c.getLastRunAt(), c.getLastStatus(),
+        boolean bank = model == null || model.isBankModel();
+        return new ConfigView(c.getId(), c.getLibelle(), Boolean.TRUE.equals(c.getEnabled()), c.getHeuresExecution(),
+                c.getRelanceMinutes(), c.getRelanceFin(), c.getFolderUrl(), c.getFolderName(), c.getFilePattern(),
+                c.getModelId(), model == null ? null : model.getName(), bank,
+                bank ? DESTINATION_BANQUE : DESTINATION_DOSSIER, c.getEnvValue(), connexionPrete(),
+                c.getLastAutoRunAt(), next, c.getCompletLe(), schedulerEnabled, c.getLastRunAt(), c.getLastStatus(),
                 c.getLastMessage(), c.getUpdatedAt(), c.getUpdatedBy());
     }
 
@@ -221,59 +313,60 @@ public class SharepointOpGu1Service {
 
     // ============================================================ Historique
 
-    public List<SharepointSyncRunEntity> history() {
-        return runRepository.findTop50ByOngletOrderByStartedAtDescIdDesc(SharepointSyncRunEntity.ONGLET_OPGU1);
+    public List<SharepointSyncRunEntity> history(Long id) {
+        return runRepository.findTop50ByOngletAndConfigIdOrderByStartedAtDescIdDesc(
+                SharepointSyncRunEntity.ONGLET_OPGU1, require(id).getId());
     }
 
     // ============================================================ Exécution
 
     /** Test à blanc : fichiers du jour trouvés et lignes retenues par le modèle, sans rien charger. */
-    public RunReport test() {
-        SharepointOpGu1ConfigEntity c = requireConfig();
+    public RunReport test(Long id) {
+        SharepointOpGu1ConfigEntity c = require(id);
         return process(c, credentials(), true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, LocalDate.now());
     }
 
     /**
-     * Lancement manuel.
+     * Lancement manuel (les pays déjà chargés aujourd'hui sont passés).
      *
-     * @throws IllegalStateException si un traitement est déjà en cours pour l'entreprise
+     * @throws IllegalStateException si l'onglet est déjà en cours de traitement
      */
-    public RunReport runNow(String username) {
-        Long entrepriseId = TenantContext.get();
-        if (!running.add(entrepriseId)) {
-            throw new IllegalStateException("Un chargement OP GU1 est déjà en cours, réessayez dans quelques instants.");
+    public RunReport runNow(Long id, String username) {
+        SharepointOpGu1ConfigEntity c = require(id);
+        if (!running.add(c.getId())) {
+            throw new IllegalStateException("Un chargement est déjà en cours pour cet onglet, réessayez dans quelques instants.");
         }
         try {
-            SharepointOpGu1ConfigEntity c = requireConfig();
             return process(c, credentials(), false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, LocalDate.now());
         } finally {
-            running.remove(entrepriseId);
+            running.remove(c.getId());
         }
     }
 
-    /** Lancement planifié pour l'entreprise courante (thread du job). */
-    void runScheduled() {
-        Long entrepriseId = TenantContext.get();
-        if (!running.add(entrepriseId)) {
-            log.info("OP GU1 SharePoint (entreprise {}) : déjà en cours, créneau ignoré", entrepriseId);
+    /** Lancement planifié (créneau ou relance) d'un onglet, dans le contexte de son entreprise. */
+    void runScheduled(Long configId, boolean relance) {
+        if (!running.add(configId)) {
+            log.info("Chargement SharePoint (onglet {}) : déjà en cours, créneau ignoré", configId);
             return;
         }
         try {
-            SharepointOpGu1ConfigEntity c = configRepository.findFirstByOrderByIdAsc().orElse(null);
+            SharepointOpGu1ConfigEntity c = configRepository.findById(configId).orElse(null);
             if (c == null) return;
+            String declencheur = relance ? DECLENCHEUR_RELANCE : SharepointSyncRunEntity.DECLENCHEUR_AUTO;
             GraphClient.Credentials creds;
             try {
                 creds = credentials();
             } catch (RuntimeException e) {
-                log.warn("OP GU1 SharePoint (entreprise {}) : {}", entrepriseId, e.getMessage());
-                saveRun(c, SharepointSyncRunEntity.DECLENCHEUR_AUTO, "job planifié", LocalDateTime.now(), null,
+                log.warn("Chargement SharePoint « {} » : {}", c.getLibelle(), e.getMessage());
+                saveRun(c, declencheur, "job planifié", LocalDateTime.now(), null,
                         SharepointSyncRunEntity.STATUS_ERREUR, 0, 0, 0, e.getMessage());
                 return;
             }
-            RunReport r = process(c, creds, false, SharepointSyncRunEntity.DECLENCHEUR_AUTO, "job planifié", LocalDate.now());
-            log.info("OP GU1 SharePoint (entreprise {}) : {} — {}", entrepriseId, r.status(), r.message());
+            RunReport r = process(c, creds, false, declencheur, "job planifié", LocalDate.now());
+            log.info("Chargement SharePoint « {} »{} : {} — {}", c.getLibelle(), relance ? " (relance)" : "",
+                    r.status(), r.message());
         } finally {
-            running.remove(entrepriseId);
+            running.remove(configId);
         }
     }
 
@@ -285,22 +378,24 @@ public class SharepointOpGu1Service {
         String message;
         String dossier = null;
         String modelName = null;
+        String destination = null;
         try {
             AutoProcessingModel model = resolveModel(c.getModelId());
             modelName = model.getName();
+            destination = model.isBankModel() ? DESTINATION_BANQUE : DESTINATION_DOSSIER;
             Map<String, Object> pre = model.getPreProcessingConfig();
             int rules = ruleRepository.findByAutoProcessingModelIdOrderByRuleOrderAsc(model.getId()).size();
             List<String> unsupported = OpModelPipeline.unsupportedSteps(pre, rules);
             if (!unsupported.isEmpty()) {
                 throw new IllegalArgumentException("Le modèle « " + model.getName() + " » utilise des étapes non reprises par "
                         + "le chargement automatique (" + String.join(", ", unsupported) + ") : utilisez le traitement "
-                        + "automatique de l'écran Banque pour ce modèle.");
+                        + "automatique de l'écran pour ce modèle.");
             }
+            // Même ordre que l'écran (liste de l'API, triée par nom de colonne)
             List<OpModelPipeline.Equivalence> equivalences = new ArrayList<>();
             for (ModelColumnEquivalenceEntity e : equivalenceRepository.findByModelIdOrderByColumnNameAsc(model.getModelId())) {
                 equivalences.add(new OpModelPipeline.Equivalence(e.getColumnName(), e.getEquivalents(), e.getConditions()));
             }
-            // Même ordre que l'écran (liste de l'API, triée par nom de colonne)
             List<OpModelPipeline.RowFilter> filters = OpModelPipeline.rowFilters(pre);
             Set<String> expected = new LinkedHashSet<>();
             for (OpModelPipeline.Equivalence e : equivalences) {
@@ -321,11 +416,20 @@ public class SharepointOpGu1Service {
             if (subfolders.isEmpty()) {
                 throw new IllegalArgumentException("Aucun sous-dossier pays dans « " + root.name() + " ».");
             }
+            Map<String, SharepointOpGu1ChargementEntity> loaded = new HashMap<>();
+            for (SharepointOpGu1ChargementEntity l : chargementRepository.findByConfigIdAndJour(c.getId(), day)) {
+                loaded.put(l.getPays(), l);
+            }
+            Context ctx = new Context(c, creds, model, equivalences, filters, expected, day, dryRun);
             for (GraphClient.DriveChild folder : subfolders) {
-                countries.add(processCountry(c, creds, folder, model, equivalences, filters, expected, day, dryRun));
+                countries.add(processCountry(ctx, folder, loaded));
             }
             if (countries.stream().anyMatch(r -> SharepointSyncRunEntity.STATUS_ERREUR.equals(r.status()))) {
                 status = SharepointSyncRunEntity.STATUS_ERREUR;
+            }
+            if (!dryRun && countries.stream().allMatch(r -> STATUS_DEJA_CHARGE.equals(r.status())
+                    || SharepointSyncRunEntity.STATUS_OK.equals(r.status()))) {
+                c.setCompletLe(day);
             }
             message = summary(countries, dryRun);
         } catch (Exception e) {
@@ -335,7 +439,7 @@ public class SharepointOpGu1Service {
                     : "Erreur inattendue : " + e.getClass().getSimpleName()
                         + (e.getMessage() != null ? " (" + e.getMessage() + ")" : "");
             if (!(e instanceof GraphClient.GraphException) && !(e instanceof IllegalArgumentException)) {
-                log.error("OP GU1 SharePoint : {}", e.getMessage(), e);
+                log.error("Chargement SharePoint « {} » : {}", c.getLibelle(), e.getMessage(), e);
             }
         }
 
@@ -344,45 +448,64 @@ public class SharepointOpGu1Service {
             c.setLastStatus(status);
             c.setLastMessage(limit(message, 2000));
             configRepository.save(c);
-            List<String> files = new ArrayList<>();
-            countries.forEach(r -> r.fichiers().forEach(f -> files.add(f.fichier())));
-            saveRun(c, declencheur, username, start, files.isEmpty() ? null : String.join(", ", files), status,
-                    countries.stream().flatMap(r -> r.fichiers().stream()).mapToInt(FileReport::lignesRetenues).sum(),
-                    countries.stream().flatMap(r -> r.fichiers().stream()).mapToInt(FileReport::chargees).sum(),
-                    countries.stream().flatMap(r -> r.fichiers().stream()).mapToInt(FileReport::doublons).sum(),
-                    message);
+            boolean somethingNew = countries.stream().anyMatch(r -> SharepointSyncRunEntity.STATUS_OK.equals(r.status())
+                    && !r.fichiers().isEmpty());
+            // Relance sans nouveauté (fichiers toujours absents) : pas d'entrée d'historique
+            if (!DECLENCHEUR_RELANCE.equals(declencheur) || somethingNew
+                    || SharepointSyncRunEntity.STATUS_ERREUR.equals(status)) {
+                List<String> files = new ArrayList<>();
+                countries.stream().filter(r -> !STATUS_DEJA_CHARGE.equals(r.status()))
+                        .forEach(r -> r.fichiers().forEach(f -> files.add(f.fichier())));
+                List<FileReport> all = countries.stream().filter(r -> !STATUS_DEJA_CHARGE.equals(r.status()))
+                        .flatMap(r -> r.fichiers().stream()).toList();
+                saveRun(c, declencheur, username, start, files.isEmpty() ? null : String.join(", ", files), status,
+                        all.stream().mapToInt(FileReport::lignesRetenues).sum(),
+                        all.stream().mapToInt(FileReport::chargees).sum(),
+                        all.stream().mapToInt(FileReport::doublons).sum(),
+                        message);
+            }
         }
-        return new RunReport(status, dossier, day.toString(), modelName, countries, message, dryRun);
+        return new RunReport(c.getId(), c.getLibelle(), status, dossier, day.toString(), modelName, destination,
+                countries, message, dryRun);
     }
 
-    private CountryReport processCountry(SharepointOpGu1ConfigEntity c, GraphClient.Credentials creds,
-                                         GraphClient.DriveChild folder, AutoProcessingModel model,
-                                         List<OpModelPipeline.Equivalence> equivalences,
-                                         List<OpModelPipeline.RowFilter> filters, Set<String> expected,
-                                         LocalDate day, boolean dryRun) {
+    /** Paramètres communs d'une exécution. */
+    private record Context(SharepointOpGu1ConfigEntity config, GraphClient.Credentials creds, AutoProcessingModel model,
+                           List<OpModelPipeline.Equivalence> equivalences, List<OpModelPipeline.RowFilter> filters,
+                           Set<String> expected, LocalDate day, boolean dryRun) {}
+
+    private CountryReport processCountry(Context ctx, GraphClient.DriveChild folder,
+                                         Map<String, SharepointOpGu1ChargementEntity> loaded) {
         String code = CountryNormalizationUtil.normalizeToCode(folder.name());
         if (code == null || code.isBlank()) code = folder.name().trim().toUpperCase(Locale.ROOT);
+        code = limit(code, 50);
+        SharepointOpGu1ChargementEntity done = loaded.get(code);
+        if (done != null) {
+            return new CountryReport(folder.name(), code, STATUS_DEJA_CHARGE, List.of(),
+                    "Déjà chargé à " + done.getChargeLe().format(HM)
+                            + (done.getFichiers() != null ? " (" + done.getFichiers() + ")" : "") + ".");
+        }
         List<FileReport> reports = new ArrayList<>();
         try {
-            String pattern = c.getFilePattern();
+            String pattern = ctx.config().getFilePattern();
             // Fichiers du dossier pays et de son sous-dossier du mois (ex. SN/202611/OPGU1_20261130.xlsx)
-            List<GraphClient.DriveChild> children = graph.listChildren(creds, folder.driveId(), folder.itemId());
+            List<GraphClient.DriveChild> children = graph.listChildren(ctx.creds(), folder.driveId(), folder.itemId());
             List<GraphClient.DriveChild> candidates = new ArrayList<>(children);
             List<String> monthFolders = new ArrayList<>();
             List<String> otherFolders = new ArrayList<>();
-            YearMonth month = YearMonth.from(day);
+            YearMonth month = YearMonth.from(ctx.day());
             for (GraphClient.DriveChild sub : children) {
                 if (!sub.folder()) continue;
                 if (SharepointLink.nameHasMonth(sub.name(), month)) {
                     monthFolders.add(sub.name());
-                    candidates.addAll(graph.listChildren(creds, sub.driveId(), sub.itemId()));
+                    candidates.addAll(graph.listChildren(ctx.creds(), sub.driveId(), sub.itemId()));
                 } else {
                     otherFolders.add(sub.name());
                 }
             }
             List<GraphClient.DriveChild> files = candidates.stream()
                     .filter(f -> !f.folder() && SharepointLink.isWorkbook(f.name()))
-                    .filter(f -> SharepointLink.nameHasDay(f.name(), day))
+                    .filter(f -> SharepointLink.nameHasDay(f.name(), ctx.day()))
                     .filter(f -> pattern == null || SharepointLink.normalize(f.name()).contains(SharepointLink.normalize(pattern)))
                     .sorted(Comparator.comparing(GraphClient.DriveChild::name, String.CASE_INSENSITIVE_ORDER))
                     .toList();
@@ -393,12 +516,13 @@ public class SharepointOpGu1Service {
                             + String.join(", ", otherFolders.subList(0, Math.min(10, otherFolders.size())))
                             + (otherFolders.size() > 10 ? "…" : "") + ")";
                 return new CountryReport(folder.name(), code, STATUS_AUCUN_FICHIER, reports,
-                        "Aucun fichier Excel daté du " + day + (pattern == null ? "" : " contenant « " + pattern + " »") + where + ".");
+                        "Aucun fichier Excel daté du " + ctx.day() + (pattern == null ? "" : " contenant « " + pattern + " »") + where + ".");
             }
             for (GraphClient.DriveChild file : files) {
-                reports.add(processFile(c, creds, file, model, equivalences, filters, expected, code, dryRun));
+                reports.add(processFile(ctx, file, code));
             }
             boolean error = reports.stream().anyMatch(r -> r.erreur() != null);
+            if (!error && !ctx.dryRun()) markLoaded(ctx, code, reports);
             return new CountryReport(folder.name(), code,
                     error ? SharepointSyncRunEntity.STATUS_ERREUR : SharepointSyncRunEntity.STATUS_OK, reports, null);
         } catch (Exception e) {
@@ -408,28 +532,40 @@ public class SharepointOpGu1Service {
         }
     }
 
-    private FileReport processFile(SharepointOpGu1ConfigEntity c, GraphClient.Credentials creds,
-                                   GraphClient.DriveChild file, AutoProcessingModel model,
-                                   List<OpModelPipeline.Equivalence> equivalences,
-                                   List<OpModelPipeline.RowFilter> filters, Set<String> expected,
-                                   String paysCode, boolean dryRun) {
+    private void markLoaded(Context ctx, String code, List<FileReport> reports) {
+        SharepointOpGu1ChargementEntity l = new SharepointOpGu1ChargementEntity();
+        l.setConfigId(ctx.config().getId());
+        l.setJour(ctx.day());
+        l.setPays(code);
+        l.setFichiers(limit(String.join(", ", reports.stream().map(FileReport::fichier).toList()), 1000));
+        l.setLignes(reports.stream().mapToInt(FileReport::chargees).sum());
+        l.setChargeLe(LocalDateTime.now());
+        try {
+            chargementRepository.save(l);
+        } catch (DataAccessException e) {
+            // Déjà marqué par une exécution concurrente (clé unique onglet + jour + pays)
+            log.debug("Chargement SharePoint : pays {} déjà marqué pour le {}", code, ctx.day());
+        }
+    }
+
+    private FileReport processFile(Context ctx, GraphClient.DriveChild file, String paysCode) {
         int read = 0;
         int kept = 0;
         try {
-            byte[] content = graph.download(creds, file.asFile());
+            byte[] content = graph.download(ctx.creds(), file.asFile());
             OpModelPipeline.Table table;
             try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
-                table = OpModelPipeline.readFirstSheet(wb, expected);
+                table = OpModelPipeline.readFirstSheet(wb, ctx.expected());
             }
             read = table.rows().size();
-            table = OpModelPipeline.normalize(table, equivalences);
-            List<Map<String, Object>> rows = OpModelPipeline.applyRowFilters(table.rows(), filters);
+            table = OpModelPipeline.normalize(table, ctx.equivalences());
+            List<Map<String, Object>> rows = OpModelPipeline.applyRowFilters(table.rows(), ctx.filters());
             kept = rows.size();
 
-            Map<String, Object> pre = model.getPreProcessingConfig();
+            Map<String, Object> pre = ctx.model().getPreProcessingConfig();
             if (OpModelPipeline.declares(pre, "envColumn")) {
                 String env = OpModelPipeline.declaredValue(pre, "envColumn");
-                if (env == null) env = trimToNull(c.getEnvValue());
+                if (env == null) env = trimToNull(ctx.config().getEnvValue());
                 if (env != null) OpModelPipeline.setColumn(rows, OpModelPipeline.ENV_COLUMN, env);
             }
             boolean hasPays = table.headers().stream().anyMatch(h -> OpModelPipeline.headerKey(h).equals("pays"));
@@ -438,24 +574,54 @@ public class SharepointOpGu1Service {
                 OpModelPipeline.setColumn(rows, OpModelPipeline.PAYS_COLUMN,
                         fixed != null ? fixed.toUpperCase(Locale.ROOT) : paysCode);
             }
-            if (dryRun || rows.isEmpty()) {
-                return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), null);
+            if (ctx.dryRun() || rows.isEmpty()) {
+                return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), null, null);
+            }
+            String base = file.name().replaceAll("\\.[^.]+$", "");
+            if (!ctx.model().isBankModel()) {
+                String name = depositName(ctx.config().getLibelle(), paysCode, ctx.day(), base);
+                Path target = partnerFolder().resolve(name).normalize();
+                if (!target.startsWith(partnerFolder())) throw new IllegalStateException("Nom de fichier invalide.");
+                Files.createDirectories(target.getParent());
+                Files.write(target, OpModelPipeline.toCsv(table.headers(), rows).getBytes(StandardCharsets.UTF_8));
+                return new FileReport(file.name(), file.webUrl(), read, kept, rows.size(), 0, 0, List.of(), null, name);
             }
             byte[] xlsx = OpModelPipeline.toXlsx(OpModelPipeline.toImportRows(rows));
-            String base = file.name().replaceAll("\\.[^.]+$", "");
             // Doublons : aucun accepté (ensemble vide) → les lignes déjà en base sont écartées
             OperationBancaireImportService.ImportResult res = importService.importFile(
                     new BytesMultipartFile(base + "-operations.xlsx", xlsx), Set.of());
             List<String> errors = res.errors.size() > 5 ? res.errors.subList(0, 5) : res.errors;
             return new FileReport(file.name(), file.webUrl(), read, kept, res.saved, res.duplicatesIgnored,
-                    res.errors.size(), new ArrayList<>(errors), null);
+                    res.errors.size(), new ArrayList<>(errors), null, null);
         } catch (Exception e) {
             String msg = e instanceof GraphClient.GraphException ? e.getMessage()
                     : "Fichier illisible ou non chargé (" + e.getClass().getSimpleName()
                         + (e.getMessage() != null ? " : " + e.getMessage() : "") + ")";
-            log.warn("OP GU1 SharePoint, fichier {} : {}", file.name(), msg);
-            return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), msg);
+            log.warn("Chargement SharePoint, fichier {} : {}", file.name(), msg);
+            return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), msg, null);
         }
+    }
+
+    /** Nom du CSV déposé : {@code <onglet>_<pays>_<AAAAMMJJ>_<fichier>.csv}, caractères sûrs uniquement. */
+    static String depositName(String libelle, String pays, LocalDate day, String base) {
+        String raw = safe(libelle) + "_" + safe(pays) + "_" + day.format(YMD) + "_" + safe(base);
+        return limit(raw, 180) + ".csv";
+    }
+
+    private static String safe(String s) {
+        String v = s == null ? "" : java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^[-.]+|[-.]+$", "");
+        return v.isEmpty() ? "x" : v;
+    }
+
+    /** Dossier des fichiers partenaires du dossier surveillé (même sous-dossier que la source BigQuery). */
+    private Path partnerFolder() {
+        Path base = watchFolderService.currentFolder();
+        String sub = bigQueryConfigRepository.findFirstByOrderByIdAsc().map(BigQueryConfigEntity::getPartnerSubfolder)
+                .map(SharepointOpGu1Service::trimToNull).orElse(null);
+        Path dir = base.resolve(sub == null ? "partenaires" : sub).normalize();
+        if (!dir.startsWith(base)) throw new IllegalStateException("Sous-dossier partenaires invalide.");
+        return dir;
     }
 
     private static String summary(List<CountryReport> countries, boolean dryRun) {
@@ -487,7 +653,8 @@ public class SharepointOpGu1Service {
                          String files, String status, int lues, int chargees, int doublons, String message) {
         SharepointSyncRunEntity run = new SharepointSyncRunEntity();
         run.setOnglet(SharepointSyncRunEntity.ONGLET_OPGU1);
-        run.setSourceLibelle("OP GU1");
+        run.setConfigId(c.getId());
+        run.setSourceLibelle(limit(c.getLibelle(), 255));
         run.setDeclencheur(declencheur);
         run.setUtilisateur(limit(username, 255));
         run.setStartedAt(start);
@@ -504,9 +671,9 @@ public class SharepointOpGu1Service {
 
     // ============================================================ Modèle / connexion
 
-    private SharepointOpGu1ConfigEntity requireConfig() {
-        return configRepository.findFirstByOrderByIdAsc()
-                .orElseThrow(() -> new IllegalArgumentException("Onglet OP GU1 non configuré : enregistrez d'abord le lien du dossier."));
+    private SharepointOpGu1ConfigEntity require(Long id) {
+        if (id == null) throw new NoSuchElementException("Onglet introuvable.");
+        return configRepository.findById(id).orElseThrow(() -> new NoSuchElementException("Onglet introuvable."));
     }
 
     private AutoProcessingModel resolveModel(String modelId) {
@@ -546,40 +713,65 @@ public class SharepointOpGu1Service {
 
     // ============================================================ Planification
 
-    /** Chaque minute : lance les entreprises dont un créneau horaire est passé et pas encore exécuté. */
+    /**
+     * Chaque minute : lance les onglets dont un créneau horaire est passé, puis les relances dues
+     * (pays manquants) selon l'intervalle de chaque onglet.
+     */
     @Scheduled(cron = "${sharepoint.sync.check-cron:0 * * * * *}")
     public void tick() {
         if (!schedulerEnabled) return;
         List<Map<String, Object>> rows;
         try {
             rows = jdbcTemplate.queryForList(
-                    "SELECT entreprise_id, heures_execution, last_auto_run_at FROM sharepoint_opgu1_config WHERE enabled = 1");
+                    "SELECT id, entreprise_id, heures_execution, last_auto_run_at, relance_minutes, relance_fin, complet_le "
+                            + "FROM sharepoint_opgu1_config WHERE enabled = 1");
         } catch (DataAccessException e) {
-            log.debug("OP GU1 SharePoint : lecture de la configuration impossible ({})", e.getMessage());
+            log.debug("Chargement SharePoint : lecture de la configuration impossible ({})", e.getMessage());
             return;
         }
         LocalDateTime now = LocalDateTime.now();
         for (Map<String, Object> row : rows) {
+            Long id = ((Number) row.get("id")).longValue();
             Long entrepriseId = ((Number) row.get("entreprise_id")).longValue();
-            LocalDateTime last = toLocalDateTime(row.get("last_auto_run_at"));
-            LocalDateTime slot;
+            Object lastRaw = row.get("last_auto_run_at");
+            LocalDateTime last = toLocalDateTime(lastRaw);
+            List<java.time.LocalTime> heures;
             try {
-                slot = HeuresLancement.dueSlot(HeuresLancement.parse((String) row.get("heures_execution")), now, last);
+                heures = HeuresLancement.parse((String) row.get("heures_execution"));
             } catch (IllegalArgumentException e) {
                 continue;
             }
-            if (slot == null) continue;
-            int claimed = jdbcTemplate.update(
-                    "UPDATE sharepoint_opgu1_config SET last_auto_run_at = ? WHERE entreprise_id = ? AND enabled = 1 "
-                            + "AND (last_auto_run_at IS NULL OR last_auto_run_at < ?)",
-                    Timestamp.valueOf(now), entrepriseId, Timestamp.valueOf(slot));
+            LocalDateTime slot = HeuresLancement.dueSlot(heures, now, last);
+            boolean relance = false;
+            int claimed;
+            if (slot != null) {
+                claimed = jdbcTemplate.update(
+                        "UPDATE sharepoint_opgu1_config SET last_auto_run_at = ? WHERE id = ? AND enabled = 1 "
+                                + "AND (last_auto_run_at IS NULL OR last_auto_run_at < ?)",
+                        Timestamp.valueOf(now), id, Timestamp.valueOf(slot));
+            } else {
+                Integer minutes = row.get("relance_minutes") == null ? null : ((Number) row.get("relance_minutes")).intValue();
+                LocalDate completLe = toLocalDate(row.get("complet_le"));
+                if (!RelancePlanning.retryDue(heures, minutes, RelancePlanning.parseFin((String) row.get("relance_fin")),
+                        completLe, last, now)) {
+                    continue;
+                }
+                relance = true;
+                // Réservation optimiste : personne n'a relancé depuis notre lecture
+                claimed = jdbcTemplate.update(
+                        "UPDATE sharepoint_opgu1_config SET last_auto_run_at = ? WHERE id = ? AND enabled = 1 "
+                                + "AND last_auto_run_at = ?",
+                        Timestamp.valueOf(now), id, Timestamp.valueOf(last));
+            }
             if (claimed != 1) continue;
-            log.info("OP GU1 SharePoint : lancement planifié {} pour l'entreprise {}", slot.toLocalTime(), entrepriseId);
+            final boolean isRelance = relance;
+            log.info("Chargement SharePoint : {} de l'onglet {} (entreprise {})",
+                    isRelance ? "relance" : "lancement planifié " + slot.toLocalTime(), id, entrepriseId);
             executor.submit(() -> {
                 try {
-                    TenantContext.runAs(entrepriseId, this::runScheduled);
+                    TenantContext.runAs(entrepriseId, () -> runScheduled(id, isRelance));
                 } catch (Exception e) {
-                    log.error("OP GU1 SharePoint (entreprise {}) : {}", entrepriseId, e.getMessage(), e);
+                    log.error("Chargement SharePoint (onglet {}) : {}", id, e.getMessage(), e);
                 }
             });
         }
@@ -592,6 +784,14 @@ public class SharepointOpGu1Service {
         if (v instanceof LocalDateTime ldt) return ldt;
         if (v instanceof Timestamp ts) return ts.toLocalDateTime();
         if (v instanceof java.util.Date d) return new Timestamp(d.getTime()).toLocalDateTime();
+        return null;
+    }
+
+    private static LocalDate toLocalDate(Object v) {
+        if (v == null) return null;
+        if (v instanceof LocalDate d) return d;
+        if (v instanceof java.sql.Date d) return d.toLocalDate();
+        if (v instanceof LocalDateTime t) return t.toLocalDate();
         return null;
     }
 

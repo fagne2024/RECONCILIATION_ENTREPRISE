@@ -108,16 +108,36 @@ public class SharepointSyncController {
         return service.history();
     }
 
-    // ======================================================= Onglet OP GU1
+    // ============================================ Onglets de chargement (OP GU1 et copies)
 
+    /** Onglets de chargement de l'entreprise (OP GU1 et ses copies). */
     @GetMapping("/opgu1")
-    public SharepointOpGu1Service.ConfigView getOpGu1Config() {
-        return opgu1.getConfig();
+    public List<SharepointOpGu1Service.ConfigView> opGu1Configs() {
+        return opgu1.list();
     }
 
-    @PutMapping("/opgu1")
-    public ResponseEntity<?> saveOpGu1Config(@RequestBody SharepointOpGu1Service.ConfigRequest req) {
-        return handle(() -> opgu1.saveConfig(req, currentUser()));
+    @PostMapping("/opgu1")
+    public ResponseEntity<?> createOpGu1(@RequestBody SharepointOpGu1Service.ConfigRequest req) {
+        return handle(() -> opgu1.create(req, currentUser()), HttpStatus.CREATED);
+    }
+
+    @PutMapping("/opgu1/{id}")
+    public ResponseEntity<?> updateOpGu1(@PathVariable Long id, @RequestBody SharepointOpGu1Service.ConfigRequest req) {
+        return handle(() -> opgu1.update(id, req, currentUser()));
+    }
+
+    /** Duplique un onglet (copie désactivée) pour l'utiliser avec un autre modèle. */
+    @PostMapping("/opgu1/{id}/dupliquer")
+    public ResponseEntity<?> duplicateOpGu1(@PathVariable Long id) {
+        return handle(() -> opgu1.duplicate(id, currentUser()), HttpStatus.CREATED);
+    }
+
+    @DeleteMapping("/opgu1/{id}")
+    public ResponseEntity<?> deleteOpGu1(@PathVariable Long id) {
+        return handle(() -> {
+            opgu1.delete(id);
+            return Map.of("deleted", id);
+        });
     }
 
     /** Modèles de traitement automatique proposés (modèle OPGU1 marqué par défaut). */
@@ -127,20 +147,20 @@ public class SharepointSyncController {
     }
 
     /** Test à blanc : fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé. */
-    @PostMapping("/opgu1/tester")
-    public ResponseEntity<?> testOpGu1() {
-        return handle(opgu1::test);
+    @PostMapping("/opgu1/{id}/tester")
+    public ResponseEntity<?> testOpGu1(@PathVariable Long id) {
+        return handle(() -> opgu1.test(id));
     }
 
-    /** Traite les fichiers du jour et charge les opérations bancaires (doublons écartés). */
-    @PostMapping("/opgu1/executer")
-    public ResponseEntity<?> runOpGu1() {
-        return handle(() -> opgu1.runNow(currentUser()));
+    /** Traite les fichiers du jour des pays pas encore chargés (opérations bancaires ou dossier surveillé). */
+    @PostMapping("/opgu1/{id}/executer")
+    public ResponseEntity<?> runOpGu1(@PathVariable Long id) {
+        return handle(() -> opgu1.runNow(id, currentUser()));
     }
 
-    @GetMapping("/opgu1/historique")
-    public List<SharepointSyncRunEntity> opGu1History() {
-        return opgu1.history();
+    @GetMapping("/opgu1/{id}/historique")
+    public ResponseEntity<?> opGu1History(@PathVariable Long id) {
+        return handle(() -> opgu1.history(id));
     }
 
     private ResponseEntity<?> handle(Supplier<?> action) {

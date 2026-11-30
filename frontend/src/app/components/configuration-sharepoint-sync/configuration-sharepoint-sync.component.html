@@ -21,9 +21,18 @@
             (click)="selectTab('suivi')">
       <i class="fas fa-table-list"></i> {{ 'CFG.sharepoint.tabSuiviOp' | translate }}
     </button>
-    <button type="button" role="tab" class="tab" [class.active]="tab === 'opgu1'" [attr.aria-selected]="tab === 'opgu1'"
-            (click)="selectTab('opgu1')">
-      <i class="fas fa-building-columns"></i> {{ 'CFG.sharepoint.tabOpGu1' | translate }}
+    <button type="button" role="tab" class="tab" *ngFor="let c of opgu1Configs"
+            [class.active]="tab === c.id" [attr.aria-selected]="tab === c.id" (click)="selectTab(c.id)">
+      <i class="fas" [ngClass]="c.destination === 'DOSSIER_SURVEILLE' ? 'fa-folder-open' : 'fa-building-columns'"></i>
+      {{ c.libelle }}
+      <span class="tab-dot" *ngIf="c.enabled" [title]="'CFG.sharepoint.opgu1.jobOn' | translate"></span>
+    </button>
+    <button type="button" role="tab" class="tab" *ngIf="tab === 'new'" [class.active]="true" aria-selected="true">
+      <i class="fas fa-pen"></i> {{ opgu1Form.libelle || ('CFG.sharepoint.opgu1.newTabName' | translate) }}
+    </button>
+    <button type="button" class="tab tab-add" (click)="newOpGu1()" [disabled]="tab === 'new'"
+            [title]="'CFG.sharepoint.opgu1.addTabHint' | translate">
+      <i class="fas fa-plus"></i> {{ 'CFG.sharepoint.opgu1.addTab' | translate }}
     </button>
   </nav>
 
@@ -315,15 +324,29 @@
     </section>
   </ng-container>
 
-  <!-- ============================== Onglet OP GU1 ============================== -->
-  <div class="loading" *ngIf="tab === 'opgu1' && opgu1Loading && !opgu1Loaded">
-    <i class="fas fa-spinner fa-spin"></i> {{ 'CFG.sharepoint.loading' | translate }}
-  </div>
-
-  <ng-container *ngIf="tab === 'opgu1' && opgu1Loaded">
-    <p class="warn" *ngIf="opgu1Config && !opgu1Config.connexionPrete">
+  <!-- ====================== Onglets de chargement (OP GU1 et copies) ====================== -->
+  <ng-container *ngIf="isLoadTab">
+    <p class="warn" *ngIf="opgu1Configs.length && !opgu1Configs[0].connexionPrete">
       <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.sharepoint.opgu1.noConnexion' | translate }}
     </p>
+
+    <div class="tab-acts" *ngIf="opgu1Config">
+      <span class="muted">
+        <i class="fas" [ngClass]="opgu1Config.destination === 'DOSSIER_SURVEILLE' ? 'fa-folder-open' : 'fa-building-columns'"></i>
+        {{ (opgu1Config.destination === 'DOSSIER_SURVEILLE' ? 'CFG.sharepoint.opgu1.destFolder' : 'CFG.sharepoint.opgu1.destBank') | translate }}
+        <ng-container *ngIf="opgu1Config.completLe && (opgu1Config.completLe | date:'yyyy-MM-dd') === (today | date:'yyyy-MM-dd')">
+          · <span class="status ok">{{ 'CFG.sharepoint.opgu1.completeToday' | translate }}</span>
+        </ng-container>
+      </span>
+      <button type="button" class="btn ghost" (click)="duplicateOpGu1()" [disabled]="!!opgu1Busy">
+        <i class="fas" [ngClass]="opgu1Busy === 'dup' ? 'fa-spinner fa-spin' : 'fa-copy'"></i>
+        {{ 'CFG.sharepoint.opgu1.duplicate' | translate }}
+      </button>
+      <button type="button" class="btn ghost danger" (click)="deleteOpGu1()" [disabled]="!!opgu1Busy">
+        <i class="fas" [ngClass]="opgu1Busy === 'delete' ? 'fa-spinner fa-spin' : 'fa-trash'"></i>
+        {{ 'CFG.sharepoint.opgu1.deleteTab' | translate }}
+      </button>
+    </div>
 
     <!-- Résultat d'un test ou d'une exécution -->
     <section class="card report-card" *ngIf="opgu1Report as r">
@@ -349,9 +372,9 @@
               <th>{{ 'CFG.sharepoint.file' | translate }}</th>
               <th class="num">{{ 'CFG.sharepoint.opgu1.read' | translate }}</th>
               <th class="num">{{ 'CFG.sharepoint.opgu1.kept' | translate }}</th>
-              <th class="num" *ngIf="!r.test">{{ 'CFG.sharepoint.loaded' | translate }}</th>
-              <th class="num" *ngIf="!r.test">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
-              <th class="num" *ngIf="!r.test">{{ 'CFG.sharepoint.opgu1.rejected' | translate }}</th>
+              <th class="num" *ngIf="!r.test">{{ (r.destination === 'DOSSIER_SURVEILLE' ? 'CFG.sharepoint.opgu1.written' : 'CFG.sharepoint.loaded') | translate }}</th>
+              <th class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
+              <th class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ 'CFG.sharepoint.opgu1.rejected' | translate }}</th>
               <th>{{ 'CFG.sharepoint.remark' | translate }}</th>
             </tr>
           </thead>
@@ -363,9 +386,12 @@
                 <td class="num">—</td>
                 <td class="num">—</td>
                 <td class="num" *ngIf="!r.test">—</td>
-                <td class="num" *ngIf="!r.test">—</td>
-                <td class="num" *ngIf="!r.test">—</td>
-                <td [class.ko-text]="c.status === 'ERREUR'" [class.muted]="c.status !== 'ERREUR'">{{ c.message }}</td>
+                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">—</td>
+                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">—</td>
+                <td>
+                  <span class="status ok" *ngIf="c.status === 'DEJA_CHARGE'">{{ 'CFG.sharepoint.opgu1.alreadyLoaded' | translate }}</span>
+                  <span [class.ko-text]="c.status === 'ERREUR'" [class.muted]="c.status !== 'ERREUR'"> {{ c.message }}</span>
+                </td>
               </tr>
               <tr *ngFor="let f of c.fichiers; let first = first">
                 <td><ng-container *ngIf="first"><b>{{ c.dossier }}</b> <span class="tag">{{ c.pays }}</span></ng-container></td>
@@ -376,11 +402,12 @@
                 <td class="num">{{ f.lignesLues }}</td>
                 <td class="num"><b>{{ f.lignesRetenues }}</b></td>
                 <td class="num" *ngIf="!r.test"><b>{{ f.chargees }}</b></td>
-                <td class="num" *ngIf="!r.test">{{ f.doublons }}</td>
-                <td class="num" *ngIf="!r.test">{{ f.rejetees }}</td>
+                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ f.doublons }}</td>
+                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ f.rejetees }}</td>
                 <td>
                   <span class="ko-text" *ngIf="f.erreur">{{ f.erreur }}</span>
                   <span class="ko-text" *ngIf="!f.erreur && f.erreurs?.length" [title]="f.erreurs.join(', ')">{{ f.erreurs[0] }}</span>
+                  <span class="muted" *ngIf="!f.erreur && f.depose"><i class="fas fa-file-csv"></i> {{ f.depose }}</span>
                 </td>
               </tr>
             </ng-container>
@@ -400,6 +427,10 @@
           </div>
         </div>
         <label class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.tabName' | translate }}</span>
+          <input type="text" [(ngModel)]="opgu1Form.libelle" maxlength="100">
+        </label>
+        <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.folderUrl' | translate }}</span>
           <input type="url" [(ngModel)]="opgu1Form.folderUrl" placeholder="https://xxx.sharepoint.com/sites/INTRANETTEST/SitePages/....aspx">
           <small>{{ 'CFG.sharepoint.opgu1.folderUrlHint' | translate }}</small>
@@ -418,9 +449,20 @@
           <span>{{ 'CFG.sharepoint.opgu1.model' | translate }}</span>
           <select [(ngModel)]="opgu1Form.modelId">
             <option value="">{{ 'CFG.sharepoint.opgu1.modelAuto' | translate:{ name: opgu1DefaultModel?.name || '—' } }}</option>
-            <option *ngFor="let m of opgu1Models" [value]="m.modelId">{{ m.name }}</option>
+            <optgroup [label]="'CFG.sharepoint.opgu1.bankModels' | translate">
+              <ng-container *ngFor="let m of opgu1Models">
+                <option *ngIf="m.bankModel" [value]="m.modelId">{{ m.name }}</option>
+              </ng-container>
+            </optgroup>
+            <optgroup [label]="'CFG.sharepoint.opgu1.recoModels' | translate">
+              <ng-container *ngFor="let m of opgu1Models">
+                <option *ngIf="!m.bankModel" [value]="m.modelId">{{ m.name }}</option>
+              </ng-container>
+            </optgroup>
           </select>
-          <small>{{ 'CFG.sharepoint.opgu1.modelHint' | translate }}</small>
+          <small>
+            {{ ((opgu1SelectedModel && !opgu1SelectedModel.bankModel) ? 'CFG.sharepoint.opgu1.destFolderHint' : 'CFG.sharepoint.opgu1.destBankHint') | translate }}
+          </small>
         </label>
         <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.envValue' | translate }}</span>
@@ -429,7 +471,7 @@
         </label>
       </section>
 
-      <!-- Planification -->
+      <!-- Planification et relances -->
       <section class="card">
         <div class="card-head">
           <i class="fas fa-clock"></i>
@@ -450,6 +492,19 @@
           <input type="text" [(ngModel)]="opgu1Form.heuresExecution" placeholder="08:00, 14:00">
           <small>{{ 'CFG.sharepoint.hoursHint' | translate }}</small>
         </label>
+        <div class="fld-row">
+          <label class="fld">
+            <span>{{ 'CFG.sharepoint.opgu1.retryEvery' | translate }}</span>
+            <select [(ngModel)]="opgu1Form.relanceMinutes">
+              <option *ngFor="let m of relanceOptions" [ngValue]="m">{{ relanceLabel(m) }}</option>
+            </select>
+          </label>
+          <label class="fld">
+            <span>{{ 'CFG.sharepoint.opgu1.retryUntil' | translate }}</span>
+            <input type="time" [(ngModel)]="opgu1Form.relanceFin" [disabled]="!opgu1Form.relanceMinutes">
+          </label>
+        </div>
+        <small class="hint">{{ 'CFG.sharepoint.opgu1.retryHint' | translate }}</small>
         <dl class="facts" *ngIf="opgu1Config">
           <div><dt>{{ 'CFG.sharepoint.nextRun' | translate }}</dt>
             <dd>{{ opgu1Config.prochainLancement ? (opgu1Config.prochainLancement | date:'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
@@ -470,14 +525,17 @@
             <i class="fas" [ngClass]="opgu1Saving ? 'fa-spinner fa-spin' : 'fa-save'"></i>
             {{ 'CFG.sharepoint.save' | translate }}
           </button>
-          <button type="button" class="btn" (click)="testOpGu1()"
-                  [disabled]="!!opgu1Busy || !opgu1Config?.folderUrl || !opgu1Config?.connexionPrete"
+          <button type="button" class="btn ghost" *ngIf="!opgu1Config" (click)="deleteOpGu1()">
+            {{ 'CFG.sharepoint.cancel' | translate }}
+          </button>
+          <button type="button" class="btn" (click)="testOpGu1()" *ngIf="opgu1Config"
+                  [disabled]="!!opgu1Busy || !opgu1Config.folderUrl || !opgu1Config.connexionPrete"
                   [title]="'CFG.sharepoint.opgu1.testHint' | translate">
             <i class="fas" [ngClass]="opgu1Busy === 'test' ? 'fa-spinner fa-spin' : 'fa-vial'"></i>
             {{ 'CFG.sharepoint.opgu1.test' | translate }}
           </button>
-          <button type="button" class="btn" (click)="runOpGu1()"
-                  [disabled]="!!opgu1Busy || !opgu1Config?.folderUrl || !opgu1Config?.connexionPrete">
+          <button type="button" class="btn" (click)="runOpGu1()" *ngIf="opgu1Config"
+                  [disabled]="!!opgu1Busy || !opgu1Config.folderUrl || !opgu1Config.connexionPrete">
             <i class="fas" [ngClass]="opgu1Busy === 'run' ? 'fa-spinner fa-spin' : 'fa-play'"></i>
             {{ 'CFG.sharepoint.opgu1.run' | translate }}
           </button>
@@ -485,8 +543,8 @@
       </section>
     </div>
 
-    <!-- Historique OP GU1 -->
-    <section class="card wide">
+    <!-- Historique de l'onglet -->
+    <section class="card wide" *ngIf="opgu1Config">
       <div class="card-head">
         <i class="fas fa-clock-rotate-left"></i>
         <div>
@@ -514,8 +572,8 @@
           <tbody>
             <tr *ngFor="let h of opgu1History">
               <td>{{ h.startedAt | date:'dd/MM/yyyy HH:mm' }}</td>
-              <td>{{ (h.declencheur === 'AUTO' ? 'CFG.sharepoint.triggerAuto' : 'CFG.sharepoint.triggerManual') | translate }}
-                <div class="muted" *ngIf="h.declencheur !== 'AUTO' && h.utilisateur">{{ h.utilisateur }}</div></td>
+              <td>{{ triggerLabel(h.declencheur) }}
+                <div class="muted" *ngIf="h.declencheur === 'MANUEL' && h.utilisateur">{{ h.utilisateur }}</div></td>
               <td><div class="msg" [title]="h.fileName || ''">{{ h.fileName || '—' }}</div></td>
               <td class="num">{{ h.lignesLues }}</td>
               <td class="num"><b>{{ h.lignesChargees }}</b></td>

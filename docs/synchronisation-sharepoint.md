@@ -3,7 +3,7 @@
 Écran : **Configuration > Synchronisation SharePoint** (administrateurs de l'entreprise), deux onglets :
 
 - **Suivi OP** : les lignes sont chargées dans le **suivi des compenses OP** de l'écran Banque ;
-- **OP GU1** : les fichiers Excel du jour, rangés par pays, sont traités par le modèle OPGU1 puis chargés dans les **opérations bancaires** (voir plus bas).
+- **OP GU1** et ses copies (bouton **+ Onglet** ou **Dupliquer**) : les fichiers Excel du jour, rangés par pays, sont traités par le modèle de l'onglet puis chargés dans les **opérations bancaires** (modèle bancaire) ou déposés dans le **dossier surveillé** (modèle de réconciliation) — voir plus bas.
 
 La connexion Microsoft (application Entra ID) se saisit dans l'onglet Suivi OP et sert aux deux onglets.
 
@@ -41,7 +41,13 @@ Arborescence attendue : `OPGU1` › un sous-dossier par pays (`SN`, `GA`, `CM`�
    Un modèle qui utilise d'autres étapes (formats, concaténations, calculs, renommages de valeurs ou de colonnes, doublons entre colonnes, règles de colonnes, filtre des colonnes exportées) est **refusé** avec un message, pour ne pas charger un résultat différent de l'écran.
 5. Le résultat est chargé par l'import des opérations bancaires (mêmes en-têtes que le bouton Charger). Les lignes **déjà présentes** sont **écartées** et comptées comme doublons ; les lignes rejetées par l'import (pays inconnu, montant ou date invalides…) sont signalées.
 
-Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé), **Lancer maintenant**. Le job planifié suit les heures de lancement de l'onglet (même mécanisme que Suivi OP). L'historique de l'onglet liste les chargements OP GU1.
+Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé), **Lancer maintenant**, **Dupliquer** (copie désactivée, à adapter : autre modèle, autre dossier), **Supprimer l'onglet**. Chaque onglet a son propre historique.
+
+**Pays déjà chargé** : quand les fichiers du jour d'un pays ont été traités sans erreur, le pays est mémorisé pour la date (`sharepoint_opgu1_chargement`) et n'est plus retraité ce jour-là (ni par le job, ni par les relances, ni par « Lancer maintenant »).
+
+**Planification et relances** : le job lance l'onglet aux **heures de lancement** (même mécanisme que Suivi OP). Avec **Relancer toutes les** 15 min / 30 min / 1 h / 2 h / 3 h / 4 h, il relance ensuite à cet intervalle, **jusqu'à** l'heure de fin (18:00 par défaut), tant qu'un pays n'a pas son fichier du jour. Dès que tous les pays sont chargés, plus aucune relance ce jour-là. Une relance qui ne trouve rien de nouveau n'ajoute pas de ligne à l'historique (la dernière exécution reste visible dans « Dernier chargement »).
+
+**Modèle de réconciliation** (non bancaire) : le fichier traité (colonnes du modèle, filtres, PAYS/ENV) est écrit en CSV `;` UTF-8 dans le dossier surveillé de l'entreprise, sous-dossier **partenaires** (celui de la source BigQuery s'il est configuré), sous le nom `<onglet>_<pays>_<AAAAMMJJ>_<fichier>.csv` ; il apparaît dans le Lanceur. Mêmes limites que pour la banque : un modèle utilisant des étapes non reprises côté serveur est refusé.
 
 Les opérations chargées par le job n'ont pas d'utilisateur dans le journal d'audit : elles ne comptent pas dans le classement des utilisateurs.
 

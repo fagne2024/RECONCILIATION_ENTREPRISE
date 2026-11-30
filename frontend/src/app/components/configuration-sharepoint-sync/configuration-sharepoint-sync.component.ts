@@ -27,9 +27,11 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
  * « Compense fournisseur ») et historique. Les lignes du mois sont chargées dans le suivi
  * des compenses OP (écran Banque), en reprenant après la dernière ligne chargée.</p>
  *
- * <p>Deux onglets : « Suivi OP » (ci-dessus) et « OP GU1 » : dossier OneDrive / SharePoint avec
- * un sous-dossier par pays, fichiers Excel du jour traités par le modèle OPGU1 puis chargés dans
- * les opérations bancaires (doublons écartés). La connexion Microsoft est partagée.</p>
+ * <p>Onglets : « Suivi OP » (ci-dessus) puis les onglets de chargement (« OP GU1 » et ses copies) :
+ * dossier SharePoint avec un sous-dossier par pays, fichiers Excel du jour traités par le modèle de
+ * l'onglet puis chargés dans les opérations bancaires (modèle bancaire, doublons écartés) ou déposés
+ * dans le dossier surveillé (modèle de réconciliation). Relances par intervalle tant qu'un pays
+ * manque pour la date. La connexion Microsoft est partagée.</p>
  */
 @Component({
   selector: 'app-configuration-sharepoint-sync',
@@ -42,8 +44,14 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  /** Onglet affiché. */
-  tab: 'suivi' | 'opgu1' = 'suivi';
+  /** Onglet affiché : Suivi OP, un onglet de chargement (id) ou un nouvel onglet pas encore enregistré. */
+  tab: 'suivi' | 'new' | number = 'suivi';
+
+  /** Intervalles de relance proposés (minutes ; null = pas de relance). */
+  readonly relanceOptions: (number | null)[] = [null, 15, 30, 60, 120, 180, 240];
+
+  /** Date du jour (onglet « complet aujourd'hui »). */
+  readonly today = new Date();
 
   config: SharepointSyncConfig | null = null;
   form = { enabled: false, heuresExecution: '08:00', azureTenantId: '', clientId: '', clientSecret: '' };
@@ -73,11 +81,28 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.load();
+    this.loadOpGu1();
   }
 
-  selectTab(tab: 'suivi' | 'opgu1'): void {
+  /** Onglet de chargement affiché (existant ou nouveau). */
+  get isLoadTab(): boolean {
+    return this.tab !== 'suivi';
+  }
+
+  selectTab(tab: 'suivi' | 'new' | number): void {
     this.tab = tab;
-    if (tab === 'opgu1' && !this.opgu1Loaded) this.loadOpGu1();
+    this.opgu1Report = null;
+    this.opgu1History = [];
+    if (tab === 'suivi') return;
+    if (tab === 'new') {
+      this.opgu1Config = null;
+      this.applyOpGu1Form(null);
+      return;
+    }
+    const cfg = this.opgu1Configs.find(c => c.id === tab) || null;
+    this.opgu1Config = cfg;
+    this.applyOpGu1Form(cfg);
+    this.loadOpGu1History();
   }
 
   ngOnDestroy(): void {
@@ -312,30 +337,34 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     this.location.back();
   }
 
-  // ------------------------------------------------------------ Onglet OP GU1
+  // ------------------------------------------------------------ Onglets de chargement (OP GU1 et copies)
 
+  opgu1Configs: SharepointOpGu1Config[] = [];
+  /** Onglet de chargement affiché (null = nouvel onglet). */
   opgu1Config: SharepointOpGu1Config | null = null;
-  opgu1Form = { enabled: false, heuresExecution: '08:00', folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: '' };
+  opgu1Form = this.emptyOpGu1Form();
   opgu1Models: SharepointOpGu1ModelOption[] = [];
   opgu1History: SharepointSyncRun[] = [];
   opgu1Report: SharepointOpGu1RunReport | null = null;
   opgu1Loaded = false;
-  opgu1Loading = false;
   opgu1Saving = false;
-  /** 'test' ou 'run' pendant l'action. */
-  opgu1Busy: 'test' | 'run' | null = null;
+  /** Action en cours sur l'onglet affiché. */
+  opgu1Busy: 'test' | 'run' | 'dup' | 'delete' | null = null;
+
+  private emptyOpGu1Form(libelle = 'OP GU1') {
+    return {
+      libelle, enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00',
+      folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: ''
+    };
+  }
 
   loadOpGu1(): void {
-    this.opgu1Loading = true;
-    this.service.getOpGu1Config().pipe(takeUntil(this.destroy$), finalize(() => {
-      this.opgu1Loading = false;
-      this.cdr.markForCheck();
-    })).subscribe({
-      next: cfg => {
+    this.service.opGu1Configs().pipe(takeUntil(this.destroy$), finalize(() => this.cdr.markForCheck())).subscribe({
+      next: list => {
+        this.opgu1Configs = list || [];
         this.opgu1Loaded = true;
-        this.applyOpGu1Config(cfg);
       },
-      error: err => this.popupService.showError(this.errorMessage(err))
+      error: () => { this.opgu1Loaded = true; /* onglets facultatifs */ }
     });
     this.service.opGu1Models().pipe(takeUntil(this.destroy$)).subscribe({
       next: list => {
@@ -344,24 +373,37 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       },
       error: () => { /* liste facultative */ }
     });
-    this.loadOpGu1History();
+  }
+
+  /** Nouvel onglet : le premier s'appelle « OP GU1 ». */
+  newOpGu1(): void {
+    this.selectTab('new');
+    this.opgu1Form = this.emptyOpGu1Form(this.opgu1Configs.length ? this.t('opgu1.newTabName') : 'OP GU1');
   }
 
   loadOpGu1History(): void {
-    this.service.opGu1History().pipe(takeUntil(this.destroy$)).subscribe({
+    const id = this.opgu1Config?.id;
+    if (id == null) return;
+    this.service.opGu1History(id).pipe(takeUntil(this.destroy$)).subscribe({
       next: list => {
-        this.opgu1History = list || [];
+        if (this.opgu1Config?.id === id) this.opgu1History = list || [];
         this.cdr.markForCheck();
       },
       error: () => { /* historique facultatif */ }
     });
   }
 
-  private applyOpGu1Config(cfg: SharepointOpGu1Config): void {
-    this.opgu1Config = cfg;
+  private applyOpGu1Form(cfg: SharepointOpGu1Config | null): void {
+    if (!cfg) {
+      this.opgu1Form = this.emptyOpGu1Form();
+      return;
+    }
     this.opgu1Form = {
+      libelle: cfg.libelle || 'OP GU1',
       enabled: cfg.enabled,
       heuresExecution: cfg.heuresExecution || '08:00',
+      relanceMinutes: cfg.relanceMinutes ?? null,
+      relanceFin: cfg.relanceFin || '18:00',
       folderUrl: cfg.folderUrl || '',
       folderName: cfg.folderName || '',
       filePattern: cfg.filePattern || '',
@@ -370,37 +412,96 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     };
   }
 
+  /** Remplace (ou ajoute) un onglet dans la liste et l'affiche. */
+  private upsertOpGu1(cfg: SharepointOpGu1Config, select: boolean): void {
+    const idx = this.opgu1Configs.findIndex(c => c.id === cfg.id);
+    if (idx >= 0) this.opgu1Configs[idx] = cfg; else this.opgu1Configs = [...this.opgu1Configs, cfg];
+    if (select) this.selectTab(cfg.id);
+    else if (this.opgu1Config?.id === cfg.id) this.opgu1Config = cfg;
+  }
+
   /** Modèle trouvé automatiquement (option « par défaut » de la liste). */
   get opgu1DefaultModel(): SharepointOpGu1ModelOption | undefined {
     return this.opgu1Models.find(m => m.parDefaut);
   }
 
+  /** Modèle sélectionné dans le formulaire (ou modèle par défaut). */
+  get opgu1SelectedModel(): SharepointOpGu1ModelOption | undefined {
+    const id = this.opgu1Form.modelId;
+    return id ? this.opgu1Models.find(m => m.modelId === id) : this.opgu1DefaultModel;
+  }
+
   saveOpGu1(): void {
-    this.opgu1Saving = true;
     const f = this.opgu1Form;
-    this.service.saveOpGu1Config({
+    const req = {
+      libelle: f.libelle.trim() || 'OP GU1',
       enabled: f.enabled,
       heuresExecution: f.heuresExecution,
+      relanceMinutes: f.relanceMinutes,
+      relanceFin: f.relanceMinutes ? (f.relanceFin || null) : null,
       folderUrl: f.folderUrl.trim() || null,
       folderName: f.folderName.trim() || null,
       filePattern: f.filePattern.trim() || null,
       modelId: f.modelId || null,
       envValue: f.envValue.trim() || null
-    }).pipe(takeUntil(this.destroy$), finalize(() => {
+    };
+    const id = this.opgu1Config?.id;
+    const call = id == null ? this.service.createOpGu1(req) : this.service.updateOpGu1(id, req);
+    this.opgu1Saving = true;
+    call.pipe(takeUntil(this.destroy$), finalize(() => {
       this.opgu1Saving = false;
       this.cdr.markForCheck();
     })).subscribe({
       next: cfg => {
-        this.applyOpGu1Config(cfg);
+        this.upsertOpGu1(cfg, id == null);
+        if (id != null) this.applyOpGu1Form(cfg);
         this.popupService.showSuccess(this.t('configSaved'));
       },
       error: err => this.popupService.showError(this.errorMessage(err))
     });
   }
 
+  duplicateOpGu1(): void {
+    const id = this.opgu1Config?.id;
+    if (id == null) return;
+    this.opgu1Busy = 'dup';
+    this.service.duplicateOpGu1(id).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.opgu1Busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: cfg => {
+        this.upsertOpGu1(cfg, true);
+        this.popupService.showSuccess(this.t('opgu1.duplicated', { libelle: cfg.libelle }));
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  async deleteOpGu1(): Promise<void> {
+    const cfg = this.opgu1Config;
+    if (!cfg) {
+      this.selectTab(this.opgu1Configs[0]?.id ?? 'suivi');
+      return;
+    }
+    if (!(await this.popupService.showConfirm(this.t('opgu1.confirmDelete', { libelle: cfg.libelle })))) return;
+    this.opgu1Busy = 'delete';
+    this.service.deleteOpGu1(cfg.id).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.opgu1Busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: () => {
+        this.opgu1Configs = this.opgu1Configs.filter(c => c.id !== cfg.id);
+        this.selectTab(this.opgu1Configs[0]?.id ?? 'suivi');
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
   testOpGu1(): void {
+    const id = this.opgu1Config?.id;
+    if (id == null) return;
     this.opgu1Busy = 'test';
-    this.service.testOpGu1().pipe(takeUntil(this.destroy$), finalize(() => {
+    this.service.testOpGu1(id).pipe(takeUntil(this.destroy$), finalize(() => {
       this.opgu1Busy = null;
       this.cdr.markForCheck();
     })).subscribe({
@@ -410,13 +511,20 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   }
 
   async runOpGu1(): Promise<void> {
-    if (!(await this.popupService.showConfirm(this.t('opgu1.confirmRun')))) return;
+    const cfg = this.opgu1Config;
+    if (!cfg) return;
+    const key = cfg.destination === 'DOSSIER_SURVEILLE' ? 'opgu1.confirmRunFolder' : 'opgu1.confirmRun';
+    if (!(await this.popupService.showConfirm(this.t(key)))) return;
     this.opgu1Busy = 'run';
-    this.service.runOpGu1().pipe(takeUntil(this.destroy$), finalize(() => {
+    this.service.runOpGu1(cfg.id).pipe(takeUntil(this.destroy$), finalize(() => {
       this.opgu1Busy = null;
       this.loadOpGu1History();
-      this.service.getOpGu1Config().pipe(takeUntil(this.destroy$)).subscribe({
-        next: cfg => { this.opgu1Config = cfg; this.cdr.markForCheck(); },
+      this.service.opGu1Configs().pipe(takeUntil(this.destroy$)).subscribe({
+        next: list => {
+          const fresh = (list || []).find(c => c.id === cfg.id);
+          if (fresh) this.upsertOpGu1(fresh, false);
+          this.cdr.markForCheck();
+        },
         error: () => { /* rafraîchissement facultatif */ }
       });
       this.cdr.markForCheck();
@@ -428,5 +536,18 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   closeOpGu1Report(): void {
     this.opgu1Report = null;
+  }
+
+  /** Libellé d'un intervalle de relance. */
+  relanceLabel(m: number | null): string {
+    if (!m) return this.t('opgu1.retryNone');
+    return m < 60 ? this.t('opgu1.retryMinutes', { n: m }) : this.t('opgu1.retryHours', { n: m / 60 });
+  }
+
+  /** Libellé du déclencheur d'une exécution. */
+  triggerLabel(d: string): string {
+    if (d === 'AUTO') return this.t('triggerAuto');
+    if (d === 'RELANCE') return this.t('opgu1.triggerRetry');
+    return this.t('triggerManual');
   }
 }

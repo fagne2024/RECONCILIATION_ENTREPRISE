@@ -97,10 +97,19 @@ export interface SharepointSyncRun {
   message: string | null;
 }
 
-/** Onglet OP GU1 : dossier par pays → traitement par le modèle → opérations bancaires. */
+/**
+ * Onglet de chargement (« OP GU1 » et ses copies) : dossier par pays → fichiers du jour traités par
+ * le modèle → opérations bancaires (modèle bancaire) ou dossier surveillé (modèle de réconciliation).
+ */
 export interface SharepointOpGu1Config {
+  id: number;
+  libelle: string;
   enabled: boolean;
   heuresExecution: string;
+  /** Intervalle des relances (pays manquants) en minutes ; null = pas de relance. */
+  relanceMinutes: number | null;
+  /** Heure de fin des relances (HH:mm) ; null = 18:00. */
+  relanceFin: string | null;
   folderUrl: string | null;
   /** Dossier cherché dans le site du lien ; null = OPGU1. */
   folderName: string | null;
@@ -108,11 +117,16 @@ export interface SharepointOpGu1Config {
   /** Modèle choisi ; null = modèle OPGU1 trouvé automatiquement. */
   modelId: string | null;
   modelName: string | null;
+  modelBancaire: boolean;
+  /** BANQUE (opérations bancaires) ou DOSSIER_SURVEILLE (fichiers partenaires). */
+  destination: 'BANQUE' | 'DOSSIER_SURVEILLE';
   envValue: string | null;
   /** Connexion Microsoft de l'onglet Suivi OP renseignée. */
   connexionPrete: boolean;
   lastAutoRunAt: string | null;
   prochainLancement: string | null;
+  /** Jour où tous les pays ont été chargés. */
+  completLe: string | null;
   schedulerActif: boolean;
   lastRunAt: string | null;
   lastStatus: string | null;
@@ -122,8 +136,11 @@ export interface SharepointOpGu1Config {
 }
 
 export interface SharepointOpGu1ConfigRequest {
+  libelle: string;
   enabled: boolean;
   heuresExecution: string;
+  relanceMinutes: number | null;
+  relanceFin: string | null;
   folderUrl: string | null;
   folderName: string | null;
   filePattern: string | null;
@@ -150,22 +167,27 @@ export interface SharepointOpGu1FileReport {
   rejetees: number;
   erreurs: string[];
   erreur: string | null;
+  /** Nom du CSV déposé dans le dossier surveillé (modèle de réconciliation). */
+  depose: string | null;
 }
 
 export interface SharepointOpGu1CountryReport {
   dossier: string;
   pays: string;
-  /** OK, ERREUR ou AUCUN_FICHIER. */
+  /** OK, ERREUR, AUCUN_FICHIER ou DEJA_CHARGE. */
   status: string;
   fichiers: SharepointOpGu1FileReport[];
   message: string | null;
 }
 
 export interface SharepointOpGu1RunReport {
+  configId: number;
+  libelle: string;
   status: string;
   dossier: string | null;
   jour: string;
   modele: string | null;
+  destination: string | null;
   pays: SharepointOpGu1CountryReport[];
   message: string;
   test: boolean;
@@ -225,29 +247,41 @@ export class SharepointSyncService {
     return this.http.get<SharepointSyncRun[]>(`${this.apiUrl}/historique`);
   }
 
-  // ------------------------------------------------------------ Onglet OP GU1
+  // ------------------------------------------------------------ Onglets de chargement (OP GU1 et copies)
 
-  getOpGu1Config(): Observable<SharepointOpGu1Config> {
-    return this.http.get<SharepointOpGu1Config>(`${this.apiUrl}/opgu1`);
+  opGu1Configs(): Observable<SharepointOpGu1Config[]> {
+    return this.http.get<SharepointOpGu1Config[]>(`${this.apiUrl}/opgu1`);
   }
 
-  saveOpGu1Config(req: SharepointOpGu1ConfigRequest): Observable<SharepointOpGu1Config> {
-    return this.http.put<SharepointOpGu1Config>(`${this.apiUrl}/opgu1`, req);
+  createOpGu1(req: SharepointOpGu1ConfigRequest): Observable<SharepointOpGu1Config> {
+    return this.http.post<SharepointOpGu1Config>(`${this.apiUrl}/opgu1`, req);
+  }
+
+  updateOpGu1(id: number, req: SharepointOpGu1ConfigRequest): Observable<SharepointOpGu1Config> {
+    return this.http.put<SharepointOpGu1Config>(`${this.apiUrl}/opgu1/${id}`, req);
+  }
+
+  duplicateOpGu1(id: number): Observable<SharepointOpGu1Config> {
+    return this.http.post<SharepointOpGu1Config>(`${this.apiUrl}/opgu1/${id}/dupliquer`, {});
+  }
+
+  deleteOpGu1(id: number): Observable<unknown> {
+    return this.http.delete(`${this.apiUrl}/opgu1/${id}`);
   }
 
   opGu1Models(): Observable<SharepointOpGu1ModelOption[]> {
     return this.http.get<SharepointOpGu1ModelOption[]>(`${this.apiUrl}/opgu1/modeles`);
   }
 
-  testOpGu1(): Observable<SharepointOpGu1RunReport> {
-    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/tester`, {});
+  testOpGu1(id: number): Observable<SharepointOpGu1RunReport> {
+    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/tester`, {});
   }
 
-  runOpGu1(): Observable<SharepointOpGu1RunReport> {
-    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/executer`, {});
+  runOpGu1(id: number): Observable<SharepointOpGu1RunReport> {
+    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/executer`, {});
   }
 
-  opGu1History(): Observable<SharepointSyncRun[]> {
-    return this.http.get<SharepointSyncRun[]>(`${this.apiUrl}/opgu1/historique`);
+  opGu1History(id: number): Observable<SharepointSyncRun[]> {
+    return this.http.get<SharepointSyncRun[]>(`${this.apiUrl}/opgu1/${id}/historique`);
   }
 }

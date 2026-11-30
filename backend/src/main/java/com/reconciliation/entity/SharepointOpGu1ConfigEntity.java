@@ -7,14 +7,14 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * Configuration &gt; Synchronisation SharePoint, onglet « OP GU1 » : dossier OneDrive / SharePoint
- * (un sous-dossier par pays), modèle de traitement appliqué et heures du job (une ligne par entreprise).
+ * Configuration &gt; Synchronisation SharePoint, onglet de chargement (« OP GU1 » et ses copies) :
+ * dossier OneDrive / SharePoint (un sous-dossier par pays), modèle de traitement appliqué, heures du
+ * job et relances (une ligne par onglet ; plusieurs onglets par entreprise).
  * La connexion Microsoft Graph est celle de l'onglet Suivi OP ({@link SharepointSyncConfigEntity}).
  */
 @Entity
 @EntityListeners(com.reconciliation.tenant.TenantGuardEntityListener.class)
-@Table(name = "sharepoint_opgu1_config",
-        uniqueConstraints = @UniqueConstraint(name = "uk_sharepoint_opgu1_config_tenant", columnNames = "entreprise_id"))
+@Table(name = "sharepoint_opgu1_config")
 @Getter
 @Setter
 public class SharepointOpGu1ConfigEntity {
@@ -29,6 +29,10 @@ public class SharepointOpGu1ConfigEntity {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private Long entrepriseId;
 
+    /** Nom de l'onglet affiché. */
+    @Column(name = "libelle", nullable = false, length = 100)
+    private String libelle = "OP GU1";
+
     /** Job automatique actif. */
     @Column(name = "enabled", nullable = false)
     private Boolean enabled = false;
@@ -36,6 +40,14 @@ public class SharepointOpGu1ConfigEntity {
     /** Heures de lancement HH:mm séparées par des virgules. */
     @Column(name = "heures_execution", nullable = false, length = 200)
     private String heuresExecution = "08:00";
+
+    /** Intervalle de relance en minutes (null ou 0 = pas de relance). */
+    @Column(name = "relance_minutes")
+    private Integer relanceMinutes;
+
+    /** Heure HH:mm après laquelle on ne relance plus (null = 18:00). */
+    @Column(name = "relance_fin", length = 5)
+    private String relanceFin;
 
     /** Lien du dossier racine (un sous-dossier par pays). */
     @Column(name = "folder_url", length = 2000)
@@ -60,6 +72,10 @@ public class SharepointOpGu1ConfigEntity {
     /** Dernier lancement automatique (verrou entre instances partageant la base). */
     @Column(name = "last_auto_run_at")
     private LocalDateTime lastAutoRunAt;
+
+    /** Jour où tous les pays ont été chargés (plus de relance ce jour-là). */
+    @Column(name = "complet_le")
+    private java.time.LocalDate completLe;
 
     @Column(name = "last_run_at")
     private LocalDateTime lastRunAt;

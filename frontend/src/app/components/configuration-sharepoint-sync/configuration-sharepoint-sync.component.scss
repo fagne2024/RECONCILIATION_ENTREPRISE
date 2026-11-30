@@ -79,6 +79,50 @@
   }
 }
 
+/* Onglets de chargement : ajout, indicateur de job actif, actions de l'onglet */
+.tab-add {
+  margin-left: auto;
+  color: var(--primary);
+
+  &:disabled {
+    opacity: .45;
+    cursor: default;
+  }
+}
+
+.tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success-solid);
+}
+
+.tab-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+
+  > .muted {
+    margin-right: auto;
+    font-size: 13px;
+  }
+}
+
+.fld-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.hint {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 /* Boutons */
 .btn {
   display: inline-flex;
@@ -493,4 +537,10 @@
 .report-msg {
   margin: 8px 0 4px;
   font-size: 13px;
+}
+
+.btn.ghost.danger:hover:not(:disabled) {
+  background: var(--color-error-bg);
+  border-color: var(--color-error-text);
+  color: var(--color-error-text);
 }

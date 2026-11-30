@@ -77,4 +77,8 @@ public class SharepointSyncRunEntity {
     /** Onglet d'origine ({@link #ONGLET_SUIVI_OP} ou {@link #ONGLET_OPGU1}). */
     @Column(name = "onglet", nullable = false, length = 20)
     private String onglet = ONGLET_SUIVI_OP;
+
+    /** Onglet de chargement (sharepoint_opgu1_config) pour l'onglet OPGU1 et ses copies. */
+    @Column(name = "config_id")
+    private Long configId;
 }

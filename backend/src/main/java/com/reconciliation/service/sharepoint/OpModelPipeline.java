@@ -504,6 +504,32 @@ public final class OpModelPipeline {
         }
     }
 
+    /**
+     * CSV « ; » (UTF-8, comme les extractions BigQuery du dossier surveillé) : colonnes du fichier
+     * traité puis colonnes ajoutées (ENV, PAYS). « ; », guillemets et retours à la ligne des valeurs
+     * sont remplacés par un espace.
+     */
+    public static String toCsv(List<String> headers, List<Map<String, Object>> rows) {
+        LinkedHashSet<String> cols = new LinkedHashSet<>(headers);
+        rows.forEach(r -> cols.addAll(r.keySet()));
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.join(";", cols.stream().map(OpModelPipeline::csvCell).toList())).append('\n');
+        for (Map<String, Object> row : rows) {
+            boolean first = true;
+            for (String col : cols) {
+                if (!first) sb.append(';');
+                first = false;
+                sb.append(csvCell(text(row.get(col))));
+            }
+            sb.append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String csvCell(String v) {
+        return v == null ? "" : v.replaceAll("[;\"\\r\\n]", " ").trim();
+    }
+
     /** Classeur .xlsx (feuille « Operations ») : dates en cellules date, nombres en cellules numériques. */
     public static byte[] toXlsx(List<Map<String, Object>> rows) throws IOException {
         LinkedHashSet<String> headers = new LinkedHashSet<>();
