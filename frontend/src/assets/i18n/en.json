@@ -4980,7 +4980,7 @@
       "echecDeLaSuppressionDuReleve": "❌ Failed to delete the statement",
       "aucuneOperationBancaireAControler": "No bank operation to check.",
       "leCheckAEchoue": "The check failed.",
-      "operationSValideeSBanqueEt": "{{p0}} operation(s) validated: bank and reference copied.",
+      "operationSValideeSBanqueEt": "{{p0}} operation(s) validated: bank, reference and GLPI ID copied.",
       "laValidationAEchoue": "The validation failed.",
       "importDesOperationsEnCours": "Importing operations...",
       "importDesOperationsBancaires": "Bank operations import",

@@ -2715,7 +2715,7 @@
         <div class="check-table-wrap">
           <table class="check-table">
             <thead>
-              <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th></tr>
+              <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th><th>{{ 'TBL.ticketId' | translate }}</th></tr>
             </thead>
             <tbody>
               <tr *ngFor="let row of r.rows" [class.check-row-ko]="row.status !== 'MATCH'">
@@ -2729,8 +2729,9 @@
                 </td>
                 <td>{{ row.banque || '—' }}</td>
                 <td>{{ row.reference || '—' }}</td>
+                <td>{{ row.idGlpi || '—' }}</td>
               </tr>
-              <tr *ngIf="r.rows.length === 0"><td colspan="6" class="muted">{{ 'TBL.ui.aucuneOperationDeCeType' | translate }}</td></tr>
+              <tr *ngIf="r.rows.length === 0"><td colspan="7" class="muted">{{ 'TBL.ui.aucuneOperationDeCeType' | translate }}</td></tr>
             </tbody>
           </table>
         </div>
@@ -2741,7 +2742,7 @@
           <div class="check-table-wrap">
             <table class="check-table">
               <thead>
-                <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th></tr>
+                <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th><th>{{ 'TBL.ticketId' | translate }}</th></tr>
               </thead>
               <tbody>
                 <tr *ngFor="let s of r.suiviRows" [class.check-row-ko]="s.status === 'SANS_OPERATION'">
@@ -2755,8 +2756,9 @@
                   </td>
                   <td>{{ s.banque || '—' }}</td>
                   <td>{{ s.reference || '—' }}</td>
+                  <td>{{ s.idGlpi || '—' }}</td>
                 </tr>
-                <tr *ngIf="r.suiviRows.length === 0"><td colspan="6" class="muted">{{ 'TBL.ui.checkAucunSuiviSurLaPeriode' | translate }}</td></tr>
+                <tr *ngIf="r.suiviRows.length === 0"><td colspan="7" class="muted">{{ 'TBL.ui.checkAucunSuiviSurLaPeriode' | translate }}</td></tr>
               </tbody>
             </table>
           </div>

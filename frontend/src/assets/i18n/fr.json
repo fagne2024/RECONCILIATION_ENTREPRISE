@@ -4980,7 +4980,7 @@
       "echecDeLaSuppressionDuReleve": "❌ Échec de la suppression du relevé",
       "aucuneOperationBancaireAControler": "Aucune opération bancaire à contrôler.",
       "leCheckAEchoue": "Le check a échoué.",
-      "operationSValideeSBanqueEt": "{{p0}} opération(s) validée(s) : banque et référence reportées.",
+      "operationSValideeSBanqueEt": "{{p0}} opération(s) validée(s) : banque, référence et ID GLPI reportés.",
       "laValidationAEchoue": "La validation a échoué.",
       "importDesOperationsEnCours": "Import des opérations en cours...",
       "importDesOperationsBancaires": "Import des opérations bancaires",

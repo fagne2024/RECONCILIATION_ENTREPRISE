@@ -5265,7 +5265,7 @@ export class BanqueComponent implements OnInit {
   }
 
   validateCheckMatches(): void {
-    const items = this.checkMatchedRows.map(r => ({ operationId: r.operationId, banque: r.banque, reference: r.reference }));
+    const items = this.checkMatchedRows.map(r => ({ operationId: r.operationId, banque: r.banque, reference: r.reference, idGlpi: r.idGlpi }));
     if (!items.length) return;
     this.checkPopup = { ...this.checkPopup, applying: true, message: '' };
     this.operationBancaireService.applyCheck(items).subscribe({

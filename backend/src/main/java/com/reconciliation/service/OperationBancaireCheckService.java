@@ -20,8 +20,8 @@ import java.util.*;
  *
  * <ul>
  *   <li>Compensation : chaque opération est comparée aux suivis compense OP sur date, agence
- *       et montant. Une correspondance fournit la banque et la référence, qui pourront être
- *       reportées sur l'opération via {@link #apply(List)}.</li>
+ *       et montant. Une correspondance fournit la banque, la référence et l'ID GLPI (colonne
+ *       ID ticket du suivi), qui pourront être reportés sur l'opération via {@link #apply(List)}.</li>
  *   <li>Autres types (approvisionnement, appro-distributeur…) : simple contrôle de
  *       correspondance avec le relevé bancaire (date et montant), sans validation.</li>
  * </ul>
@@ -41,7 +41,8 @@ public class OperationBancaireCheckService {
     private OperationBancaireAuditService auditService;
 
     public record CheckRow(Long operationId, String dateOperation, String agence, Double montant,
-                           String typeOperation, String status, String banque, String reference) {}
+                           String typeOperation, String status, String banque, String reference,
+                           String idGlpi) {}
 
     /**
      * Ligne de suivi compense OP de la période. {@code status} : MATCH (rapprochée d'une opération
@@ -49,7 +50,7 @@ public class OperationBancaireCheckService {
      * validée par un check précédent : elle n'est plus candidate).
      */
     public record SuiviRow(Long id, String dateOperation, String agence, Double montant, String banque,
-                           String reference, String status, Long operationId) {}
+                           String reference, String idGlpi, String status, Long operationId) {}
 
     /**
      * {@code suiviTotal} / {@code suiviNonRapproches} / {@code suiviRows} : lignes de suivi compense
@@ -62,7 +63,7 @@ public class OperationBancaireCheckService {
     /** Résultat interne du matching compense : lignes d'opérations + lignes du suivi. */
     private record CompenseMatch(List<CheckRow> rows, List<SuiviRow> suiviRows) {}
 
-    public record ApplyItem(Long operationId, String banque, String reference) {}
+    public record ApplyItem(Long operationId, String banque, String reference, String idGlpi) {}
 
     /** Vrai pour les types de compensation (même règle de libellé que le frontend). */
     public static boolean isCompensation(String type) {
@@ -149,9 +150,9 @@ public class OperationBancaireCheckService {
             if (candidates != null && !candidates.isEmpty()) {
                 SuiviCompenseOpEntity s = candidates.poll();
                 matchedOps.put(s, op.getId());
-                rows.add(row(op, "MATCH", s.getBanque(), s.getReference()));
+                rows.add(row(op, "MATCH", s.getBanque(), s.getReference(), s.getIdTicket()));
             } else {
-                rows.add(row(op, "ECART", null, null));
+                rows.add(row(op, "ECART", null, null, null));
             }
         }
         List<SuiviRow> suiviRows = new ArrayList<>();
@@ -167,7 +168,7 @@ public class OperationBancaireCheckService {
             }
             suiviRows.add(new SuiviRow(s.getId(), s.getDateOperation().toString(),
                     SuiviCompenseOpImportService.agenceOuService(s), s.getMontant(), s.getBanque(),
-                    s.getReference(), status, opId));
+                    s.getReference(), s.getIdTicket(), status, opId));
         }
         return new CompenseMatch(rows, suiviRows);
     }
@@ -197,9 +198,9 @@ public class OperationBancaireCheckService {
                 }
             }
             if (match != null) {
-                rows.add(row(op, "MATCH", match.getBanque(), null));
+                rows.add(row(op, "MATCH", match.getBanque(), null, null));
             } else {
-                rows.add(row(op, "ECART", null, null));
+                rows.add(row(op, "ECART", null, null, null));
             }
         }
         return rows;
@@ -233,22 +234,29 @@ public class OperationBancaireCheckService {
         for (OperationBancaireEntity op : operationRepository.findAllById(byId.keySet())) {
             if (!isCompensation(op.getTypeOperation())) continue;
             ApplyItem item = byId.get(op.getId());
-            if (item.banque() != null && !item.banque().isBlank()) op.setBo(item.banque());
-            if (item.reference() != null && !item.reference().isBlank()) op.setReference(item.reference());
+            if (notBlank(item.banque())) op.setBo(item.banque());
+            if (notBlank(item.reference())) op.setReference(item.reference());
+            if (notBlank(item.idGlpi())) op.setIdGlpi(item.idGlpi().trim());
             op.setCheckValide(true);
             auditService.log(op, OperationBancaireAuditService.CONTROLE_BANQUE,
-                    "Contrôle validé" + (item.banque() != null && !item.banque().isBlank() ? " — banque : " + item.banque() : "")
-                            + (item.reference() != null && !item.reference().isBlank() ? " — référence : " + item.reference() : ""));
+                    "Contrôle validé" + (notBlank(item.banque()) ? " — banque : " + item.banque() : "")
+                            + (notBlank(item.reference()) ? " — référence : " + item.reference() : "")
+                            + (notBlank(item.idGlpi()) ? " — ID GLPI : " + item.idGlpi().trim() : ""));
             toUpdate.add(op);
         }
         operationRepository.saveAll(toUpdate);
         return toUpdate.size();
     }
 
-    private static CheckRow row(OperationBancaireEntity op, String status, String banque, String reference) {
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
+    }
+
+    private static CheckRow row(OperationBancaireEntity op, String status, String banque, String reference,
+                                String idGlpi) {
         return new CheckRow(op.getId(),
                 op.getDateOperation() == null ? null : op.getDateOperation().toLocalDate().toString(),
-                op.getAgence(), op.getMontant(), op.getTypeOperation(), status, banque, reference);
+                op.getAgence(), op.getMontant(), op.getTypeOperation(), status, banque, reference, idGlpi);
     }
 
     private static String key(LocalDate date, String agence, Double montant) {

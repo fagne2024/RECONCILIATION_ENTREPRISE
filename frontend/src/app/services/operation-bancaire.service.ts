@@ -22,6 +22,8 @@ export interface OperationCheckRow {
     status: 'MATCH' | 'ECART';
     banque?: string;
     reference?: string;
+    /** Compensation : ID GLPI (colonne ID ticket du suivi compense OP rapproché). */
+    idGlpi?: string;
 }
 
 export interface OperationCheckResult {
@@ -45,6 +47,7 @@ export interface OperationCheckSuiviRow {
     montant: number;
     banque?: string;
     reference?: string;
+    idGlpi?: string;
     status: 'MATCH' | 'SANS_OPERATION' | 'DEJA_VALIDE';
     operationId?: number | null;
 }
@@ -179,7 +182,7 @@ export class OperationBancaireService {
   }
 
   /** Validation des seules correspondances de compensation : banque et référence reportées. */
-  applyCheck(items: { operationId: number; banque?: string; reference?: string }[]): Observable<{ updated: number }> {
+  applyCheck(items: { operationId: number; banque?: string; reference?: string; idGlpi?: string }[]): Observable<{ updated: number }> {
     return this.http.post<{ updated: number }>(`${this.apiUrl}/check/apply`, items);
   }
 
