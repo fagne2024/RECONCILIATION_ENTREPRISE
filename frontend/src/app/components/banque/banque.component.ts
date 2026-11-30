@@ -7,7 +7,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom, from } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { OperationBancaire, OperationBancaireAudit } from '../../models/operation-bancaire.model';
-import { OperationBancaireService, OperationCheckResult } from '../../services/operation-bancaire.service';
+import { OperationBancaireService, OperationCheckResult, OperationCheckRow, OperationCheckSuiviRow } from '../../services/operation-bancaire.service';
 import { Compte } from '../../models/compte.model';
 import { CompteService } from '../../services/compte.service';
 import { OperationService } from '../../services/operation.service';
@@ -5216,7 +5216,18 @@ export class BanqueComponent implements OnInit {
     /** Plage de dates (yyyy-MM-dd, bornes incluses) sur la date de l'opération ; vide = toutes les dates. */
     dateDebut: string;
     dateFin: string;
-  } = { visible: false, step: 'types', types: [], type: '', result: null, applying: false, message: '', dateDebut: '', dateFin: '' };
+    /** Filtres d'affichage des résultats (vide = tout) ; la validation ne porte que sur les lignes filtrées. */
+    filtreAgence: string;
+    filtreBanque: string;
+  } = { visible: false, step: 'types', types: [], type: '', result: null, applying: false, message: '', dateDebut: '', dateFin: '',
+        filtreAgence: '', filtreBanque: '' };
+
+  /** Valeur spéciale du filtre banque : lignes sans banque (écarts). */
+  readonly CHECK_SANS_BANQUE = '__SANS_BANQUE__';
+  /** Agences et banques présentes dans le résultat du check (opérations + suivi), pour les filtres. */
+  checkAgences: string[] = [];
+  checkBanques: string[] = [];
+  checkHasSansBanque = false;
 
   /** Plage incohérente : date de fin avant la date de début. */
   get checkDatesInvalides(): boolean {
@@ -5224,8 +5235,71 @@ export class BanqueComponent implements OnInit {
     return !!dateDebut && !!dateFin && dateFin < dateDebut;
   }
 
+  get checkFiltresActifs(): boolean {
+    return !!this.checkPopup.filtreAgence || !!this.checkPopup.filtreBanque;
+  }
+
+  private checkLigneVisible(agence: string | null | undefined, banque: string | null | undefined): boolean {
+    const { filtreAgence, filtreBanque } = this.checkPopup;
+    const norm = (v: string | null | undefined) => (v || '').trim().toUpperCase();
+    if (filtreAgence && norm(agence) !== norm(filtreAgence)) return false;
+    if (filtreBanque) {
+      if (filtreBanque === this.CHECK_SANS_BANQUE) return !norm(banque);
+      if (norm(banque) !== norm(filtreBanque)) return false;
+    }
+    return true;
+  }
+
+  /** Lignes d'opérations du check après filtres agence / banque. */
+  get checkFilteredRows(): OperationCheckRow[] {
+    return (this.checkPopup.result?.rows ?? []).filter(r => this.checkLigneVisible(r.agence, r.banque));
+  }
+
+  /** Lignes du suivi compense du check après filtres agence / banque. */
+  get checkFilteredSuiviRows(): OperationCheckSuiviRow[] {
+    return (this.checkPopup.result?.suiviRows ?? []).filter(s => this.checkLigneVisible(s.agence, s.banque));
+  }
+
+  get checkFilteredSuiviSansOperation(): number {
+    return this.checkFilteredSuiviRows.filter(s => s.status === 'SANS_OPERATION').length;
+  }
+
+  /** Correspondances visibles (filtres appliqués) : ce sont elles qui sont validées. */
   get checkMatchedRows() {
-    return (this.checkPopup.result?.rows ?? []).filter(r => r.status === 'MATCH');
+    return this.checkFilteredRows.filter(r => r.status === 'MATCH');
+  }
+
+  /** Recalcule les listes des filtres ; un filtre dont la valeur a disparu est effacé. */
+  private refreshCheckFilterOptions(): void {
+    const r = this.checkPopup.result;
+    const agences = new Map<string, string>();
+    const banques = new Map<string, string>();
+    let sansBanque = false;
+    const add = (m: Map<string, string>, v: string | null | undefined) => {
+      const t = (v || '').trim();
+      if (t && !m.has(t.toUpperCase())) m.set(t.toUpperCase(), t);
+    };
+    for (const row of r?.rows ?? []) {
+      add(agences, row.agence); add(banques, row.banque);
+      if (!(row.banque || '').trim()) sansBanque = true;
+    }
+    for (const s of r?.suiviRows ?? []) {
+      add(agences, s.agence); add(banques, s.banque);
+      if (!(s.banque || '').trim()) sansBanque = true;
+    }
+    const tri = (m: Map<string, string>) => [...m.values()].sort((a, b) => a.localeCompare(b, 'fr'));
+    this.checkAgences = tri(agences);
+    this.checkBanques = tri(banques);
+    this.checkHasSansBanque = sansBanque;
+    const { filtreAgence, filtreBanque } = this.checkPopup;
+    if (filtreAgence && !agences.has(filtreAgence.trim().toUpperCase())) this.checkPopup.filtreAgence = '';
+    if (filtreBanque && (filtreBanque === this.CHECK_SANS_BANQUE ? !sansBanque : !banques.has(filtreBanque.trim().toUpperCase()))) {
+      this.checkPopup.filtreBanque = '';
+    }
+  }
+
+  clearCheckFilters(): void {
+    this.checkPopup = { ...this.checkPopup, filtreAgence: '', filtreBanque: '' };
   }
 
   openCheckPopup(): void {
@@ -5256,10 +5330,17 @@ export class BanqueComponent implements OnInit {
 
   runCheck(type: string): void {
     if (!type || this.checkDatesInvalides) return;
-    this.checkPopup = { ...this.checkPopup, step: 'loading', type, result: null, message: '' };
+    // Les filtres agence / banque sont conservés à l'actualisation du même type, effacés sinon.
+    const memeType = type === this.checkPopup.type;
+    this.checkPopup = { ...this.checkPopup, step: 'loading', type, result: null, message: '',
+      filtreAgence: memeType ? this.checkPopup.filtreAgence : '',
+      filtreBanque: memeType ? this.checkPopup.filtreBanque : '' };
     const { dateDebut, dateFin } = this.checkPopup;
     this.operationBancaireService.check(type, dateDebut || undefined, dateFin || undefined).subscribe({
-      next: (result) => { this.checkPopup = { ...this.checkPopup, step: 'results', result }; },
+      next: (result) => {
+        this.checkPopup = { ...this.checkPopup, step: 'results', result };
+        this.refreshCheckFilterOptions();
+      },
       error: () => { this.checkPopup = { ...this.checkPopup, step: 'error', message: I18nService.t('TBL.msg.leCheckAEchoue') }; }
     });
   }
@@ -5283,6 +5364,7 @@ export class BanqueComponent implements OnInit {
         } : null;
         this.checkPopup = { ...this.checkPopup, applying: false, result,
           message: I18nService.t('TBL.msg.operationSValideeSBanqueEt', { p0: res.updated }) };
+        this.refreshCheckFilterOptions();
         this.loadOperations();
       },
       error: () => { this.checkPopup = { ...this.checkPopup, applying: false, message: I18nService.t('TBL.msg.laValidationAEchoue') }; }
