@@ -272,6 +272,23 @@
         </div>
         <small class="fg-hint" *ngIf="!filteredDrawerPays.length">—</small>
       </div>
+      <button type="button" class="ds-btn ds-btn--secondary btn btn-sm pays-add-btn" *ngIf="!addPaysOpen" (click)="openAddPays()">
+        <i class="fas fa-plus"></i> {{ 'USR.pays.add' | translate }}
+      </button>
+      <div class="pays-add" *ngIf="addPaysOpen">
+        <small class="fg-hint">{{ 'USR.pays.addHint' | translate }}</small>
+        <div class="pays-add-row">
+          <input class="ds-input pays-add-code" type="text" maxlength="10" [(ngModel)]="newPaysCode"
+                 (ngModelChange)="onNewPaysCode($event)" [placeholder]="'USR.pays.code' | translate" />
+          <input class="ds-input" type="text" maxlength="100" [(ngModel)]="newPaysNom" [placeholder]="'USR.pays.name' | translate" />
+        </div>
+        <div class="pays-add-row">
+          <button type="button" class="ds-btn ds-btn--primary btn btn-sm" [disabled]="creatingPays" (click)="createPays()">
+            <i class="fas" [ngClass]="creatingPays ? 'fa-spinner fa-spin' : 'fa-check'"></i> {{ 'USR.pays.create' | translate }}
+          </button>
+          <button type="button" class="ds-btn ds-btn--secondary btn btn-sm" (click)="addPaysOpen = false">{{ 'USR.drawer.cancelBtn' | translate }}</button>
+        </div>
+      </div>
     </div>
 
     <div class="fg" *ngIf="drawerMode === 'edit'">

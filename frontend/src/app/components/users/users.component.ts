@@ -60,6 +60,19 @@ export class UsersComponent implements OnInit {
   allPays: Pays[] = [];
   /** Recherche dans la liste des pays du tiroir. */
   drawerPaysSearch = '';
+  /** Ajout d'un pays au référentiel depuis le tiroir. */
+  addPaysOpen = false;
+  newPaysCode = '';
+  newPaysNom = '';
+  creatingPays = false;
+
+  /** Noms proposés pour les codes pays courants (saisie modifiable). */
+  private static readonly NOMS_PAYS: Record<string, string> = {
+    BF: 'Burkina Faso', BJ: 'Bénin', CD: 'RD Congo', CF: 'Centrafrique', CG: 'Congo', CI: "Côte d'Ivoire",
+    CM: 'Cameroun', GA: 'Gabon', GN: 'Guinée', GQ: 'Guinée équatoriale', GW: 'Guinée-Bissau', KE: 'Kenya',
+    MG: 'Madagascar', ML: 'Mali', MR: 'Mauritanie', NE: 'Niger', NG: 'Nigeria', RW: 'Rwanda', SN: 'Sénégal',
+    TD: 'Tchad', TG: 'Togo', UG: 'Ouganda', GNL: 'Global'
+  };
   /** Pays attribués directement à chaque utilisateur. */
   usersPays: Record<number, Pays[]> = {};
   /** Pays de chaque profil (affichage). */
@@ -156,6 +169,47 @@ export class UsersComponent implements OnInit {
   get drawerProfilPays(): string[] {
     const id = this.drawerUser.profil?.id;
     return id != null ? (this.profilPays[id] || []) : [];
+  }
+
+  openAddPays(): void {
+    const q = (this.drawerPaysSearch || '').trim().toUpperCase();
+    this.newPaysCode = /^[A-Z0-9_-]{2,10}$/.test(q) && !this.allPays.some(p => (p.code || '').toUpperCase() === q) ? q : '';
+    this.newPaysNom = UsersComponent.NOMS_PAYS[this.newPaysCode] || '';
+    this.addPaysOpen = true;
+  }
+
+  onNewPaysCode(value: string): void {
+    const code = (value || '').trim().toUpperCase();
+    this.newPaysCode = code;
+    const nom = UsersComponent.NOMS_PAYS[code];
+    if (nom && !this.newPaysNom.trim()) this.newPaysNom = nom;
+  }
+
+  /** Crée le pays dans le référentiel de l'entreprise et le coche pour l'utilisateur. */
+  async createPays(): Promise<void> {
+    const code = (this.newPaysCode || '').trim().toUpperCase();
+    const nom = (this.newPaysNom || '').trim();
+    if (!code || !nom) {
+      await this.popupService.showError(I18nService.t('USR.pays.addRequired'));
+      return;
+    }
+    if (this.allPays.some(p => (p.code || '').toUpperCase() === code)) {
+      await this.popupService.showError(I18nService.t('USR.pays.addExists', { code }));
+      return;
+    }
+    this.creatingPays = true;
+    try {
+      const created = await firstValueFrom(this.paysService.createPays({ code, nom }));
+      const pays: Pays = { id: created?.id, code: (created?.code || code).toUpperCase(), nom: created?.nom || nom };
+      this.allPays = [...this.allPays, pays].sort((a, b) => (a.code || '').localeCompare(b.code || ''));
+      if (pays.id != null) this.toggleDrawerPays(pays, true);
+      this.addPaysOpen = false;
+      this.drawerPaysSearch = '';
+    } catch (error: any) {
+      await this.popupService.showError(error?.error?.error || error?.error?.message || I18nService.t('USR.msg.unknownError'));
+    } finally {
+      this.creatingPays = false;
+    }
   }
 
   /** Pays affichés dans le tiroir (filtrés par code ou nom). */
@@ -666,6 +720,7 @@ export class UsersComponent implements OnInit {
       .map(p => p.id).filter((id): id is number => id != null);
     this.drawerOriginalPaysIds = [...this.drawerPaysIds];
     this.drawerPaysSearch = '';
+    this.addPaysOpen = false;
     this.drawerOpen = true;
   }
 

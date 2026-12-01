@@ -904,3 +904,27 @@
     color: var(--mute);
   }
 }
+
+.pays-add-btn {
+  justify-self: start;
+  margin-top: 6px;
+}
+
+.pays-add {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+
+.pays-add-row {
+  display: flex;
+  gap: 6px;
+
+  .pays-add-code {
+    width: 90px;
+    flex: none;
+  }
+}

@@ -8431,7 +8431,14 @@
       "search": "Rechercher parmi {{n}} pays…",
       "all": "Tout",
       "none": "Aucun",
-      "selected": "{{n}} pays attribué(s) sur {{total}}"
+      "selected": "{{n}} pays attribué(s) sur {{total}}",
+      "add": "Ajouter un pays",
+      "addHint": "Le pays n'est pas dans la liste ? Créez-le : il sera ajouté au référentiel des pays de l'entreprise (aussi visible dans les profils).",
+      "code": "Code (ex. GA)",
+      "name": "Nom (ex. Gabon)",
+      "create": "Créer et cocher",
+      "addRequired": "Code et nom du pays obligatoires.",
+      "addExists": "Le pays {{code}} existe déjà dans la liste."
     }
   },
   "CFG": {

@@ -8431,7 +8431,14 @@
       "search": "Search among {{n}} countries…",
       "all": "All",
       "none": "None",
-      "selected": "{{n}} of {{total}} countries assigned"
+      "selected": "{{n}} of {{total}} countries assigned",
+      "add": "Add a country",
+      "addHint": "Country missing from the list? Create it: it is added to the company's country list (also visible in profiles).",
+      "code": "Code (e.g. GA)",
+      "name": "Name (e.g. Gabon)",
+      "create": "Create and check",
+      "addRequired": "Country code and name are required.",
+      "addExists": "Country {{code}} is already in the list."
     }
   },
   "CFG": {
