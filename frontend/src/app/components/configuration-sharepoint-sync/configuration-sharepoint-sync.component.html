@@ -364,6 +364,9 @@
         </button>
       </div>
       <p class="report-msg" *ngIf="!r.pays?.length">{{ r.message }}</p>
+      <p class="report-msg" *ngIf="r.notifications?.length">
+        <i class="fas fa-envelope"></i> {{ r.notifications.join(' ') }}
+      </p>
       <div class="tbl-wrap" *ngIf="r.pays?.length">
         <table class="tbl">
           <thead>
@@ -518,6 +521,26 @@
           <input type="number" min="0" max="31" step="1" [(ngModel)]="opgu1Form.rattrapageJours">
           <small>{{ 'CFG.sharepoint.opgu1.catchUpHint' | translate }}</small>
         </label>
+        <label class="row toggle">
+          <span class="row-text">
+            <b>{{ 'CFG.sharepoint.opgu1.mailOn' | translate }}</b>
+            <small>{{ 'CFG.sharepoint.opgu1.mailHint' | translate }}</small>
+          </span>
+          <input type="checkbox" [(ngModel)]="opgu1Form.mailActif">
+        </label>
+        <div class="fld" *ngIf="opgu1Form.mailActif">
+          <span>{{ 'CFG.sharepoint.opgu1.mailProfiles' | translate }}</span>
+          <div class="checks">
+            <label class="check" *ngFor="let p of opgu1Profils">
+              <input type="checkbox" [checked]="isMailProfil(p)" (change)="toggleMailProfil(p, $any($event.target).checked)">
+              <span>{{ p.nom }}</span>
+              <span class="tag">{{ p.pays.length ? p.pays.join(', ') : ('CFG.sharepoint.opgu1.noCountry' | translate) }}</span>
+              <span class="muted">{{ 'CFG.sharepoint.opgu1.recipients' | translate:{ n: p.destinataires } }}</span>
+            </label>
+            <small class="muted" *ngIf="!opgu1Profils.length">—</small>
+          </div>
+          <small>{{ 'CFG.sharepoint.opgu1.mailProfilesHint' | translate }}</small>
+        </div>
         <dl class="facts" *ngIf="opgu1Config">
           <div><dt>{{ 'CFG.sharepoint.nextRun' | translate }}</dt>
             <dd>{{ opgu1Config.prochainLancement ? (opgu1Config.prochainLancement | date:'dd/MM/yyyy HH:mm') : '—' }}</dd></div>

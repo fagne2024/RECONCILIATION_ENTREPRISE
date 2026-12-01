@@ -8257,7 +8257,8 @@
       "twofaEnabled": "Enabled",
       "twofaDisabled": "Disabled",
       "actions": "Actions",
-      "addEmail": "Add an email"
+      "addEmail": "Add an email",
+      "countries": "Countries"
     },
     "lastLogin": {
       "today": "Today {{time}}",
@@ -8419,6 +8420,14 @@
     },
     "ui": {
       "id": "· ID {{p0}}"
+    },
+    "pays": {
+      "label": "Country view (in addition to the profile)",
+      "hint": "Countries visible to this user in addition to those of their profile (GNL = all countries).",
+      "profileHas": "Their profile already gives: {{codes}}.",
+      "viaProfile": "profile",
+      "fromProfile": "Profile country",
+      "fromUser": "Country assigned to the user"
     }
   },
   "CFG": {
@@ -8846,7 +8855,13 @@
         "confirmRunFolder": "Process today's files (and previous days not yet loaded) now and drop them into the watch folder? Countries already loaded for a date are skipped.",
         "catchUp": "Catch-up (previous days)",
         "catchUpHint": "Each run starts from today and re-checks the previous N days: files of a date not yet loaded for a country are processed (0 = today only, 31 max).",
-        "missingDays": "Previous days without file: {{jours}}"
+        "missingDays": "Previous days without file: {{jours}}",
+        "mailOn": "Email after loading",
+        "mailHint": "One email per country that received new operations, to active users of the checked profiles covering that country (profile country or GNL).",
+        "mailProfiles": "Recipient profiles",
+        "mailProfilesHint": "When none is chosen, profiles whose name contains \"reconciliation\" and \"bank\" are used (checked by default).",
+        "noCountry": "no country",
+        "recipients": "{{n}} recipient(s)"
       }
     },
     "bigquery": {

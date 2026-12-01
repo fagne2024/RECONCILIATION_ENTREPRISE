@@ -53,6 +53,14 @@ public class SharepointOpGu1ConfigEntity {
     @Column(name = "rattrapage_jours", nullable = false)
     private Integer rattrapageJours = 7;
 
+    /** Mail après chargement aux utilisateurs des profils destinataires couvrant le pays. */
+    @Column(name = "mail_actif", nullable = false)
+    private Boolean mailActif = true;
+
+    /** Profils destinataires (identifiants séparés par des virgules ; vide = profils « réconciliation banque »). */
+    @Column(name = "mail_profils", length = 500)
+    private String mailProfils;
+
     /** Lien du dossier racine (un sous-dossier par pays). */
     @Column(name = "folder_url", length = 2000)
     private String folderUrl;

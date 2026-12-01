@@ -108,6 +108,7 @@ public class SharepointOpGu1Service {
     private final EntrepriseWatchFolderService watchFolderService;
     private final BigQueryConfigRepository bigQueryConfigRepository;
     private final GraphClient graph;
+    private final OpGu1MailNotifier mailNotifier;
     private final SecretCipher cipher;
     private final JdbcTemplate jdbcTemplate;
     private final boolean schedulerEnabled;
@@ -131,6 +132,7 @@ public class SharepointOpGu1Service {
                                   EntrepriseWatchFolderService watchFolderService,
                                   BigQueryConfigRepository bigQueryConfigRepository,
                                   GraphClient graph,
+                                  OpGu1MailNotifier mailNotifier,
                                   SecretCipher cipher,
                                   JdbcTemplate jdbcTemplate,
                                   @Value("${sharepoint.sync.scheduler-enabled:true}") boolean schedulerEnabled) {
@@ -145,6 +147,7 @@ public class SharepointOpGu1Service {
         this.watchFolderService = watchFolderService;
         this.bigQueryConfigRepository = bigQueryConfigRepository;
         this.graph = graph;
+        this.mailNotifier = mailNotifier;
         this.cipher = cipher;
         this.jdbcTemplate = jdbcTemplate;
         this.schedulerEnabled = schedulerEnabled;
@@ -159,6 +162,7 @@ public class SharepointOpGu1Service {
 
     public record ConfigView(Long id, String libelle, boolean enabled, String heuresExecution,
                              Integer relanceMinutes, String relanceFin, int rattrapageJours,
+                             boolean mailActif, List<Long> mailProfils,
                              String folderUrl, String folderName, String filePattern,
                              String modelId, String modelName, boolean modelBancaire, String destination,
                              String envValue, boolean connexionPrete,
@@ -167,7 +171,8 @@ public class SharepointOpGu1Service {
                              LocalDateTime updatedAt, String updatedBy) {}
 
     public record ConfigRequest(String libelle, Boolean enabled, String heuresExecution, Integer relanceMinutes,
-                                String relanceFin, Integer rattrapageJours, String folderUrl, String folderName, String filePattern,
+                                String relanceFin, Integer rattrapageJours, Boolean mailActif, List<Long> mailProfils,
+                                String folderUrl, String folderName, String filePattern,
                                 String modelId, String envValue) {}
 
     /** Modèle proposé dans la liste de l'écran. */
@@ -186,7 +191,8 @@ public class SharepointOpGu1Service {
 
     /** Bilan d'une exécution (ou d'un test à blanc). */
     public record RunReport(Long configId, String libelle, String status, String dossier, String jour, String modele,
-                            String destination, List<CountryReport> pays, String message, boolean test) {}
+                            String destination, List<CountryReport> pays, String message, boolean test,
+                            List<String> notifications) {}
 
     // ======================================================== Configuration
 
@@ -214,6 +220,8 @@ public class SharepointOpGu1Service {
         c.setRelanceMinutes(src.getRelanceMinutes());
         c.setRelanceFin(src.getRelanceFin());
         c.setRattrapageJours(src.getRattrapageJours());
+        c.setMailActif(src.getMailActif());
+        c.setMailProfils(src.getMailProfils());
         c.setFolderUrl(src.getFolderUrl());
         c.setFolderName(src.getFolderName());
         c.setFilePattern(src.getFilePattern());
@@ -276,6 +284,12 @@ public class SharepointOpGu1Service {
         c.setRelanceMinutes(relance);
         c.setRelanceFin(fin);
         c.setRattrapageJours(rattrapage);
+        if (req.mailActif() != null) c.setMailActif(req.mailActif());
+        if (req.mailProfils() != null) {
+            String ids = OpGu1MailNotifier.formatIds(req.mailProfils());
+            if (ids != null && ids.length() > 500) throw new IllegalArgumentException("Trop de profils destinataires.");
+            c.setMailProfils(ids);
+        }
         c.setFolderUrl(url);
         c.setFilePattern(pattern);
         c.setFolderName(folderName);
@@ -315,7 +329,8 @@ public class SharepointOpGu1Service {
         AutoProcessingModel model = resolveModelOrNull(c.getModelId());
         boolean bank = model == null || model.isBankModel();
         return new ConfigView(c.getId(), c.getLibelle(), Boolean.TRUE.equals(c.getEnabled()), c.getHeuresExecution(),
-                c.getRelanceMinutes(), c.getRelanceFin(), rattrapage(c), c.getFolderUrl(), c.getFolderName(), c.getFilePattern(),
+                c.getRelanceMinutes(), c.getRelanceFin(), rattrapage(c), !Boolean.FALSE.equals(c.getMailActif()),
+                OpGu1MailNotifier.parseIds(c.getMailProfils()), c.getFolderUrl(), c.getFolderName(), c.getFilePattern(),
                 c.getModelId(), model == null ? null : model.getName(), bank,
                 bank ? DESTINATION_BANQUE : DESTINATION_DOSSIER, c.getEnvValue(), connexionPrete(),
                 c.getLastAutoRunAt(), next, c.getCompletLe(), schedulerEnabled, c.getLastRunAt(), c.getLastStatus(),
@@ -396,6 +411,7 @@ public class SharepointOpGu1Service {
                               String declencheur, String username, LocalDate day) {
         LocalDateTime start = LocalDateTime.now();
         List<CountryReport> countries = new ArrayList<>();
+        List<String> notifications = new ArrayList<>();
         String status = SharepointSyncRunEntity.STATUS_OK;
         String message;
         String dossier = null;
@@ -457,6 +473,10 @@ public class SharepointOpGu1Service {
                 c.setCompletLe(day);
             }
             message = summary(countries, day, dryRun);
+            if (!dryRun) {
+                notifications.addAll(mailNotifier.notify(c, modelName, model.isBankModel(), countries));
+                if (!notifications.isEmpty()) message = message + " ; " + String.join(" ", notifications);
+            }
         } catch (Exception e) {
             status = SharepointSyncRunEntity.STATUS_ERREUR;
             message = e instanceof GraphClient.GraphException || e instanceof IllegalArgumentException
@@ -491,7 +511,7 @@ public class SharepointOpGu1Service {
             }
         }
         return new RunReport(c.getId(), c.getLibelle(), status, dossier, day.toString(), modelName, destination,
-                countries, message, dryRun);
+                countries, message, dryRun, notifications);
     }
 
     /** Paramètres communs d'une exécution. */

@@ -87,6 +87,7 @@
             <tr>
               <th>{{ 'USR.table.user' | translate }}</th>
               <th>{{ 'USR.table.profile' | translate }}</th>
+              <th>{{ 'USR.table.countries' | translate }}</th>
               <th>{{ 'USR.table.status' | translate }}</th>
               <th>{{ 'USR.table.twofa' | translate }}</th>
               <th>{{ 'USR.table.lastLogin' | translate }}</th>
@@ -112,6 +113,11 @@
               <td>
                 <span class="pf" [class.no]="!user.profil">{{ user.profil?.nom || ('USR.card.noProfil' | translate) }}</span>
               </td>
+              <td class="pays-cell">
+                <span class="pc" *ngFor="let c of profilPaysCodes(user)" [title]="'USR.pays.fromProfile' | translate">{{ c }}</span>
+                <span class="pc own" *ngFor="let c of userPaysCodes(user)" [title]="'USR.pays.fromUser' | translate">{{ c }}</span>
+                <span class="muted" *ngIf="!profilPaysCodes(user).length && !userPaysCodes(user).length">—</span>
+              </td>
               <td>
                 <span class="stt" [class.off]="!isUserEnabled(user)">
                   <i></i>{{ isUserEnabled(user) ? ('USR.table.active' | translate) : ('USR.table.inactive' | translate) }}
@@ -136,13 +142,13 @@
             </tr>
 
             <tr *ngIf="isLoading">
-              <td colspan="6" class="empty-cell">
+              <td colspan="7" class="empty-cell">
                 <i class="fas fa-spinner fa-spin"></i> {{ 'MSG.loading' | translate }}
               </td>
             </tr>
 
             <tr *ngIf="!isLoading && filteredUsers.length === 0">
-              <td colspan="6" class="empty-cell">
+              <td colspan="7" class="empty-cell">
                 <div class="empty">
                   <i class="fas fa-user-slash"></i>
                   <p>{{ 'USR.empty.title' | translate }}</p>
@@ -238,6 +244,21 @@
         <option [ngValue]="noProfilValue">{{ 'USR.drawer.noneProfile' | translate }}</option>
         <option *ngFor="let profil of profils" [ngValue]="profil">{{ profil.nom }}</option>
       </select>
+    </div>
+
+    <div class="fg">
+      <label>{{ 'USR.pays.label' | translate }}</label>
+      <small class="fg-hint">
+        {{ 'USR.pays.hint' | translate }}
+        <ng-container *ngIf="drawerProfilPays.length"> {{ 'USR.pays.profileHas' | translate: { codes: drawerProfilPays.join(', ') } }}</ng-container>
+      </small>
+      <div class="pays-grid">
+        <label class="pays-opt" *ngFor="let p of allPays" [title]="p.nom">
+          <input type="checkbox" [checked]="isDrawerPays(p)" (change)="toggleDrawerPays(p, $any($event.target).checked)" />
+          <span>{{ p.code }}</span>
+          <small *ngIf="drawerProfilPays.includes(p.code)">{{ 'USR.pays.viaProfile' | translate }}</small>
+        </label>
+      </div>
     </div>
 
     <div class="fg" *ngIf="drawerMode === 'edit'">

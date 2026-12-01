@@ -24,6 +24,9 @@ public class PaysFilterService {
     
     @Autowired
     private ProfilPaysRepository profilPaysRepository;
+
+    @Autowired
+    private com.reconciliation.repository.UserPaysRepository userPaysRepository;
     
     @Autowired
     private PaysRepository paysRepository;
@@ -67,31 +70,27 @@ public class PaysFilterService {
                 return null;
             }
 
-            if (user.getProfil() == null || user.getProfil().getId() == null) {
-                log.debug("PaysFilter: sans profil {}", username);
+            // Vue pays = pays du profil + pays attribués à l'utilisateur (GNL = tous les pays)
+            java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
+            if (user.getProfil() != null && user.getProfil().getId() != null) {
+                for (ProfilPaysEntity pp : profilPaysRepository.findByProfilId(user.getProfil().getId())) {
+                    if (pp != null && pp.getPays() != null && pp.getPays().getCode() != null) codes.add(pp.getPays().getCode());
+                }
+            }
+            if (user.getId() != null) {
+                for (com.reconciliation.entity.UserPaysEntity up : userPaysRepository.findByUserId(user.getId())) {
+                    if (up != null && up.getPays() != null && up.getPays().getCode() != null) codes.add(up.getPays().getCode());
+                }
+            }
+            if (codes.isEmpty()) {
+                log.debug("PaysFilter: aucun pays (profil ni utilisateur) pour {}", username);
                 return new ArrayList<>();
             }
-
-            Long profilId = user.getProfil().getId();
-            List<ProfilPaysEntity> profilPays = profilPaysRepository.findByProfilId(profilId);
-
-            if (profilPays == null || profilPays.isEmpty()) {
-                log.debug("PaysFilter: aucun pays pour profil {}", profilId);
-                return new ArrayList<>();
-            }
-
-            boolean hasGNL = profilPays.stream()
-                .anyMatch(pp -> pp != null && pp.getPays() != null && "GNL".equals(pp.getPays().getCode()));
-
-            if (hasGNL) {
+            if (codes.contains("GNL")) {
                 log.debug("PaysFilter: GNL pour {}", username);
                 return null;
             }
-
-            List<String> paysCodes = profilPays.stream()
-                .filter(pp -> pp != null && pp.getPays() != null && pp.getPays().getCode() != null)
-                .map(pp -> pp.getPays().getCode())
-                .collect(Collectors.toList());
+            List<String> paysCodes = new ArrayList<>(codes);
 
             log.debug("PaysFilter: {} -> {}", username, paysCodes);
             return paysCodes;

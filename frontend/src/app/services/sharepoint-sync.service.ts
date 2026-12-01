@@ -112,6 +112,10 @@ export interface SharepointOpGu1Config {
   relanceFin: string | null;
   /** Jours antérieurs à J re-vérifiés à chaque exécution (0 = J seulement). */
   rattrapageJours: number;
+  /** Mail après chargement aux profils destinataires couvrant le pays. */
+  mailActif: boolean;
+  /** Profils destinataires (vide = profils « réconciliation banque »). */
+  mailProfils: number[];
   folderUrl: string | null;
   /** Dossier cherché dans le site du lien ; null = OPGU1. */
   folderName: string | null;
@@ -145,11 +149,27 @@ export interface SharepointOpGu1ConfigRequest {
   relanceFin: string | null;
   /** Jours antérieurs à J re-vérifiés à chaque exécution (0 = J seulement). */
   rattrapageJours: number;
+  /** Mail après chargement aux profils destinataires couvrant le pays. */
+  mailActif: boolean;
+  /** Profils destinataires (vide = profils « réconciliation banque »). */
+  mailProfils: number[];
   folderUrl: string | null;
   folderName: string | null;
   filePattern: string | null;
   modelId: string | null;
   envValue: string | null;
+}
+
+/** Profil proposé comme destinataire du mail après chargement. */
+export interface SharepointOpGu1ProfilOption {
+  id: number;
+  nom: string;
+  /** Codes pays du profil (GNL = tous les pays). */
+  pays: string[];
+  /** Utilisateurs actifs avec e-mail. */
+  destinataires: number;
+  /** Profil « réconciliation banque » utilisé quand aucun profil n'est choisi. */
+  parDefaut: boolean;
 }
 
 export interface SharepointOpGu1ModelOption {
@@ -199,6 +219,8 @@ export interface SharepointOpGu1RunReport {
   pays: SharepointOpGu1CountryReport[];
   message: string;
   test: boolean;
+  /** Bilan des mails envoyés (un par pays). */
+  notifications: string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -275,6 +297,10 @@ export class SharepointSyncService {
 
   deleteOpGu1(id: number): Observable<unknown> {
     return this.http.delete(`${this.apiUrl}/opgu1/${id}`);
+  }
+
+  opGu1Profils(): Observable<SharepointOpGu1ProfilOption[]> {
+    return this.http.get<SharepointOpGu1ProfilOption[]>(`${this.apiUrl}/opgu1/profils`);
   }
 
   opGu1Models(): Observable<SharepointOpGu1ModelOption[]> {

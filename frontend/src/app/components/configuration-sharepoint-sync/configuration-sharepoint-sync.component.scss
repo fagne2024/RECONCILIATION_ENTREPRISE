@@ -550,3 +550,29 @@
   border-color: var(--color-error-text);
   color: var(--color-error-text);
 }
+
+/* Profils destinataires du mail après chargement */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.fld .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+
+  input[type='checkbox'] {
+    width: auto;
+    margin: 0;
+  }
+
+  .muted {
+    margin-left: auto;
+    font-size: 12px;
+  }
+}

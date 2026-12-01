@@ -50,6 +50,32 @@ public class EmailService {
         return base + "/activate?token=" + token;
     }
 
+    /** URL d'une page de l'application (ex. « /banque »). */
+    public String getPageUrl(String path) {
+        String base = appUrl != null ? appUrl.trim() : "http://localhost:4200";
+        if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + (path == null ? "" : path);
+    }
+
+    /**
+     * Notification automatique (ex. chargement SharePoint terminé). Lève une exception si l'e-mail
+     * n'a pas pu partir (SMTP absent ou en erreur).
+     */
+    public void sendNotificationEmail(List<String> to, String subject, String body) {
+        if (fromEmail == null || fromEmail.trim().isEmpty()) {
+            printToConsole(String.join(", ", to), subject, body);
+            throw new IllegalStateException("SMTP non configuré (spring.mail.username vide) : copie imprimée dans la console du backend.");
+        }
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(fromEmail);
+        message.setTo(to.toArray(String[]::new));
+        message.setSubject(subject);
+        message.setText(body);
+        mailSender.send(message);
+    }
+
     /**
      * Envoie un e-mail de contrôle interne BO vs Partenaire (commentaire + accès application).
      */

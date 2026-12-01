@@ -698,6 +698,45 @@ public class UserController {
      * <p>{@code UserEntity} n'est pas annote {@code @TenantId} (le login est
      * global par username), le controle d'appartenance est donc assure ici.</p>
      */
+    @Autowired
+    private com.reconciliation.repository.UserPaysRepository userPaysRepository;
+
+    @Autowired
+    private com.reconciliation.repository.PaysRepository paysRepository;
+
+    /** Pays attribués directement à chaque utilisateur de l'entreprise (en plus de ceux du profil). */
+    @GetMapping("/pays")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<Long, List<com.reconciliation.entity.PaysEntity>>> getUsersPays() {
+        Map<Long, List<com.reconciliation.entity.PaysEntity>> out = new java.util.HashMap<>();
+        for (com.reconciliation.entity.UserPaysEntity up : userPaysRepository.findAll()) {
+            if (up.getPays() != null) out.computeIfAbsent(up.getUserId(), k -> new java.util.ArrayList<>()).add(up.getPays());
+        }
+        return ResponseEntity.ok(out);
+    }
+
+    /** Remplace les pays attribués à un utilisateur (liste vide = uniquement les pays du profil). */
+    @PutMapping("/{id}/pays")
+    @PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<?> setUserPays(@PathVariable Long id, @RequestBody List<Long> paysIds) {
+        Optional<UserEntity> user = userRepository.findById(id);
+        if (user.isEmpty() || !isSameTenant(user.get())) return ResponseEntity.notFound().build();
+        List<com.reconciliation.entity.PaysEntity> pays = new java.util.ArrayList<>();
+        for (Long paysId : new java.util.LinkedHashSet<>(paysIds == null ? List.<Long>of() : paysIds)) {
+            if (paysId == null) continue;
+            Optional<com.reconciliation.entity.PaysEntity> p = paysRepository.findById(paysId);
+            if (p.isEmpty()) return ResponseEntity.badRequest().body(Map.of("error", "Pays introuvable : " + paysId));
+            pays.add(p.get());
+        }
+        userPaysRepository.deleteByUserId(id);
+        userPaysRepository.flush();
+        for (com.reconciliation.entity.PaysEntity p : pays) {
+            userPaysRepository.save(new com.reconciliation.entity.UserPaysEntity(id, p));
+        }
+        return ResponseEntity.ok(pays);
+    }
+
     private boolean isSameTenant(UserEntity user) {
         Long tenant = TenantContext.get();
         return user != null && tenant != null && tenant.equals(user.getEntrepriseId());

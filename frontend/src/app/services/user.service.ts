@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { User } from '../models/user.model';
 import { Profil } from '../models/profil.model';
+import { Pays } from '../models/pays.model';
 
 @Injectable({
   providedIn: 'root'
@@ -18,6 +19,16 @@ export class UserService {
 
   getUserById(id: number): Observable<User> {
     return this.http.get<User>(`${this.apiUrl}/${id}`);
+  }
+
+  /** Pays attribués directement à chaque utilisateur (clé = id utilisateur), en plus de ceux du profil. */
+  getUsersPays(): Observable<Record<number, Pays[]>> {
+    return this.http.get<Record<number, Pays[]>>(`${this.apiUrl}/pays`);
+  }
+
+  /** Remplace les pays attribués à un utilisateur (liste vide = pays du profil uniquement). */
+  setUserPays(id: number, paysIds: number[]): Observable<Pays[]> {
+    return this.http.put<Pays[]>(`${this.apiUrl}/${id}/pays`, paysIds);
   }
 
   createUser(user: User): Observable<User> {

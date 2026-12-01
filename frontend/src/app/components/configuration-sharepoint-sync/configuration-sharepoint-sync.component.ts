@@ -5,7 +5,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, finalize, takeUntil } from 'rxjs';
 import {
   SharepointOpGu1Config,
-  SharepointOpGu1ModelOption,
+  SharepointOpGu1ModelOption, SharepointOpGu1ProfilOption,
   SharepointOpGu1RunReport,
   SharepointSourceReport,
   SharepointSyncConfig,
@@ -344,6 +344,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   opgu1Config: SharepointOpGu1Config | null = null;
   opgu1Form = this.emptyOpGu1Form();
   opgu1Models: SharepointOpGu1ModelOption[] = [];
+  opgu1Profils: SharepointOpGu1ProfilOption[] = [];
   opgu1History: SharepointSyncRun[] = [];
   opgu1Report: SharepointOpGu1RunReport | null = null;
   opgu1Loaded = false;
@@ -354,6 +355,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   private emptyOpGu1Form(libelle = 'OP GU1') {
     return {
       libelle, enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
+      mailActif: true, mailProfils: [] as number[],
       folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: ''
     };
   }
@@ -365,6 +367,13 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
         this.opgu1Loaded = true;
       },
       error: () => { this.opgu1Loaded = true; /* onglets facultatifs */ }
+    });
+    this.service.opGu1Profils().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.opgu1Profils = list || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { /* liste facultative */ }
     });
     this.service.opGu1Models().pipe(takeUntil(this.destroy$)).subscribe({
       next: list => {
@@ -405,6 +414,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       relanceMinutes: cfg.relanceMinutes ?? null,
       relanceFin: cfg.relanceFin || '18:00',
       rattrapageJours: cfg.rattrapageJours ?? 7,
+      mailActif: cfg.mailActif !== false,
+      mailProfils: [...(cfg.mailProfils || [])],
       folderUrl: cfg.folderUrl || '',
       folderName: cfg.folderName || '',
       filePattern: cfg.filePattern || '',
@@ -441,6 +452,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       relanceMinutes: f.relanceMinutes,
       relanceFin: f.relanceMinutes ? (f.relanceFin || null) : null,
       rattrapageJours: Math.max(0, Math.min(31, Math.round(Number(f.rattrapageJours) || 0))),
+      mailActif: f.mailActif,
+      mailProfils: f.mailProfils,
       folderUrl: f.folderUrl.trim() || null,
       folderName: f.folderName.trim() || null,
       filePattern: f.filePattern.trim() || null,
@@ -544,6 +557,20 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   relanceLabel(m: number | null): string {
     if (!m) return this.t('opgu1.retryNone');
     return m < 60 ? this.t('opgu1.retryMinutes', { n: m }) : this.t('opgu1.retryHours', { n: m / 60 });
+  }
+
+  /** Profil destinataire coché : choisi explicitement, ou par défaut quand aucun n'est choisi. */
+  isMailProfil(p: SharepointOpGu1ProfilOption): boolean {
+    const ids = this.opgu1Form.mailProfils;
+    return ids.length ? ids.includes(p.id) : p.parDefaut;
+  }
+
+  toggleMailProfil(p: SharepointOpGu1ProfilOption, checked: boolean): void {
+    const f = this.opgu1Form;
+    // Première modification : on part des profils par défaut affichés cochés
+    let ids = f.mailProfils.length ? [...f.mailProfils] : this.opgu1Profils.filter(x => x.parDefaut).map(x => x.id);
+    ids = checked ? Array.from(new Set([...ids, p.id])) : ids.filter(id => id !== p.id);
+    f.mailProfils = ids;
   }
 
   /** Dates yyyy-MM-dd affichées jj/MM, séparées par des virgules. */

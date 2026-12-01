@@ -34,8 +34,11 @@ public class SharepointSyncController {
 
     private final SharepointSyncService service;
     private final SharepointOpGu1Service opgu1;
+    private final com.reconciliation.service.sharepoint.OpGu1MailNotifier mailNotifier;
 
-    public SharepointSyncController(SharepointSyncService service, SharepointOpGu1Service opgu1) {
+    public SharepointSyncController(SharepointSyncService service, SharepointOpGu1Service opgu1,
+                                    com.reconciliation.service.sharepoint.OpGu1MailNotifier mailNotifier) {
+        this.mailNotifier = mailNotifier;
         this.service = service;
         this.opgu1 = opgu1;
     }
@@ -141,6 +144,12 @@ public class SharepointSyncController {
     }
 
     /** Modèles de traitement automatique proposés (modèle OPGU1 marqué par défaut). */
+    /** Profils proposés comme destinataires du mail après chargement. */
+    @GetMapping("/opgu1/profils")
+    public List<com.reconciliation.service.sharepoint.OpGu1MailNotifier.ProfilOption> opGu1Profils() {
+        return mailNotifier.profils();
+    }
+
     @GetMapping("/opgu1/modeles")
     public List<SharepointOpGu1Service.ModelOption> opGu1Models() {
         return opgu1.listModels();

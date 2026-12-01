@@ -6,6 +6,8 @@ import { UserService } from '../../services/user.service';
 import { User } from '../../models/user.model';
 import { Profil } from '../../models/profil.model';
 import { ProfilService } from '../../services/profil.service';
+import { PaysService } from '../../services/pays.service';
+import { Pays } from '../../models/pays.model';
 import { TwoFactorAuthService } from '../../services/two-factor-auth.service';
 import { PopupService } from '../../services/popup.service';
 import { I18nService } from '../../services/i18n/i18n.service';
@@ -52,6 +54,15 @@ export class UsersComponent implements OnInit {
   isSavingDrawer = false;
   /** Valeur ngValue de l'option « Aucun profil ». */
   readonly noProfilValue: any = undefined;
+  /** Pays attribués à l'utilisateur du tiroir (en plus de ceux du profil). */
+  drawerPaysIds: number[] = [];
+  /** Tous les pays (choix du tiroir). */
+  allPays: Pays[] = [];
+  /** Pays attribués directement à chaque utilisateur. */
+  usersPays: Record<number, Pays[]> = {};
+  /** Pays de chaque profil (affichage). */
+  profilPays: Record<number, string[]> = {};
+  private drawerOriginalPaysIds: number[] = [];
   private drawerOriginalActive = true;
   private drawerOriginal2FA = false;
 
@@ -60,6 +71,7 @@ export class UsersComponent implements OnInit {
   constructor(
     private userService: UserService,
     private profilService: ProfilService,
+    private paysService: PaysService,
     private twoFactorService: TwoFactorAuthService,
     private popupService: PopupService,
     private location: Location,
@@ -69,6 +81,7 @@ export class UsersComponent implements OnInit {
   ngOnInit(): void {
     this.loadUsers();
     this.loadProfils();
+    this.loadPays();
   }
 
   // ------------------------------------------------------------------
@@ -99,12 +112,69 @@ export class UsersComponent implements OnInit {
   }
 
   loadProfils(): void {
-    this.profilService.getProfils().subscribe(profils => this.profils = profils);
+    this.profilService.getProfils().subscribe(profils => {
+      this.profils = profils;
+      for (const p of profils) {
+        if (p.id == null) continue;
+        this.paysService.getPaysForProfil(p.id).subscribe({
+          next: list => this.profilPays = {
+            ...this.profilPays,
+            [p.id!]: (list || []).map(pp => pp.pays?.code).filter((c): c is string => !!c)
+          },
+          error: () => { /* affichage facultatif */ }
+        });
+      }
+    });
+  }
+
+  /** Pays (attribués à l'utilisateur) et liste complète des pays. */
+  loadPays(): void {
+    this.paysService.getPays().subscribe({
+      next: list => this.allPays = [...(list || [])].sort((a, b) => a.code.localeCompare(b.code)),
+      error: () => { /* liste facultative */ }
+    });
+    this.userService.getUsersPays().subscribe({
+      next: map => this.usersPays = map || {},
+      error: () => { /* affichage facultatif */ }
+    });
+  }
+
+  /** Codes pays attribués directement à l'utilisateur. */
+  userPaysCodes(user: User): string[] {
+    return user.id != null ? (this.usersPays[user.id] || []).map(p => p.code) : [];
+  }
+
+  /** Codes pays du profil de l'utilisateur. */
+  profilPaysCodes(user: User): string[] {
+    const id = user.profil?.id;
+    return id != null ? (this.profilPays[id] || []) : [];
+  }
+
+  /** Pays du profil choisi dans le tiroir (rappel). */
+  get drawerProfilPays(): string[] {
+    const id = this.drawerUser.profil?.id;
+    return id != null ? (this.profilPays[id] || []) : [];
+  }
+
+  isDrawerPays(p: Pays): boolean {
+    return p.id != null && this.drawerPaysIds.includes(p.id);
+  }
+
+  toggleDrawerPays(p: Pays, checked: boolean): void {
+    if (p.id == null) return;
+    this.drawerPaysIds = checked
+      ? Array.from(new Set([...this.drawerPaysIds, p.id]))
+      : this.drawerPaysIds.filter(id => id !== p.id);
+  }
+
+  private samePaysIds(a: number[], b: number[]): boolean {
+    return a.length === b.length && a.every(id => b.includes(id));
   }
 
   refresh(): void {
     this.loadUsers();
     this.loadProfils();
+    this.loadPays();
   }
 
   // ------------------------------------------------------------------
@@ -552,6 +622,8 @@ export class UsersComponent implements OnInit {
   openCreateDrawer(): void {
     this.drawerMode = 'create';
     this.drawerUser = { username: '', email: '', profil: undefined };
+    this.drawerPaysIds = [];
+    this.drawerOriginalPaysIds = [];
     this.drawerPassword = '';
     this.drawerActive = true;
     this.drawer2FA = false;
@@ -572,6 +644,9 @@ export class UsersComponent implements OnInit {
     this.drawer2FA = this.isUser2FA(user);
     this.drawerOriginalActive = this.drawerActive;
     this.drawerOriginal2FA = this.drawer2FA;
+    this.drawerPaysIds = (user.id != null ? (this.usersPays[user.id] || []) : [])
+      .map(p => p.id).filter((id): id is number => id != null);
+    this.drawerOriginalPaysIds = [...this.drawerPaysIds];
     this.drawerOpen = true;
   }
 
@@ -604,6 +679,9 @@ export class UsersComponent implements OnInit {
           if (this.drawer2FA) {
             await firstValueFrom(this.twoFactorService.activate2FA(created.username));
           }
+          if (this.drawerPaysIds.length) {
+            await firstValueFrom(this.userService.setUserPays(created.id, this.drawerPaysIds));
+          }
         }
         await this.popupService.showSuccess(I18nService.t('USR.msg.createSuccess'), I18nService.t('POPUP.success'));
       } else {
@@ -613,6 +691,9 @@ export class UsersComponent implements OnInit {
           payload.password = this.drawerPassword;
         }
         await firstValueFrom(this.userService.updateUser(id, payload));
+        if (!this.samePaysIds(this.drawerPaysIds, this.drawerOriginalPaysIds)) {
+          await firstValueFrom(this.userService.setUserPays(id, this.drawerPaysIds));
+        }
 
         if (this.drawerActive !== this.drawerOriginalActive) {
           await firstValueFrom(this.userService.setUserEnabled(id, this.drawerActive));
@@ -629,6 +710,7 @@ export class UsersComponent implements OnInit {
 
       this.closeDrawer();
       this.loadUsers();
+      this.loadPays();
     } catch (error: any) {
       const errorMsg = error?.error?.error || error?.message || I18nService.t('USR.msg.unknownError');
       await this.popupService.showError(

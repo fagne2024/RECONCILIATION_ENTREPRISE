@@ -8257,7 +8257,8 @@
       "twofaEnabled": "Activée",
       "twofaDisabled": "Désactivée",
       "actions": "Actions",
-      "addEmail": "Ajouter un email"
+      "addEmail": "Ajouter un email",
+      "countries": "Pays"
     },
     "lastLogin": {
       "today": "Aujourd'hui {{time}}",
@@ -8419,6 +8420,14 @@
     },
     "ui": {
       "id": "· ID {{p0}}"
+    },
+    "pays": {
+      "label": "Vue pays (en plus du profil)",
+      "hint": "Pays visibles par cet utilisateur en plus de ceux de son profil (GNL = tous les pays).",
+      "profileHas": "Son profil donne déjà : {{codes}}.",
+      "viaProfile": "profil",
+      "fromProfile": "Pays du profil",
+      "fromUser": "Pays attribué à l'utilisateur"
     }
   },
   "CFG": {
@@ -8846,7 +8855,13 @@
         "confirmRunFolder": "Traiter maintenant les fichiers du jour (et des jours antérieurs non chargés) et les déposer dans le dossier surveillé ? Les pays déjà chargés pour une date sont passés.",
         "catchUp": "Rattrapage (jours antérieurs)",
         "catchUpHint": "Chaque exécution part de J et re-vérifie les N jours précédents : les fichiers d'une date pas encore chargée pour un pays sont traités (0 = J seulement, 31 au plus).",
-        "missingDays": "Jours antérieurs sans fichier : {{jours}}"
+        "missingDays": "Jours antérieurs sans fichier : {{jours}}",
+        "mailOn": "Mail après chargement",
+        "mailHint": "Un mail par pays ayant reçu de nouvelles opérations, aux utilisateurs actifs des profils cochés qui couvrent ce pays (pays du profil ou GNL).",
+        "mailProfiles": "Profils destinataires",
+        "mailProfilesHint": "Sans choix, les profils dont le nom contient « réconciliation » et « banque » sont utilisés (cochés par défaut).",
+        "noCountry": "aucun pays",
+        "recipients": "{{n}} destinataire(s)"
       }
     },
     "bigquery": {
