@@ -10,6 +10,7 @@ import { saveAs } from 'file-saver';
 import { OperationService } from '../../services/operation.service';
 import { Operation } from '../../models/operation.model';
 import * as XLSX from 'xlsx';
+import { lireClasseurExcel } from '../../utils/xlsx-lecture-sure.util';
 import { MatSelect } from '@angular/material/select';
 import { Router, ActivatedRoute } from '@angular/router';
 import { EcartSoldeService } from '../../services/ecart-solde.service';
@@ -3555,7 +3556,7 @@ export class ComptesComponent implements OnInit, OnDestroy {
         reader.onload = () => {
             try {
                 const data = new Uint8Array(reader.result as ArrayBuffer);
-                const wb = XLSX.read(data, { type: 'array', cellDates: true });
+                const wb = lireClasseurExcel(data, { type: 'array', cellDates: true });
                 const ws = wb.Sheets[wb.SheetNames[0]];
                 const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
                 this.processSoldeBoBulkRows(json);

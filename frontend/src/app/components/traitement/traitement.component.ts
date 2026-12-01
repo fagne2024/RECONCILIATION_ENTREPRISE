@@ -53,6 +53,7 @@ import {
 import { AutoProcessingService, AutoProcessingModel } from '../../services/auto-processing.service';
 import * as Papa from 'papaparse';
 import * as XLSX from 'xlsx';
+import { lireClasseurExcel } from '../../utils/xlsx-lecture-sure.util';
 import { I18nService } from '../../services/i18n/i18n.service';
 
 /** Détail d'un fichier CSV du lot : ce qui a été détecté pour lui. */
@@ -2190,7 +2191,7 @@ End Sub`;
         cellFormula: false
       };
 
-      const workbook = XLSX.read(data, options);
+      const workbook = lireClasseurExcel(data, options);
       
       if (!workbook.Sheets || workbook.SheetNames.length === 0) {
         throw new Error(this.t('TRT.msg.noAccessibleSheet'));
@@ -3486,7 +3487,7 @@ End Sub`;
             cellText: false
           };
           const options = { ...defaultOptions, ...customOptions };
-          const workbook = XLSX.read(data, options);
+          const workbook = lireClasseurExcel(data, options);
           resolve(workbook);
         } catch (error) {
           reject(error);
@@ -5524,7 +5525,7 @@ End Sub`;
 
     if (lowerName.endsWith('.xls')) {
       const data = new Uint8Array(buffer);
-      const parsed = XLSX.read(data, {
+      const parsed = lireClasseurExcel(data, {
         type: 'array',
         cellDates: true,
         raw: true

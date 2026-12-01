@@ -5,6 +5,7 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { Subscription, firstValueFrom, filter } from 'rxjs';
 import * as ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
+import { lireClasseurExcel } from '../../utils/xlsx-lecture-sure.util';
 import { saveAs } from 'file-saver';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -3650,7 +3651,7 @@ export class CertificationSoldeComponent implements OnInit, AfterViewInit, OnDes
         : XLSX.read(text, { type: 'string' });
     } else {
       const buffer = await this.readFileAsArrayBuffer(file);
-      workbook = XLSX.read(new Uint8Array(buffer), { type: 'array', cellDates: true });
+      workbook = lireClasseurExcel(new Uint8Array(buffer), { type: 'array', cellDates: true });
     }
     const sheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[sheetName];

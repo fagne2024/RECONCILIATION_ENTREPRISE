@@ -50,6 +50,7 @@ import {
 } from '../../utils/date-format.util';
 import * as Papa from 'papaparse';
 import * as XLSX from 'xlsx';
+import { lireClasseurExcel } from '../../utils/xlsx-lecture-sure.util';
 import { Router, ActivatedRoute } from '@angular/router';
 import { AppStateService } from '../../services/app-state.service';
 import { ReconciliationFlowStateService, UploadFlowKind } from '../../services/reconciliation-flow-state.service';
@@ -4614,7 +4615,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         return new Promise((resolve, reject) => {
             setTimeout(() => {
                 try {
-                    resolve(XLSX.read(data, this.getAssistedXlsxReadOptions(fileSizeMB)));
+                    resolve(lireClasseurExcel(data, this.getAssistedXlsxReadOptions(fileSizeMB)));
                 } catch (error) {
                     reject(error);
                 }
@@ -8746,7 +8747,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 };
 
                 const data = new Uint8Array(e.target?.result as ArrayBuffer);
-                const workbook = XLSX.read(data, options);
+                const workbook = lireClasseurExcel(data, options);
                 const firstSheetName = workbook.SheetNames[0];
                 const worksheet = workbook.Sheets[firstSheetName];
                 
@@ -8991,7 +8992,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 cellFormula: false
             };
 
-            const workbook = XLSX.read(data, options);
+            const workbook = lireClasseurExcel(data, options);
             
             // Vérifier si les feuilles sont chargées
             if (!workbook.Sheets || workbook.SheetNames.length === 0) {
@@ -9132,7 +9133,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     bookSheets: true
                 };
 
-                const workbook = XLSX.read(data, minimalOptions);
+                const workbook = lireClasseurExcel(data, minimalOptions);
                 
                 if (!workbook.Sheets || workbook.SheetNames.length === 0) {
                     throw new Error(I18nService.t('FU.msg.aucuneFeuilleChargeeEnFallback'));
@@ -9272,7 +9273,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
 
             for (const approach of approaches) {
                 try {
-                    const workbook = XLSX.read(data, approach.options);
+                    const workbook = lireClasseurExcel(data, approach.options);
                     
                     
                     if (workbook.Sheets && workbook.SheetNames.length > 0) {
