@@ -65,21 +65,35 @@ public class PaysFilterService {
                 }
             }
 
+            // Cloisonnement par utilisateur : les pays attribués à l'utilisateur remplacent ceux de son profil
+            List<String> paysUtilisateur = new ArrayList<>();
+            if (user.getId() != null) {
+                for (com.reconciliation.entity.UserPaysEntity up : userPaysRepository.findByUserId(user.getId())) {
+                    if (up != null && up.getPays() != null && up.getPays().getCode() != null
+                            && !paysUtilisateur.contains(up.getPays().getCode())) {
+                        paysUtilisateur.add(up.getPays().getCode());
+                    }
+                }
+            }
+            if (!paysUtilisateur.isEmpty()) {
+                if (paysUtilisateur.contains("GNL")) {
+                    log.debug("PaysFilter: GNL (utilisateur) pour {}", username);
+                    return null;
+                }
+                log.debug("PaysFilter: pays de l'utilisateur {} -> {}", username, paysUtilisateur);
+                return paysUtilisateur;
+            }
+
             if (hasGlobalAccessForControleInterneModule(username)) {
                 log.debug("PaysFilter: contrôle interne BO vs Partenaire, tous les pays pour {}", username);
                 return null;
             }
 
-            // Vue pays = pays du profil + pays attribués à l'utilisateur (GNL = tous les pays)
+            // Pas de pays sur l'utilisateur : pays de son profil (GNL = tous les pays)
             java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
             if (user.getProfil() != null && user.getProfil().getId() != null) {
                 for (ProfilPaysEntity pp : profilPaysRepository.findByProfilId(user.getProfil().getId())) {
                     if (pp != null && pp.getPays() != null && pp.getPays().getCode() != null) codes.add(pp.getPays().getCode());
-                }
-            }
-            if (user.getId() != null) {
-                for (com.reconciliation.entity.UserPaysEntity up : userPaysRepository.findByUserId(user.getId())) {
-                    if (up != null && up.getPays() != null && up.getPays().getCode() != null) codes.add(up.getPays().getCode());
                 }
             }
             if (codes.isEmpty()) {

@@ -21,7 +21,8 @@ import java.util.*;
 /**
  * Mail envoyé après un chargement d'un onglet SharePoint (OP GU1 et copies) : un mail par pays ayant
  * reçu de nouvelles lignes, aux utilisateurs actifs (avec e-mail) dont le profil fait partie des profils
- * destinataires de l'onglet et couvre ce pays (pays du profil, ou GNL = tous les pays).
+ * destinataires de l'onglet et dont la vue pays couvre ce pays : pays attribués à l'utilisateur s'il en a
+ * (cloisonnement), sinon pays du profil (GNL = tous les pays).
  *
  * <p>Sans profil choisi, les profils dont le nom contient « réconciliation » et « banque » sont utilisés.</p>
  */
@@ -111,8 +112,9 @@ public class OpGu1MailNotifier {
             for (ProfilEntity p : profils) {
                 boolean profilCouvre = covers(paysOf(p.getId()), pays);
                 for (UserEntity u : users(p.getId())) {
-                    // Vue pays de l'utilisateur = pays du profil + pays attribués à l'utilisateur
-                    if (profilCouvre || covers(userPays(u.getId()), pays)) to.add(u.getEmail().trim());
+                    // Vue pays de l'utilisateur : ses pays s'il en a (cloisonnement), sinon ceux du profil
+                    List<String> propres = userPays(u.getId());
+                    if (propres.isEmpty() ? profilCouvre : covers(propres, pays)) to.add(u.getEmail().trim());
                 }
             }
             if (to.isEmpty()) {

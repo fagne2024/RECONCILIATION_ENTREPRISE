@@ -22,7 +22,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
-/** Vue pays d'un utilisateur = pays de son profil + pays qui lui sont attribués (GNL = tous). */
+/** Vue pays d'un utilisateur : ses pays s'il en a (cloisonnement), sinon ceux de son profil (GNL = tous). */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class PaysFilterUserPaysTest {
@@ -35,13 +35,19 @@ class PaysFilterUserPaysTest {
     @InjectMocks private PaysFilterService service;
 
     @Test
-    void unionProfilEtUtilisateur() {
+    void paysUtilisateurCloisonnentLeProfil() {
         user("u1", 1L, 10L);
-        when(profilPaysRepository.findByProfilId(10L)).thenReturn(List.of(pp("SN")));
+        // Profil GNL (tous les pays) mais utilisateur limité au Cameroun
+        when(profilPaysRepository.findByProfilId(10L)).thenReturn(List.of(pp("GNL")));
         when(userPaysRepository.findByUserId(1L)).thenReturn(List.of(new UserPaysEntity(1L, pays("CM"))));
-        assertEquals(List.of("SN", "CM"), service.getAllowedPaysCodes("u1"));
+        assertEquals(List.of("CM"), service.getAllowedPaysCodes("u1"));
         assertTrue(service.canAccessPays("u1", "CM"));
-        assertFalse(service.canAccessPays("u1", "GA"));
+        assertFalse(service.canAccessPays("u1", "SN"));
+
+        // Sans pays sur l'utilisateur : ceux du profil
+        when(profilPaysRepository.findByProfilId(10L)).thenReturn(List.of(pp("SN"), pp("CM")));
+        when(userPaysRepository.findByUserId(1L)).thenReturn(List.of());
+        assertEquals(List.of("SN", "CM"), service.getAllowedPaysCodes("u1"));
     }
 
     @Test

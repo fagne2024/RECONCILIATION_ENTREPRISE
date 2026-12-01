@@ -55,7 +55,11 @@ class OpGu1MailNotifierTest {
         when(users.findByProfilId(3L)).thenReturn(List.of(cmAvecSn, user("e@x.com", true)));
         // Pays attribué à l'utilisateur en plus de son profil
         when(userPays.findByUserId(40L)).thenReturn(List.of(new com.reconciliation.entity.UserPaysEntity(40L, pays("SN"))));
-        when(users.findByProfilId(1L)).thenReturn(List.of(user("a@x.com", true), user("b@x.com", false), user(null, true)));
+        UserEntity snCloisonneGa = user("f@x.com", true);
+        snCloisonneGa.setId(41L);
+        // Profil SN mais utilisateur cloisonné au Gabon : pas de mail SN
+        when(userPays.findByUserId(41L)).thenReturn(List.of(new com.reconciliation.entity.UserPaysEntity(41L, pays("GA"))));
+        when(users.findByProfilId(1L)).thenReturn(List.of(user("a@x.com", true), user("b@x.com", false), user(null, true), snCloisonneGa));
         when(users.findByProfilId(2L)).thenReturn(List.of(user("c@x.com", true)));
         when(mail.getPageUrl("/banque")).thenReturn("https://app/banque");
 

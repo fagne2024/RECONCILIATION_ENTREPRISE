@@ -8422,12 +8422,12 @@
       "id": "· ID {{p0}}"
     },
     "pays": {
-      "label": "Country view (in addition to the profile)",
-      "hint": "Countries visible to this user in addition to those of their profile (GNL = all countries).",
-      "profileHas": "Their profile already gives: {{codes}}.",
+      "label": "User countries (restriction)",
+      "hint": "If countries are checked, the user only sees these countries: they replace those of their profile (GNL = all countries). None checked: the profile's country view applies.",
+      "profileHas": "Profile countries: {{codes}}.",
       "viaProfile": "profile",
       "fromProfile": "Profile country",
-      "fromUser": "Country assigned to the user",
+      "fromUser": "User countries (replace the profile ones)",
       "search": "Search among {{n}} countries…",
       "all": "All",
       "none": "None",
