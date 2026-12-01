@@ -5233,17 +5233,23 @@ export class BanqueComponent implements OnInit {
     dateDebut: string;
     dateFin: string;
     /** Filtres d'affichage des résultats (vide = tout) ; la validation ne porte que sur les lignes filtrées. */
+    filtrePays: string[];
     filtreAgences: string[];
     filtreBanques: string[];
   } = { visible: false, step: 'types', types: [], type: '', result: null, applying: false, message: '', dateDebut: '', dateFin: '',
-        filtreAgences: [], filtreBanques: [] };
+        filtrePays: [], filtreAgences: [], filtreBanques: [] };
   /** Texte de recherche des listes de filtres du pop-up Check (comme les filtres de la liste des opérations). */
+  checkPaysSearch = '';
   checkAgenceSearch = '';
   checkBanqueSearch = '';
 
   /** Valeur spéciale du filtre banque : lignes sans banque (écarts). */
   readonly CHECK_SANS_BANQUE = '__SANS_BANQUE__';
-  /** Agences et banques présentes dans le résultat du check (opérations + suivi), pour les filtres. */
+  /**
+   * Pays, agences et banques présents dans le résultat du check (opérations + suivi), pour les filtres.
+   * Le backend ne renvoie que les pays visibles de l'utilisateur : un utilisateur du ML ne voit que le ML.
+   */
+  checkPays: string[] = [];
   checkAgences: string[] = [];
   checkBanques: string[] = [];
   checkHasSansBanque = false;
@@ -5255,7 +5261,23 @@ export class BanqueComponent implements OnInit {
   }
 
   get checkFiltresActifs(): boolean {
-    return this.checkPopup.filtreAgences.length > 0 || this.checkPopup.filtreBanques.length > 0;
+    return this.checkPopup.filtrePays.length > 0 || this.checkPopup.filtreAgences.length > 0
+      || this.checkPopup.filtreBanques.length > 0;
+  }
+
+  /** Libellé d'un code pays du check : « ML — Mali » si le nom est connu. */
+  checkPaysLabel(code: string | null | undefined): string {
+    const c = (code || '').trim();
+    if (!c) return '—';
+    const nom = this.paysCodeToName?.[c] || this.paysCodeToName?.[c.toUpperCase()];
+    return nom && nom.toUpperCase() !== c.toUpperCase() ? `${c} — ${nom}` : c;
+  }
+
+  get checkPaysFiltered(): string[] {
+    const q = (this.checkPaysSearch || '').trim().toLowerCase();
+    if (!q) return this.checkPays;
+    return this.checkPays.filter(p => this.checkPopup.filtrePays.includes(p)
+      || this.checkPaysLabel(p).toLowerCase().includes(q));
   }
 
   get checkAgenceFiltered(): string[] {
@@ -5272,9 +5294,11 @@ export class BanqueComponent implements OnInit {
       && (!(this.checkBanqueSearch || '').trim() || this.checkPopup.filtreBanques.includes(this.CHECK_SANS_BANQUE));
   }
 
-  private checkLigneVisible(agence: string | null | undefined, banque: string | null | undefined): boolean {
-    const { filtreAgences, filtreBanques } = this.checkPopup;
+  private checkLigneVisible(agence: string | null | undefined, banque: string | null | undefined,
+                            pays: string | null | undefined): boolean {
+    const { filtrePays, filtreAgences, filtreBanques } = this.checkPopup;
     const norm = (v: string | null | undefined) => (v || '').trim().toUpperCase();
+    if (filtrePays.length && !filtrePays.some(p => norm(p) === norm(pays))) return false;
     if (filtreAgences.length && !filtreAgences.some(a => norm(a) === norm(agence))) return false;
     if (filtreBanques.length) {
       const b = norm(banque);
@@ -5286,12 +5310,12 @@ export class BanqueComponent implements OnInit {
 
   /** Lignes d'opérations du check après filtres agence / banque. */
   get checkFilteredRows(): OperationCheckRow[] {
-    return (this.checkPopup.result?.rows ?? []).filter(r => this.checkLigneVisible(r.agence, r.banque));
+    return (this.checkPopup.result?.rows ?? []).filter(r => this.checkLigneVisible(r.agence, r.banque, r.pays));
   }
 
   /** Lignes du suivi compense du check après filtres agence / banque. */
   get checkFilteredSuiviRows(): OperationCheckSuiviRow[] {
-    return (this.checkPopup.result?.suiviRows ?? []).filter(s => this.checkLigneVisible(s.agence, s.banque));
+    return (this.checkPopup.result?.suiviRows ?? []).filter(s => this.checkLigneVisible(s.agence, s.banque, s.pays));
   }
 
   get checkFilteredSuiviSansOperation(): number {
@@ -5306,6 +5330,7 @@ export class BanqueComponent implements OnInit {
   /** Recalcule les listes des filtres ; les valeurs cochées qui ont disparu sont retirées. */
   private refreshCheckFilterOptions(): void {
     const r = this.checkPopup.result;
+    const pays = new Map<string, string>();
     const agences = new Map<string, string>();
     const banques = new Map<string, string>();
     let sansBanque = false;
@@ -5314,24 +5339,27 @@ export class BanqueComponent implements OnInit {
       if (t && !m.has(t.toUpperCase())) m.set(t.toUpperCase(), t);
     };
     for (const row of r?.rows ?? []) {
-      add(agences, row.agence); add(banques, row.banque);
+      add(pays, row.pays); add(agences, row.agence); add(banques, row.banque);
       if (!(row.banque || '').trim()) sansBanque = true;
     }
     for (const s of r?.suiviRows ?? []) {
-      add(agences, s.agence); add(banques, s.banque);
+      add(pays, s.pays); add(agences, s.agence); add(banques, s.banque);
       if (!(s.banque || '').trim()) sansBanque = true;
     }
     const tri = (m: Map<string, string>) => [...m.values()].sort((a, b) => a.localeCompare(b, 'fr'));
+    this.checkPays = tri(pays);
     this.checkAgences = tri(agences);
     this.checkBanques = tri(banques);
     this.checkHasSansBanque = sansBanque;
+    this.checkPopup.filtrePays = this.checkPopup.filtrePays.filter(p => pays.has(p.trim().toUpperCase()));
     this.checkPopup.filtreAgences = this.checkPopup.filtreAgences.filter(a => agences.has(a.trim().toUpperCase()));
     this.checkPopup.filtreBanques = this.checkPopup.filtreBanques.filter(b =>
       b === this.CHECK_SANS_BANQUE ? sansBanque : banques.has(b.trim().toUpperCase()));
   }
 
   clearCheckFilters(): void {
-    this.checkPopup = { ...this.checkPopup, filtreAgences: [], filtreBanques: [] };
+    this.checkPopup = { ...this.checkPopup, filtrePays: [], filtreAgences: [], filtreBanques: [] };
+    this.checkPaysSearch = '';
     this.checkAgenceSearch = '';
     this.checkBanqueSearch = '';
   }
@@ -5364,12 +5392,13 @@ export class BanqueComponent implements OnInit {
 
   runCheck(type: string): void {
     if (!type || this.checkDatesInvalides) return;
-    // Les filtres agence / banque sont conservés à l'actualisation du même type, effacés sinon.
+    // Les filtres pays / agence / banque sont conservés à l'actualisation du même type, effacés sinon.
     const memeType = type === this.checkPopup.type;
     this.checkPopup = { ...this.checkPopup, step: 'loading', type, result: null, message: '',
+      filtrePays: memeType ? this.checkPopup.filtrePays : [],
       filtreAgences: memeType ? this.checkPopup.filtreAgences : [],
       filtreBanques: memeType ? this.checkPopup.filtreBanques : [] };
-    if (!memeType) { this.checkAgenceSearch = ''; this.checkBanqueSearch = ''; }
+    if (!memeType) { this.checkPaysSearch = ''; this.checkAgenceSearch = ''; this.checkBanqueSearch = ''; }
     const { dateDebut, dateFin } = this.checkPopup;
     this.operationBancaireService.check(type, dateDebut || undefined, dateFin || undefined).subscribe({
       next: (result) => {

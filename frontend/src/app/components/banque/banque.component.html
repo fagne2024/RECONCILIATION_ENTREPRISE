@@ -2708,8 +2708,21 @@
       <p class="text-danger" *ngIf="checkPopup.step === 'error'">{{ checkPopup.message }}</p>
 
       <ng-container *ngIf="checkPopup.step === 'results' && checkPopup.result as r">
-        <!-- Filtres d'affichage : agence et banque (opérations + suivi compense) -->
+        <!-- Filtres d'affichage : pays, agence et banque (opérations + suivi compense).
+             Les pays proposés sont ceux visibles par l'utilisateur (cloisonnement côté serveur). -->
         <div class="check-dates check-filters">
+          <div class="check-dates__field check-filter">
+            <span>{{ 'TBL.ui.checkFiltrePays' | translate }}</span>
+            <mat-form-field appearance="fill" class="bq-multi-filter">
+              <mat-select placeholder="{{ 'TBL.ui.checkTousLesPays' | translate }}" [(ngModel)]="checkPopup.filtrePays" multiple
+                          [attr.aria-label]="'TBL.ui.checkFiltrePays' | translate">
+                <mat-option>
+                  <ngx-mat-select-search [(ngModel)]="checkPaysSearch" [placeholderLabel]="'SEARCH.country' | translate" [noEntriesFoundLabel]="'SEARCH.noResult' | translate"></ngx-mat-select-search>
+                </mat-option>
+                <mat-option *ngFor="let p of checkPaysFiltered" [value]="p">{{ checkPaysLabel(p) }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
           <div class="check-dates__field check-filter">
             <span>{{ 'TBL.ui.checkFiltreAgence' | translate }}</span>
             <mat-form-field appearance="fill" class="bq-multi-filter">
@@ -2760,11 +2773,12 @@
         <div class="check-table-wrap">
           <table class="check-table">
             <thead>
-              <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th><th>{{ 'TBL.ticketId' | translate }}</th></tr>
+              <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.country' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th><th>{{ 'TBL.ticketId' | translate }}</th></tr>
             </thead>
             <tbody>
               <tr *ngFor="let row of checkFilteredRows" [class.check-row-ko]="row.status !== 'MATCH'">
                 <td>{{ row.dateOperation }}</td>
+                <td>{{ row.pays || '—' }}</td>
                 <td>{{ row.agence }}</td>
                 <td class="num">{{ row.montant | number:'1.0-2' }}</td>
                 <td>
@@ -2776,8 +2790,8 @@
                 <td>{{ row.reference || '—' }}</td>
                 <td>{{ row.idGlpi || '—' }}</td>
               </tr>
-              <tr *ngIf="r.rows.length === 0"><td colspan="7" class="muted">{{ 'TBL.ui.aucuneOperationDeCeType' | translate }}</td></tr>
-              <tr *ngIf="r.rows.length > 0 && checkFilteredRows.length === 0"><td colspan="7" class="muted">{{ 'TBL.ui.checkAucuneLigneFiltre' | translate }}</td></tr>
+              <tr *ngIf="r.rows.length === 0"><td colspan="8" class="muted">{{ 'TBL.ui.aucuneOperationDeCeType' | translate }}</td></tr>
+              <tr *ngIf="r.rows.length > 0 && checkFilteredRows.length === 0"><td colspan="8" class="muted">{{ 'TBL.ui.checkAucuneLigneFiltre' | translate }}</td></tr>
             </tbody>
           </table>
         </div>
@@ -2788,11 +2802,12 @@
           <div class="check-table-wrap">
             <table class="check-table">
               <thead>
-                <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th><th>{{ 'TBL.ticketId' | translate }}</th></tr>
+                <tr><th>{{ 'TBL.date' | translate }}</th><th>{{ 'TBL.country' | translate }}</th><th>{{ 'TBL.agency' | translate }}</th><th>{{ 'TBL.amount' | translate }}</th><th>{{ 'TBL.status' | translate }}</th><th>{{ 'TBL.bank' | translate }}</th><th>{{ 'TBL.labelNarration' | translate }}</th><th>{{ 'TBL.ticketId' | translate }}</th></tr>
               </thead>
               <tbody>
                 <tr *ngFor="let s of checkFilteredSuiviRows" [class.check-row-ko]="s.status === 'SANS_OPERATION'">
                   <td>{{ s.dateOperation }}</td>
+                  <td>{{ s.pays || '—' }}</td>
                   <td>{{ s.agence || '—' }}</td>
                   <td class="num">{{ s.montant | number:'1.0-2' }}</td>
                   <td>
@@ -2804,8 +2819,8 @@
                   <td>{{ s.reference || '—' }}</td>
                   <td>{{ s.idGlpi || '—' }}</td>
                 </tr>
-                <tr *ngIf="r.suiviRows.length === 0"><td colspan="7" class="muted">{{ 'TBL.ui.checkAucunSuiviSurLaPeriode' | translate }}</td></tr>
-                <tr *ngIf="r.suiviRows.length > 0 && checkFilteredSuiviRows.length === 0"><td colspan="7" class="muted">{{ 'TBL.ui.checkAucuneLigneFiltre' | translate }}</td></tr>
+                <tr *ngIf="r.suiviRows.length === 0"><td colspan="8" class="muted">{{ 'TBL.ui.checkAucunSuiviSurLaPeriode' | translate }}</td></tr>
+                <tr *ngIf="r.suiviRows.length > 0 && checkFilteredSuiviRows.length === 0"><td colspan="8" class="muted">{{ 'TBL.ui.checkAucuneLigneFiltre' | translate }}</td></tr>
               </tbody>
             </table>
           </div>

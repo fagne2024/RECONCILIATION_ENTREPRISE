@@ -4750,6 +4750,8 @@
       "checkDateFin": "End date",
       "checkActualiser": "Refresh",
       "checkToutesLesDates": "All dates",
+      "checkFiltrePays": "Country",
+      "checkTousLesPays": "All countries",
       "checkFiltreAgence": "Branch",
       "checkFiltreBanque": "Bank",
       "checkToutesLesAgences": "All branches",

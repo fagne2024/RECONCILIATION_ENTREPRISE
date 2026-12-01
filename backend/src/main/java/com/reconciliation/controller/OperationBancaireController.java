@@ -373,14 +373,15 @@ public class OperationBancaireController {
         if (debut != null && fin != null && fin.isBefore(debut)) {
             return ResponseEntity.badRequest().body(java.util.Map.of("message", "La date de fin précède la date de début"));
         }
-        return ResponseEntity.ok(checkService.check(type, debut, fin));
+        // Cloisonnement : seules les données des pays visibles de l'utilisateur (null = tous les pays).
+        return ResponseEntity.ok(checkService.check(type, debut, fin, paysVisiblesUtilisateur()));
     }
 
     /** Validation des seules correspondances de compensation : banque et référence reportées. */
     @PostMapping("/check/apply")
     public ResponseEntity<java.util.Map<String, Object>> applyCheck(
             @RequestBody List<com.reconciliation.service.OperationBancaireCheckService.ApplyItem> items) {
-        int updated = checkService.apply(items);
+        int updated = checkService.apply(items, paysVisiblesUtilisateur());
         return ResponseEntity.ok(java.util.Map.of("updated", updated));
     }
 
@@ -422,6 +423,19 @@ public class OperationBancaireController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
+    }
+
+    @Autowired
+    private com.reconciliation.service.PaysFilterService paysFilterService;
+
+    /**
+     * Pays visibles de l'utilisateur connecté (codes) ; null = tous les pays (GNL / admin).
+     * Sans utilisateur identifié : aucun pays (fail-closed).
+     */
+    private List<String> paysVisiblesUtilisateur() {
+        String username = RequestContextUtil.getUsernameFromRequest();
+        if (username == null || username.isBlank()) return java.util.List.of();
+        return paysFilterService.getAllowedPaysCodes(username);
     }
 }
 

@@ -39,10 +39,13 @@ public class OperationBancaireCheckService {
     private ReleveBancaireRepository releveRepository;
     @Autowired
     private OperationBancaireAuditService auditService;
+    @Autowired
+    private com.reconciliation.repository.PaysRepository paysRepository;
 
+    /** {@code pays} : code pays de l'opération (nom ramené au code), null si inconnu. */
     public record CheckRow(Long operationId, String dateOperation, String agence, Double montant,
                            String typeOperation, String status, String banque, String reference,
-                           String idGlpi) {}
+                           String idGlpi, String pays) {}
 
     /**
      * Ligne de suivi compense OP de la période. {@code status} : MATCH (rapprochée d'une opération
@@ -50,7 +53,7 @@ public class OperationBancaireCheckService {
      * validée par un check précédent : elle n'est plus candidate).
      */
     public record SuiviRow(Long id, String dateOperation, String agence, Double montant, String banque,
-                           String reference, String idGlpi, String status, Long operationId) {}
+                           String reference, String idGlpi, String status, Long operationId, String pays) {}
 
     /**
      * {@code suiviTotal} / {@code suiviNonRapproches} / {@code suiviRows} : lignes de suivi compense
@@ -71,19 +74,40 @@ public class OperationBancaireCheckService {
     }
 
     public CheckResult check(String type) {
-        return check(type, null, null);
+        return check(type, null, null, null);
+    }
+
+    public CheckResult check(String type, LocalDate dateDebut, LocalDate dateFin) {
+        return check(type, dateDebut, dateFin, null);
     }
 
     /**
      * Check limité aux opérations dont la date est dans [dateDebut, dateFin] (bornes incluses,
      * null = sans borne). La même plage s'applique aux lignes de suivi compense candidates ;
      * les lignes de relevé restent toutes candidates.
+     *
+     * <p>{@code allowedPays} : pays visibles de l'utilisateur (codes ; null = tous les pays). Les
+     * opérations, lignes de suivi compense et lignes de relevé d'un autre pays (ou sans pays connu)
+     * sont écartées : un utilisateur du ML ne voit et ne rapproche que des données du ML.</p>
      */
-    public CheckResult check(String type, LocalDate dateDebut, LocalDate dateFin) {
+    public CheckResult check(String type, LocalDate dateDebut, LocalDate dateFin, Collection<String> allowedPays) {
         boolean compensation = isCompensation(type);
         boolean filtreDates = dateDebut != null || dateFin != null;
+        Map<String, String> codeParNom = codesParNomPays();
+        Set<String> allowed = allowedCodes(allowedPays, codeParNom);
+        if (allowed != null && allowed.isEmpty()) {
+            // Aucun pays visible : rien à contrôler.
+            return compensation
+                    ? new CheckResult(type, true, 0, 0, 0, List.of(), 0, 0, List.of())
+                    : new CheckResult(type, false, 0, 0, 0, List.of(), null, null, null);
+        }
+        List<OperationBancaireEntity> allOps = operationRepository.findAll();
+        Map<Long, String> paysParOperation = new HashMap<>();
+        for (OperationBancaireEntity op : allOps) {
+            paysParOperation.put(op.getId(), paysOperation(op, codeParNom));
+        }
         List<OperationBancaireEntity> ops = new ArrayList<>();
-        for (OperationBancaireEntity op : operationRepository.findAll()) {
+        for (OperationBancaireEntity op : allOps) {
             // Une opération déjà validée par un check ne réapparaît plus.
             if (type == null || !type.equals(op.getTypeOperation()) || Boolean.TRUE.equals(op.getCheckValide())) {
                 continue;
@@ -92,21 +116,69 @@ public class OperationBancaireCheckService {
                     dateDebut, dateFin)) {
                 continue;
             }
+            if (!visible(paysParOperation.get(op.getId()), allowed)) {
+                continue;
+            }
             ops.add(op);
         }
         ops.sort(Comparator.comparing(OperationBancaireEntity::getDateOperation,
                 Comparator.nullsLast(Comparator.naturalOrder())));
 
         if (compensation) {
-            CompenseMatch m = checkCompense(ops, dateDebut, dateFin);
+            CompenseMatch m = checkCompense(ops, allOps, paysParOperation, codeParNom, allowed, dateDebut, dateFin);
             int matched = (int) m.rows().stream().filter(r -> "MATCH".equals(r.status())).count();
             int sansOperation = (int) m.suiviRows().stream().filter(r -> "SANS_OPERATION".equals(r.status())).count();
             return new CheckResult(type, true, m.rows().size(), matched, m.rows().size() - matched, m.rows(),
                     m.suiviRows().size(), sansOperation, m.suiviRows());
         }
-        List<CheckRow> rows = checkReleve(ops);
+        List<CheckRow> rows = checkReleve(ops, paysParOperation, codeParNom, allowed);
         int matched = (int) rows.stream().filter(r -> "MATCH".equals(r.status())).count();
         return new CheckResult(type, false, rows.size(), matched, rows.size() - matched, rows, null, null, null);
+    }
+
+    /** Vrai si l'opération est dans un pays visible de l'utilisateur (null = tous les pays). */
+    public boolean isPaysVisible(OperationBancaireEntity op, Collection<String> allowedPays) {
+        Map<String, String> codeParNom = codesParNomPays();
+        return visible(paysOperation(op, codeParNom), allowedCodes(allowedPays, codeParNom));
+    }
+
+    /** Correspondance nom de pays normalisé (et code) → code, d'après le référentiel des pays. */
+    private Map<String, String> codesParNomPays() {
+        Map<String, String> m = new HashMap<>();
+        for (com.reconciliation.entity.PaysEntity p : paysRepository.findAll()) {
+            if (p.getCode() == null || p.getCode().isBlank()) continue;
+            String code = p.getCode().trim().toUpperCase(Locale.ROOT);
+            m.put(normalize(code), code);
+            if (p.getNom() != null && !p.getNom().isBlank()) m.putIfAbsent(normalize(p.getNom()), code);
+        }
+        return m;
+    }
+
+    /** Code pays d'une valeur (code ou nom) ; valeur en majuscules si absente du référentiel ; null si vide. */
+    private static String codePays(String valeur, Map<String, String> codeParNom) {
+        if (valeur == null || valeur.isBlank()) return null;
+        String n = normalize(valeur);
+        return codeParNom.getOrDefault(n, n);
+    }
+
+    private static String paysOperation(OperationBancaireEntity op, Map<String, String> codeParNom) {
+        String p = codePays(op.getPays(), codeParNom);
+        return p != null ? p : codePays(op.getCodePays(), codeParNom);
+    }
+
+    private static Set<String> allowedCodes(Collection<String> allowedPays, Map<String, String> codeParNom) {
+        if (allowedPays == null) return null;
+        Set<String> s = new HashSet<>();
+        for (String p : allowedPays) {
+            String c = codePays(p, codeParNom);
+            if (c != null) s.add(c);
+        }
+        return s;
+    }
+
+    /** Tous les pays (null) : tout est visible ; sinon le pays doit être connu et autorisé. */
+    private static boolean visible(String codePays, Set<String> allowed) {
+        return allowed == null || (codePays != null && allowed.contains(codePays));
     }
 
     /** Date dans [debut, fin] (bornes incluses, null = sans borne) ; une date absente est hors plage. */
@@ -116,19 +188,35 @@ public class OperationBancaireCheckService {
         return (debut == null || !d.isBefore(debut)) && (fin == null || !d.isAfter(fin));
     }
 
-    private CompenseMatch checkCompense(List<OperationBancaireEntity> ops, LocalDate dateDebut, LocalDate dateFin) {
+    private CompenseMatch checkCompense(List<OperationBancaireEntity> ops, List<OperationBancaireEntity> allOps,
+                                        Map<Long, String> paysParOperation, Map<String, String> codeParNom,
+                                        Set<String> allowed, LocalDate dateDebut, LocalDate dateFin) {
         // Références déjà validées : la ligne de suivi correspondante ne sert plus à un autre check.
+        // Pays par agence (d'après les opérations) : déduit le pays des lignes de suivi qui n'en ont pas.
         Set<String> validatedRefs = new HashSet<>();
-        for (OperationBancaireEntity op : operationRepository.findAll()) {
+        Map<String, String> paysParAgence = new HashMap<>();
+        for (OperationBancaireEntity op : allOps) {
             if (Boolean.TRUE.equals(op.getCheckValide()) && op.getReference() != null) {
                 validatedRefs.add(op.getReference());
             }
+            String pays = paysParOperation.get(op.getId());
+            if (pays != null && op.getAgence() != null && !op.getAgence().isBlank()) {
+                paysParAgence.putIfAbsent(normalize(op.getAgence()), pays);
+            }
         }
-        // Lignes de suivi de la période (même plage que les opérations), triées par date
+        // Lignes de suivi de la période (même plage que les opérations) et des pays visibles, triées par date
         List<SuiviCompenseOpEntity> suivisPeriode = new ArrayList<>();
+        Map<SuiviCompenseOpEntity, String> paysParSuivi = new IdentityHashMap<>();
         for (SuiviCompenseOpEntity s : suiviRepository.findAll()) {
             if (s.getDateOperation() == null || s.getMontant() == null) continue;
             if (!inRange(s.getDateOperation(), dateDebut, dateFin)) continue;
+            String pays = codePays(s.getPays(), codeParNom);
+            if (pays == null) {
+                String agence = SuiviCompenseOpImportService.agenceOuService(s);
+                pays = agence == null ? null : paysParAgence.get(normalize(agence));
+            }
+            if (!visible(pays, allowed)) continue;
+            paysParSuivi.put(s, pays);
             suivisPeriode.add(s);
         }
         suivisPeriode.sort(Comparator.comparing(SuiviCompenseOpEntity::getDateOperation)
@@ -150,9 +238,9 @@ public class OperationBancaireCheckService {
             if (candidates != null && !candidates.isEmpty()) {
                 SuiviCompenseOpEntity s = candidates.poll();
                 matchedOps.put(s, op.getId());
-                rows.add(row(op, "MATCH", s.getBanque(), s.getReference(), s.getIdTicket()));
+                rows.add(row(op, "MATCH", s.getBanque(), s.getReference(), s.getIdTicket(), paysParOperation.get(op.getId())));
             } else {
-                rows.add(row(op, "ECART", null, null, null));
+                rows.add(row(op, "ECART", null, null, null, paysParOperation.get(op.getId())));
             }
         }
         List<SuiviRow> suiviRows = new ArrayList<>();
@@ -168,15 +256,18 @@ public class OperationBancaireCheckService {
             }
             suiviRows.add(new SuiviRow(s.getId(), s.getDateOperation().toString(),
                     SuiviCompenseOpImportService.agenceOuService(s), s.getMontant(), s.getBanque(),
-                    s.getReference(), s.getIdTicket(), status, opId));
+                    s.getReference(), s.getIdTicket(), status, opId, paysParSuivi.get(s)));
         }
         return new CompenseMatch(rows, suiviRows);
     }
 
-    private List<CheckRow> checkReleve(List<OperationBancaireEntity> ops) {
+    private List<CheckRow> checkReleve(List<OperationBancaireEntity> ops, Map<Long, String> paysParOperation,
+                                       Map<String, String> codeParNom, Set<String> allowed) {
         Map<String, Deque<ReleveBancaireEntity>> byComptable = new HashMap<>();
         Map<String, Deque<ReleveBancaireEntity>> byValeur = new HashMap<>();
         for (ReleveBancaireEntity r : releveRepository.findAll()) {
+            // Seules les lignes de relevé des pays visibles de l'utilisateur sont candidates.
+            if (!visible(codePays(r.getPays(), codeParNom), allowed)) continue;
             Double amount = releveAmount(r);
             if (amount == null) continue;
             if (r.getDateComptable() != null) {
@@ -198,9 +289,9 @@ public class OperationBancaireCheckService {
                 }
             }
             if (match != null) {
-                rows.add(row(op, "MATCH", match.getBanque(), null, null));
+                rows.add(row(op, "MATCH", match.getBanque(), null, null, paysParOperation.get(op.getId())));
             } else {
-                rows.add(row(op, "ECART", null, null, null));
+                rows.add(row(op, "ECART", null, null, null, paysParOperation.get(op.getId())));
             }
         }
         return rows;
@@ -224,7 +315,15 @@ public class OperationBancaireCheckService {
 
     @Transactional
     public int apply(List<ApplyItem> items) {
+        return apply(items, null);
+    }
+
+    /** {@code allowedPays} : pays visibles de l'utilisateur (null = tous) ; les autres opérations sont ignorées. */
+    @Transactional
+    public int apply(List<ApplyItem> items, Collection<String> allowedPays) {
         if (items == null || items.isEmpty()) return 0;
+        Map<String, String> codeParNom = codesParNomPays();
+        Set<String> allowed = allowedCodes(allowedPays, codeParNom);
         Map<Long, ApplyItem> byId = new LinkedHashMap<>();
         for (ApplyItem item : items) {
             if (item.operationId() != null) byId.put(item.operationId(), item);
@@ -233,6 +332,7 @@ public class OperationBancaireCheckService {
         List<OperationBancaireEntity> toUpdate = new ArrayList<>();
         for (OperationBancaireEntity op : operationRepository.findAllById(byId.keySet())) {
             if (!isCompensation(op.getTypeOperation())) continue;
+            if (!visible(paysOperation(op, codeParNom), allowed)) continue;
             ApplyItem item = byId.get(op.getId());
             if (notBlank(item.banque())) op.setBo(item.banque());
             if (notBlank(item.reference())) op.setReference(item.reference());
@@ -253,10 +353,10 @@ public class OperationBancaireCheckService {
     }
 
     private static CheckRow row(OperationBancaireEntity op, String status, String banque, String reference,
-                                String idGlpi) {
+                                String idGlpi, String pays) {
         return new CheckRow(op.getId(),
                 op.getDateOperation() == null ? null : op.getDateOperation().toLocalDate().toString(),
-                op.getAgence(), op.getMontant(), op.getTypeOperation(), status, banque, reference, idGlpi);
+                op.getAgence(), op.getMontant(), op.getTypeOperation(), status, banque, reference, idGlpi, pays);
     }
 
     private static String key(LocalDate date, String agence, Double montant) {

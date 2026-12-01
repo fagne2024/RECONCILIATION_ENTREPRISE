@@ -24,6 +24,8 @@ export interface OperationCheckRow {
     reference?: string;
     /** Compensation : ID GLPI (colonne ID ticket du suivi compense OP rapproché). */
     idGlpi?: string;
+    /** Code pays de l'opération (le backend ne renvoie que les pays visibles de l'utilisateur). */
+    pays?: string | null;
 }
 
 export interface OperationCheckResult {
@@ -50,6 +52,8 @@ export interface OperationCheckSuiviRow {
     idGlpi?: string;
     status: 'MATCH' | 'SANS_OPERATION' | 'DEJA_VALIDE';
     operationId?: number | null;
+    /** Code pays de la ligne (saisi, sinon déduit de l'agence). */
+    pays?: string | null;
 }
 
 /** Réponse de l'import d'opérations (doublonsEnAttente : rien n'est enregistré, décision attendue). */
