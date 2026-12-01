@@ -213,6 +213,11 @@
           <input class="ds-input" type="date" [(ngModel)]="suiviFilters.dateDebut" (change)="onSuiviFilterChange()" title="{{ 'BQ.Datedébut' | translate }}">
           <span>→</span>
           <input class="ds-input" type="date" [(ngModel)]="suiviFilters.dateFin" (change)="onSuiviFilterChange()" title="{{ 'BQ.Datefin' | translate }}">
+          <select class="ds-select" [(ngModel)]="suiviFilters.pays" (change)="onSuiviFilterChange()" title="{{ 'TBL.country' | translate }}">
+            <option value="">{{ 'FILT.allCountries' | translate }}</option>
+            <option *ngFor="let p of suiviPaysOptions" [value]="p">{{ p }}</option>
+            <option value="-">{{ 'BQSUIVI.paysNonRenseigne' | translate }}</option>
+          </select>
           <input class="ds-input" type="text" placeholder="{{ 'BQ.Codeagence' | translate }}" [(ngModel)]="suiviFilters.codeAgence" (ngModelChange)="onSuiviFilterChange()">
           <input class="ds-input" type="text" placeholder="{{ 'TBL.bank' | translate }}" [(ngModel)]="suiviFilters.banque" (ngModelChange)="onSuiviFilterChange()">
           <input class="ds-input" type="text" placeholder="{{ 'TBL.ui.compteBancaire' | translate }}" [(ngModel)]="suiviFilters.compteBancaire" (ngModelChange)="onSuiviFilterChange()">
@@ -238,6 +243,7 @@
                        title="{{ 'TBL.ui.selectionnerDeselectionnerToutesLesLigne' | translate }}">
               </th>
               <th>{{ 'TBL.date' | translate }}</th>
+              <th>{{ 'TBL.country' | translate }}</th>
               <th>{{ 'BQ.Codeagence' | translate }}</th>
               <th>{{ 'TBL.bank' | translate }}</th>
               <th>{{ 'TBL.ui.compteBancaire' | translate }}</th>
@@ -256,6 +262,7 @@
                 <input type="checkbox" [checked]="isSuiviSelected(r)" (change)="toggleSuiviSelection(r)">
               </td>
               <td>{{ r.dateOperation ? (r.dateOperation | date:'dd/MM/yyyy') : '-' }}</td>
+              <td>{{ r.pays || '-' }}</td>
               <td>{{ r.codeAgence || '-' }}</td>
               <td>{{ r.banque || '-' }}</td>
               <td>{{ r.compteBancaire || '-' }}</td>
@@ -2461,6 +2468,12 @@
             <div class="form-group">
               <label>Date *</label>
               <input class="ds-input" type="date" [(ngModel)]="createSuiviForm.dateOperation" name="cs_date" required>
+            </div>
+            <div class="form-group">
+              <label>{{ 'TBL.country' | translate }}</label>
+              <input class="ds-input" type="text" list="cs-pays-list" autocomplete="off" maxlength="50"
+                     [(ngModel)]="createSuiviForm.pays" name="cs_pays" placeholder="{{ 'BQSUIVI.paysPlaceholder' | translate }}">
+              <datalist id="cs-pays-list"><option *ngFor="let p of suiviPaysOptions" [value]="p"></option></datalist>
             </div>
           </div>
           <div class="form-row">

@@ -49,6 +49,10 @@ public class SharepointOpGu1ConfigEntity {
     @Column(name = "relance_fin", length = 5)
     private String relanceFin;
 
+    /** Jours antérieurs à J re-vérifiés à chaque exécution (0 = J seulement). */
+    @Column(name = "rattrapage_jours", nullable = false)
+    private Integer rattrapageJours = 7;
+
     /** Lien du dossier racine (un sous-dossier par pays). */
     @Column(name = "folder_url", length = 2000)
     private String folderUrl;

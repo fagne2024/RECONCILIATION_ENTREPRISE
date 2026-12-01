@@ -64,7 +64,8 @@ import java.util.concurrent.Executors;
  * </ul>
  *
  * <p>Un pays chargé pour une date est mémorisé ({@code sharepoint_opgu1_chargement}) : il n'est plus
- * retraité ce jour-là. Le job lance chaque onglet aux heures configurées, puis le relance toutes les
+ * retraité pour cette date. Chaque exécution part de J et remonte les N jours précédents (rattrapage) :
+ * les fichiers d'une date antérieure pas encore chargée pour un pays sont traités à leur tour. Le job lance chaque onglet aux heures configurées, puis le relance toutes les
  * N minutes jusqu'à l'heure de fin tant qu'un pays manque ({@link RelancePlanning}). Les créneaux sont
  * réservés par un UPDATE conditionnel sur {@code last_auto_run_at} (une seule instance).</p>
  */
@@ -88,8 +89,13 @@ public class SharepointOpGu1Service {
 
     public static final String DECLENCHEUR_RELANCE = "RELANCE";
 
+    /** Rattrapage : jours antérieurs à J re-vérifiés (défaut et maximum). */
+    public static final int DEFAULT_RATTRAPAGE = 7;
+    public static final int MAX_RATTRAPAGE = 31;
+
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
     private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DM = DateTimeFormatter.ofPattern("dd/MM");
 
     private final SharepointOpGu1ConfigRepository configRepository;
     private final SharepointOpGu1ChargementRepository chargementRepository;
@@ -152,7 +158,7 @@ public class SharepointOpGu1Service {
     // ================================================================ DTO
 
     public record ConfigView(Long id, String libelle, boolean enabled, String heuresExecution,
-                             Integer relanceMinutes, String relanceFin,
+                             Integer relanceMinutes, String relanceFin, int rattrapageJours,
                              String folderUrl, String folderName, String filePattern,
                              String modelId, String modelName, boolean modelBancaire, String destination,
                              String envValue, boolean connexionPrete,
@@ -161,7 +167,7 @@ public class SharepointOpGu1Service {
                              LocalDateTime updatedAt, String updatedBy) {}
 
     public record ConfigRequest(String libelle, Boolean enabled, String heuresExecution, Integer relanceMinutes,
-                                String relanceFin, String folderUrl, String folderName, String filePattern,
+                                String relanceFin, Integer rattrapageJours, String folderUrl, String folderName, String filePattern,
                                 String modelId, String envValue) {}
 
     /** Modèle proposé dans la liste de l'écran. */
@@ -171,8 +177,12 @@ public class SharepointOpGu1Service {
     public record FileReport(String fichier, String fichierUrl, int lignesLues, int lignesRetenues, int chargees,
                              int doublons, int rejetees, List<String> erreurs, String erreur, String depose) {}
 
-    /** Bilan d'un sous-dossier pays (OK, ERREUR, AUCUN_FICHIER ou DEJA_CHARGE). */
-    public record CountryReport(String dossier, String pays, String status, List<FileReport> fichiers, String message) {}
+    /**
+     * Bilan d'un sous-dossier pays pour une date (OK, ERREUR, AUCUN_FICHIER ou DEJA_CHARGE). La ligne de J
+     * porte les dates antérieures du rattrapage restées sans fichier ({@code joursManquants}).
+     */
+    public record CountryReport(String dossier, String pays, String jour, String status, List<FileReport> fichiers,
+                                String message, List<String> joursManquants) {}
 
     /** Bilan d'une exécution (ou d'un test à blanc). */
     public record RunReport(Long configId, String libelle, String status, String dossier, String jour, String modele,
@@ -203,6 +213,7 @@ public class SharepointOpGu1Service {
         c.setHeuresExecution(src.getHeuresExecution());
         c.setRelanceMinutes(src.getRelanceMinutes());
         c.setRelanceFin(src.getRelanceFin());
+        c.setRattrapageJours(src.getRattrapageJours());
         c.setFolderUrl(src.getFolderUrl());
         c.setFolderName(src.getFolderName());
         c.setFilePattern(src.getFilePattern());
@@ -235,6 +246,11 @@ public class SharepointOpGu1Service {
             throw new IllegalArgumentException("Intervalle de relance non proposé : " + relance + " min.");
         }
         String fin = RelancePlanning.normalizeFin(req.relanceFin());
+        int rattrapage = req.rattrapageJours() != null ? req.rattrapageJours()
+                : c.getRattrapageJours() != null ? c.getRattrapageJours() : DEFAULT_RATTRAPAGE;
+        if (rattrapage < 0 || rattrapage > MAX_RATTRAPAGE) {
+            throw new IllegalArgumentException("Rattrapage : entre 0 et " + MAX_RATTRAPAGE + " jours.");
+        }
         String url = trimToNull(req.folderUrl());
         String pattern = trimToNull(req.filePattern());
         String folderName = trimToNull(req.folderName());
@@ -259,6 +275,7 @@ public class SharepointOpGu1Service {
         c.setHeuresExecution(heures);
         c.setRelanceMinutes(relance);
         c.setRelanceFin(fin);
+        c.setRattrapageJours(rattrapage);
         c.setFolderUrl(url);
         c.setFilePattern(pattern);
         c.setFolderName(folderName);
@@ -298,11 +315,16 @@ public class SharepointOpGu1Service {
         AutoProcessingModel model = resolveModelOrNull(c.getModelId());
         boolean bank = model == null || model.isBankModel();
         return new ConfigView(c.getId(), c.getLibelle(), Boolean.TRUE.equals(c.getEnabled()), c.getHeuresExecution(),
-                c.getRelanceMinutes(), c.getRelanceFin(), c.getFolderUrl(), c.getFolderName(), c.getFilePattern(),
+                c.getRelanceMinutes(), c.getRelanceFin(), rattrapage(c), c.getFolderUrl(), c.getFolderName(), c.getFilePattern(),
                 c.getModelId(), model == null ? null : model.getName(), bank,
                 bank ? DESTINATION_BANQUE : DESTINATION_DOSSIER, c.getEnvValue(), connexionPrete(),
                 c.getLastAutoRunAt(), next, c.getCompletLe(), schedulerEnabled, c.getLastRunAt(), c.getLastStatus(),
                 c.getLastMessage(), c.getUpdatedAt(), c.getUpdatedBy());
+    }
+
+    private static int rattrapage(SharepointOpGu1ConfigEntity c) {
+        Integer n = c.getRattrapageJours();
+        return n == null ? DEFAULT_RATTRAPAGE : Math.max(0, Math.min(MAX_RATTRAPAGE, n));
     }
 
     private boolean connexionPrete() {
@@ -416,13 +438,16 @@ public class SharepointOpGu1Service {
             if (subfolders.isEmpty()) {
                 throw new IllegalArgumentException("Aucun sous-dossier pays dans « " + root.name() + " ».");
             }
+            int rattrapage = rattrapage(c);
+            // Pays déjà chargés de J-N à J (clé jour|pays)
             Map<String, SharepointOpGu1ChargementEntity> loaded = new HashMap<>();
-            for (SharepointOpGu1ChargementEntity l : chargementRepository.findByConfigIdAndJour(c.getId(), day)) {
-                loaded.put(l.getPays(), l);
+            for (SharepointOpGu1ChargementEntity l
+                    : chargementRepository.findByConfigIdAndJourBetween(c.getId(), day.minusDays(rattrapage), day)) {
+                loaded.put(loadedKey(l.getJour(), l.getPays()), l);
             }
-            Context ctx = new Context(c, creds, model, equivalences, filters, expected, day, dryRun);
+            Context ctx = new Context(c, creds, model, equivalences, filters, expected, day, rattrapage, dryRun);
             for (GraphClient.DriveChild folder : subfolders) {
-                countries.add(processCountry(ctx, folder, loaded));
+                countries.addAll(processCountry(ctx, folder, loaded));
             }
             if (countries.stream().anyMatch(r -> SharepointSyncRunEntity.STATUS_ERREUR.equals(r.status()))) {
                 status = SharepointSyncRunEntity.STATUS_ERREUR;
@@ -431,7 +456,7 @@ public class SharepointOpGu1Service {
                     || SharepointSyncRunEntity.STATUS_OK.equals(r.status()))) {
                 c.setCompletLe(day);
             }
-            message = summary(countries, dryRun);
+            message = summary(countries, day, dryRun);
         } catch (Exception e) {
             status = SharepointSyncRunEntity.STATUS_ERREUR;
             message = e instanceof GraphClient.GraphException || e instanceof IllegalArgumentException
@@ -472,70 +497,125 @@ public class SharepointOpGu1Service {
     /** Paramètres communs d'une exécution. */
     private record Context(SharepointOpGu1ConfigEntity config, GraphClient.Credentials creds, AutoProcessingModel model,
                            List<OpModelPipeline.Equivalence> equivalences, List<OpModelPipeline.RowFilter> filters,
-                           Set<String> expected, LocalDate day, boolean dryRun) {}
+                           Set<String> expected, LocalDate day, int rattrapage, boolean dryRun) {}
 
-    private CountryReport processCountry(Context ctx, GraphClient.DriveChild folder,
-                                         Map<String, SharepointOpGu1ChargementEntity> loaded) {
+    private static String loadedKey(LocalDate jour, String pays) {
+        return jour + "|" + pays;
+    }
+
+    /**
+     * Traite un sous-dossier pays de J-N à J : chaque date pas encore chargée pour ce pays est cherchée
+     * (fichiers du dossier pays et des sous-dossiers des mois concernés). Retourne une ligne par date
+     * antérieure traitée (fichiers trouvés) puis la ligne de J, qui liste les dates antérieures sans fichier.
+     */
+    private List<CountryReport> processCountry(Context ctx, GraphClient.DriveChild folder,
+                                               Map<String, SharepointOpGu1ChargementEntity> loaded) {
         String code = CountryNormalizationUtil.normalizeToCode(folder.name());
         if (code == null || code.isBlank()) code = folder.name().trim().toUpperCase(Locale.ROOT);
         code = limit(code, 50);
-        SharepointOpGu1ChargementEntity done = loaded.get(code);
-        if (done != null) {
-            return new CountryReport(folder.name(), code, STATUS_DEJA_CHARGE, List.of(),
-                    "Déjà chargé à " + done.getChargeLe().format(HM)
-                            + (done.getFichiers() != null ? " (" + done.getFichiers() + ")" : "") + ".");
+        LocalDate today = ctx.day();
+        List<LocalDate> pastTodo = new ArrayList<>();
+        for (int i = ctx.rattrapage(); i >= 1; i--) {
+            LocalDate d = today.minusDays(i);
+            if (!loaded.containsKey(loadedKey(d, code))) pastTodo.add(d);
         }
-        List<FileReport> reports = new ArrayList<>();
+        SharepointOpGu1ChargementEntity doneToday = loaded.get(loadedKey(today, code));
+        if (doneToday != null && pastTodo.isEmpty()) return List.of(dejaCharge(folder, code, today, doneToday, List.of()));
+
+        List<CountryReport> out = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
         try {
             String pattern = ctx.config().getFilePattern();
-            // Fichiers du dossier pays et de son sous-dossier du mois (ex. SN/202611/OPGU1_20261130.xlsx)
+            Set<YearMonth> months = new LinkedHashSet<>();
+            pastTodo.forEach(d -> months.add(YearMonth.from(d)));
+            if (doneToday == null) months.add(YearMonth.from(today));
+            YearMonth currentMonth = YearMonth.from(today);
+            // Fichiers du dossier pays et des sous-dossiers des mois concernés (ex. SN/202611/OPGU1_20261130.xlsx)
             List<GraphClient.DriveChild> children = graph.listChildren(ctx.creds(), folder.driveId(), folder.itemId());
             List<GraphClient.DriveChild> candidates = new ArrayList<>(children);
             List<String> monthFolders = new ArrayList<>();
             List<String> otherFolders = new ArrayList<>();
-            YearMonth month = YearMonth.from(ctx.day());
             for (GraphClient.DriveChild sub : children) {
                 if (!sub.folder()) continue;
-                if (SharepointLink.nameHasMonth(sub.name(), month)) {
-                    monthFolders.add(sub.name());
+                if (months.stream().anyMatch(m -> SharepointLink.nameHasMonth(sub.name(), m))) {
+                    if (SharepointLink.nameHasMonth(sub.name(), currentMonth)) monthFolders.add(sub.name());
                     candidates.addAll(graph.listChildren(ctx.creds(), sub.driveId(), sub.itemId()));
                 } else {
                     otherFolders.add(sub.name());
                 }
             }
-            List<GraphClient.DriveChild> files = candidates.stream()
+            List<GraphClient.DriveChild> workbooks = candidates.stream()
                     .filter(f -> !f.folder() && SharepointLink.isWorkbook(f.name()))
-                    .filter(f -> SharepointLink.nameHasDay(f.name(), ctx.day()))
                     .filter(f -> pattern == null || SharepointLink.normalize(f.name()).contains(SharepointLink.normalize(pattern)))
                     .sorted(Comparator.comparing(GraphClient.DriveChild::name, String.CASE_INSENSITIVE_ORDER))
                     .toList();
+
+            // Dates antérieures non chargées, de la plus ancienne à la plus récente
+            for (LocalDate d : pastTodo) {
+                List<GraphClient.DriveChild> files = filesOfDay(workbooks, d);
+                if (files.isEmpty()) {
+                    missing.add(d.toString());
+                    continue;
+                }
+                out.add(processDay(ctx, folder, code, d, files));
+            }
+
+            if (doneToday != null) {
+                out.add(dejaCharge(folder, code, today, doneToday, missing));
+                return out;
+            }
+            List<GraphClient.DriveChild> files = filesOfDay(workbooks, today);
             if (files.isEmpty()) {
                 String where = !monthFolders.isEmpty()
                         ? " (sous-dossier du mois : " + String.join(", ", monthFolders) + ")"
-                        : otherFolders.isEmpty() ? "" : " (aucun sous-dossier du mois " + month + " parmi : "
+                        : otherFolders.isEmpty() ? "" : " (aucun sous-dossier du mois " + currentMonth + " parmi : "
                             + String.join(", ", otherFolders.subList(0, Math.min(10, otherFolders.size())))
                             + (otherFolders.size() > 10 ? "…" : "") + ")";
-                return new CountryReport(folder.name(), code, STATUS_AUCUN_FICHIER, reports,
-                        "Aucun fichier Excel daté du " + ctx.day() + (pattern == null ? "" : " contenant « " + pattern + " »") + where + ".");
+                out.add(new CountryReport(folder.name(), code, today.toString(), STATUS_AUCUN_FICHIER, List.of(),
+                        "Aucun fichier Excel daté du " + today + (pattern == null ? "" : " contenant « " + pattern + " »")
+                                + where + ".", missing));
+                return out;
             }
-            for (GraphClient.DriveChild file : files) {
-                reports.add(processFile(ctx, file, code));
-            }
-            boolean error = reports.stream().anyMatch(r -> r.erreur() != null);
-            if (!error && !ctx.dryRun()) markLoaded(ctx, code, reports);
-            return new CountryReport(folder.name(), code,
-                    error ? SharepointSyncRunEntity.STATUS_ERREUR : SharepointSyncRunEntity.STATUS_OK, reports, null);
+            CountryReport r = processDay(ctx, folder, code, today, files);
+            out.add(new CountryReport(r.dossier(), r.pays(), r.jour(), r.status(), r.fichiers(), r.message(), missing));
+            return out;
         } catch (Exception e) {
             String msg = e instanceof GraphClient.GraphException ? e.getMessage()
                     : e.getClass().getSimpleName() + (e.getMessage() != null ? " : " + e.getMessage() : "");
-            return new CountryReport(folder.name(), code, SharepointSyncRunEntity.STATUS_ERREUR, reports, msg);
+            out.add(new CountryReport(folder.name(), code, today.toString(), SharepointSyncRunEntity.STATUS_ERREUR,
+                    List.of(), msg, missing));
+            return out;
         }
     }
 
-    private void markLoaded(Context ctx, String code, List<FileReport> reports) {
+    private static List<GraphClient.DriveChild> filesOfDay(List<GraphClient.DriveChild> workbooks, LocalDate day) {
+        return workbooks.stream().filter(f -> SharepointLink.nameHasDay(f.name(), day)).toList();
+    }
+
+    private static CountryReport dejaCharge(GraphClient.DriveChild folder, String code, LocalDate day,
+                                            SharepointOpGu1ChargementEntity done, List<String> missing) {
+        return new CountryReport(folder.name(), code, day.toString(), STATUS_DEJA_CHARGE, List.of(),
+                "Déjà chargé à " + done.getChargeLe().format(HM)
+                        + (done.getFichiers() != null ? " (" + done.getFichiers() + ")" : "") + ".", missing);
+    }
+
+    /** Traite les fichiers d'un pays pour une date et marque le pays chargé si tout s'est bien passé. */
+    private CountryReport processDay(Context ctx, GraphClient.DriveChild folder, String code, LocalDate day,
+                                     List<GraphClient.DriveChild> files) {
+        List<FileReport> reports = new ArrayList<>();
+        for (GraphClient.DriveChild file : files) {
+            reports.add(processFile(ctx, file, code, day));
+        }
+        boolean error = reports.stream().anyMatch(r -> r.erreur() != null);
+        if (!error && !ctx.dryRun()) markLoaded(ctx, code, day, reports);
+        return new CountryReport(folder.name(), code, day.toString(),
+                error ? SharepointSyncRunEntity.STATUS_ERREUR : SharepointSyncRunEntity.STATUS_OK, reports, null, List.of());
+    }
+
+    private void markLoaded(Context ctx, String code, LocalDate day, List<FileReport> reports) {
         SharepointOpGu1ChargementEntity l = new SharepointOpGu1ChargementEntity();
         l.setConfigId(ctx.config().getId());
-        l.setJour(ctx.day());
+        l.setJour(day);
         l.setPays(code);
         l.setFichiers(limit(String.join(", ", reports.stream().map(FileReport::fichier).toList()), 1000));
         l.setLignes(reports.stream().mapToInt(FileReport::chargees).sum());
@@ -544,11 +624,11 @@ public class SharepointOpGu1Service {
             chargementRepository.save(l);
         } catch (DataAccessException e) {
             // Déjà marqué par une exécution concurrente (clé unique onglet + jour + pays)
-            log.debug("Chargement SharePoint : pays {} déjà marqué pour le {}", code, ctx.day());
+            log.debug("Chargement SharePoint : pays {} déjà marqué pour le {}", code, day);
         }
     }
 
-    private FileReport processFile(Context ctx, GraphClient.DriveChild file, String paysCode) {
+    private FileReport processFile(Context ctx, GraphClient.DriveChild file, String paysCode, LocalDate day) {
         int read = 0;
         int kept = 0;
         try {
@@ -579,7 +659,7 @@ public class SharepointOpGu1Service {
             }
             String base = file.name().replaceAll("\\.[^.]+$", "");
             if (!ctx.model().isBankModel()) {
-                String name = depositName(ctx.config().getLibelle(), paysCode, ctx.day(), base);
+                String name = depositName(ctx.config().getLibelle(), paysCode, day, base);
                 Path target = partnerFolder().resolve(name).normalize();
                 if (!target.startsWith(partnerFolder())) throw new IllegalStateException("Nom de fichier invalide.");
                 Files.createDirectories(target.getParent());
@@ -624,15 +704,20 @@ public class SharepointOpGu1Service {
         return dir;
     }
 
-    private static String summary(List<CountryReport> countries, boolean dryRun) {
+    private static String summary(List<CountryReport> countries, LocalDate day, boolean dryRun) {
         List<String> parts = new ArrayList<>();
         for (CountryReport r : countries) {
+            String label = r.dossier() + (r.jour() != null && !r.jour().equals(day.toString())
+                    ? " (" + LocalDate.parse(r.jour()).format(DM) + ")" : "");
+            String manquants = r.joursManquants() == null || r.joursManquants().isEmpty() ? ""
+                    : " — sans fichier : " + String.join(", ",
+                        r.joursManquants().stream().map(j -> LocalDate.parse(j).format(DM)).toList());
             if (r.fichiers().isEmpty()) {
-                parts.add(r.dossier() + " : " + (r.message() == null ? "aucun fichier" : r.message()));
+                parts.add(label + " : " + (r.message() == null ? "aucun fichier" : r.message()) + manquants);
                 continue;
             }
             int kept = r.fichiers().stream().mapToInt(FileReport::lignesRetenues).sum();
-            StringBuilder sb = new StringBuilder(r.dossier()).append(" : ");
+            StringBuilder sb = new StringBuilder(label).append(" : ");
             if (dryRun) {
                 sb.append(kept).append(" ligne(s) à charger");
             } else {
@@ -644,7 +729,7 @@ public class SharepointOpGu1Service {
             }
             r.fichiers().stream().filter(f -> f.erreur() != null).forEach(f -> sb.append(" — ").append(f.erreur()));
             if (r.message() != null) sb.append(" — ").append(r.message());
-            parts.add(sb.toString());
+            parts.add(sb.append(manquants).toString());
         }
         return parts.isEmpty() ? "Aucun sous-dossier." : String.join(" ; ", parts);
     }

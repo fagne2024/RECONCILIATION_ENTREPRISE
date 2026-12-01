@@ -8814,7 +8814,7 @@
         "test": "Test",
         "testHint": "Lists today's files and the rows kept by the model, without loading anything.",
         "run": "Run now",
-        "confirmRun": "Load today's files into bank operations now? Countries already loaded today are skipped and duplicates ignored.",
+        "confirmRun": "Load today's files (and previous days not yet loaded) into bank operations now? Countries already loaded for a date are skipped and duplicates ignored.",
         "historyHint": "Last 50 loads of this tab (automatic, retries with new data, and manual).",
         "folderName": "Folder name",
         "folderNameHint": "Folder looked up in the site when the link is not a folder (OPGU1 by default). The month sub-folder is recognised as 202611, 11-2026, November 2026, 11…",
@@ -8841,9 +8841,12 @@
         "retryNone": "No retry",
         "retryMinutes": "{{n}} min",
         "retryHours": "{{n}} h",
-        "retryHint": "After the first launch time of the day, the job retries at this interval while a country is missing today's file. A country already loaded for the date is never processed again.",
+        "retryHint": "After the first launch time of the day, the job retries at this interval while a country is missing today's file. A country already loaded for a date is never processed again for that date.",
         "triggerRetry": "Retry",
-        "confirmRunFolder": "Process today's files now and drop them into the watch folder? Countries already loaded today are skipped."
+        "confirmRunFolder": "Process today's files (and previous days not yet loaded) now and drop them into the watch folder? Countries already loaded for a date are skipped.",
+        "catchUp": "Catch-up (previous days)",
+        "catchUpHint": "Each run starts from today and re-checks the previous N days: files of a date not yet loaded for a country are processed (0 = today only, 31 max).",
+        "missingDays": "Previous days without file: {{jours}}"
       }
     },
     "bigquery": {
@@ -9756,6 +9759,8 @@
     "titreModification": "Edit clearing OP tracking line",
     "reference": "Reference",
     "modifiee": "Line {{p0}} updated.",
-    "modificationImpossible": "Unable to update the line."
+    "modificationImpossible": "Unable to update the line.",
+    "paysNonRenseigne": "Country not set",
+    "paysPlaceholder": "Empty = country of the account (agency or bank account)"
   }
 }

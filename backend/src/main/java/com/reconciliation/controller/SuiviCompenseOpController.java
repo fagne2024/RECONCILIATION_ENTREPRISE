@@ -53,7 +53,7 @@ public class SuiviCompenseOpController {
     public record CreateSuiviCompenseRequest(
             java.time.LocalDate dateOperation, String codeAgence, String banque, String compteBancaire,
             Double montant, String modePaiement, String idTicket, String service, String reseau,
-            String typeReference) {}
+            String typeReference, String pays) {}
 
     /**
      * Ajout manuel d'une ligne. La référence est toujours générée côté serveur :
@@ -77,6 +77,8 @@ public class SuiviCompenseOpController {
         e.setIdTicket(trimToNull(req.idTicket()));
         e.setService(trimToNull(req.service()));
         e.setReseau(trimToNull(req.reseau()));
+        e.setPays(SuiviCompenseOpImportService.normalizePays(req.pays()));
+        saveService.fillPays(List.of(e));
         String code = SuiviCompenseOpImportService.agenceOuService(e);
         if (code == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "Le code agence ou le service est obligatoire."));
@@ -99,7 +101,8 @@ public class SuiviCompenseOpController {
     /** Modification d'une ligne (date, agence/service, banque, montant…, référence). */
     public record UpdateSuiviCompenseRequest(
             java.time.LocalDate dateOperation, String codeAgence, String banque, String compteBancaire,
-            Double montant, String modePaiement, String reference, String idTicket, String service, String reseau) {}
+            Double montant, String modePaiement, String reference, String idTicket, String service, String reseau,
+            String pays) {}
 
     /**
      * Modifie une ligne du suivi (ex. date restée vide à l'import). La référence est modifiable mais doit
@@ -125,6 +128,9 @@ public class SuiviCompenseOpController {
         e.setIdTicket(trimToNull(req.idTicket()));
         e.setService(trimToNull(req.service()));
         e.setReseau(trimToNull(req.reseau()));
+        // Pays vide : déduit du compte (code agence, puis compte bancaire)
+        e.setPays(SuiviCompenseOpImportService.normalizePays(req.pays()));
+        saveService.fillPays(List.of(e));
         if (SuiviCompenseOpImportService.agenceOuService(e) == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "Le code agence ou le service est obligatoire."));
         }

@@ -381,7 +381,8 @@
           <tbody>
             <ng-container *ngFor="let c of r.pays">
               <tr *ngIf="!c.fichiers.length">
-                <td><b>{{ c.dossier }}</b> <span class="tag">{{ c.pays }}</span></td>
+                <td><b>{{ c.dossier }}</b> <span class="tag">{{ c.pays }}</span>
+                  <span class="tag day" *ngIf="c.jour && c.jour !== r.jour">{{ c.jour | date:'dd/MM' }}</span></td>
                 <td>—</td>
                 <td class="num">—</td>
                 <td class="num">—</td>
@@ -391,10 +392,14 @@
                 <td>
                   <span class="status ok" *ngIf="c.status === 'DEJA_CHARGE'">{{ 'CFG.sharepoint.opgu1.alreadyLoaded' | translate }}</span>
                   <span [class.ko-text]="c.status === 'ERREUR'" [class.muted]="c.status !== 'ERREUR'"> {{ c.message }}</span>
+                  <div class="muted" *ngIf="c.joursManquants?.length">
+                    {{ 'CFG.sharepoint.opgu1.missingDays' | translate:{ jours: joursLabel(c.joursManquants) } }}
+                  </div>
                 </td>
               </tr>
-              <tr *ngFor="let f of c.fichiers; let first = first">
-                <td><ng-container *ngIf="first"><b>{{ c.dossier }}</b> <span class="tag">{{ c.pays }}</span></ng-container></td>
+              <tr *ngFor="let f of c.fichiers; let first = first; let last = last">
+                <td><ng-container *ngIf="first"><b>{{ c.dossier }}</b> <span class="tag">{{ c.pays }}</span>
+                  <span class="tag day" *ngIf="c.jour && c.jour !== r.jour">{{ c.jour | date:'dd/MM' }}</span></ng-container></td>
                 <td>
                   <a *ngIf="f.fichierUrl; else nomFichierGu1" [href]="f.fichierUrl" target="_blank" rel="noopener">{{ f.fichier }}</a>
                   <ng-template #nomFichierGu1>{{ f.fichier }}</ng-template>
@@ -408,6 +413,9 @@
                   <span class="ko-text" *ngIf="f.erreur">{{ f.erreur }}</span>
                   <span class="ko-text" *ngIf="!f.erreur && f.erreurs?.length" [title]="f.erreurs.join(', ')">{{ f.erreurs[0] }}</span>
                   <span class="muted" *ngIf="!f.erreur && f.depose"><i class="fas fa-file-csv"></i> {{ f.depose }}</span>
+                  <div class="muted" *ngIf="last && c.joursManquants?.length">
+                    {{ 'CFG.sharepoint.opgu1.missingDays' | translate:{ jours: joursLabel(c.joursManquants) } }}
+                  </div>
                 </td>
               </tr>
             </ng-container>
@@ -505,6 +513,11 @@
           </label>
         </div>
         <small class="hint">{{ 'CFG.sharepoint.opgu1.retryHint' | translate }}</small>
+        <label class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.catchUp' | translate }}</span>
+          <input type="number" min="0" max="31" step="1" [(ngModel)]="opgu1Form.rattrapageJours">
+          <small>{{ 'CFG.sharepoint.opgu1.catchUpHint' | translate }}</small>
+        </label>
         <dl class="facts" *ngIf="opgu1Config">
           <div><dt>{{ 'CFG.sharepoint.nextRun' | translate }}</dt>
             <dd>{{ opgu1Config.prochainLancement ? (opgu1Config.prochainLancement | date:'dd/MM/yyyy HH:mm') : '—' }}</dd></div>

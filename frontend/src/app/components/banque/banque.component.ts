@@ -4604,10 +4604,21 @@ export class BanqueComponent implements OnInit {
     idTicket: string;
     service: string;
     reseau: string;
+    pays: string;
   } = {
     dateDebut: '', dateFin: '', codeAgence: '', banque: '', compteBancaire: '', montant: null,
-    modePaiement: '', reference: '', idTicket: '', service: '', reseau: ''
+    modePaiement: '', reference: '', idTicket: '', service: '', reseau: '', pays: ''
   };
+
+  /** Pays présents dans le suivi compense OP (liste du filtre et du formulaire). */
+  get suiviPaysOptions(): string[] {
+    const set = new Set<string>();
+    for (const r of this.suiviCompenseRows) {
+      const p = (r.pays || '').trim();
+      if (p) set.add(p);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }
 
   get filteredSuiviCompenseRows(): SuiviCompenseOp[] {
     const f = this.suiviFilters;
@@ -4621,6 +4632,7 @@ export class BanqueComponent implements OnInit {
         && containsFilter(r.idTicket, f.idTicket)
         && containsFilter(r.service, f.service)
         && containsFilter(r.reseau, f.reseau)
+        && (!f.pays || (f.pays === '-' ? !r.pays : (r.pays || '') === f.pays))
         && (f.montant == null || Number(r.montant) === Number(f.montant));
     });
   }
@@ -4632,7 +4644,7 @@ export class BanqueComponent implements OnInit {
   resetSuiviFilters() {
     this.suiviFilters = {
       dateDebut: '', dateFin: '', codeAgence: '', banque: '', compteBancaire: '', montant: null,
-      modePaiement: '', reference: '', idTicket: '', service: '', reseau: ''
+      modePaiement: '', reference: '', idTicket: '', service: '', reseau: '', pays: ''
     };
     this.suiviCompensePage = 1;
   }
@@ -4747,7 +4759,8 @@ export class BanqueComponent implements OnInit {
       modePaiement: '',
       idTicket: '',
       service: '',
-      reseau: ''
+      reseau: '',
+      pays: ''
     };
   }
 
@@ -4773,7 +4786,8 @@ export class BanqueComponent implements OnInit {
       modePaiement: row.modePaiement || '',
       idTicket: row.idTicket || '',
       service: row.service || '',
-      reseau: row.reseau || ''
+      reseau: row.reseau || '',
+      pays: row.pays || ''
     };
     this.showCreateSuiviPopup = true;
   }
@@ -4826,7 +4840,8 @@ export class BanqueComponent implements OnInit {
       modePaiement: f.modePaiement.trim() || undefined,
       idTicket: f.idTicket.trim() || undefined,
       service: f.service.trim() || undefined,
-      reseau: f.reseau.trim() || undefined
+      reseau: f.reseau.trim() || undefined,
+      pays: f.pays.trim().toUpperCase() || undefined
     }).pipe(finalize(() => this.creatingSuivi = false)).subscribe({
       next: (created) => {
         this.showCreateSuiviPopup = false;
@@ -4853,7 +4868,8 @@ export class BanqueComponent implements OnInit {
       modePaiement: f.modePaiement.trim() || undefined,
       idTicket: f.idTicket.trim() || undefined,
       service: f.service.trim() || undefined,
-      reseau: f.reseau.trim() || undefined
+      reseau: f.reseau.trim() || undefined,
+      pays: f.pays.trim().toUpperCase() || undefined
     }).pipe(finalize(() => this.creatingSuivi = false)).subscribe({
       next: (saved) => {
         this.showCreateSuiviPopup = false;

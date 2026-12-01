@@ -87,6 +87,13 @@ public class SuiviCompenseOpEntity {
     @Column(name = "dedup_key")
     private String dedupKey;
 
+    /** Pays de la ligne (fichier, saisie, ou déduit du compte de l'agence / du compte bancaire). */
+    @Column(name = "pays", length = 50)
+    private String pays;
+
+    public String getPays() { return pays; }
+    public void setPays(String pays) { this.pays = pays; }
+
     public String getDedupKey() { return dedupKey; }
     public void setDedupKey(String dedupKey) { this.dedupKey = dedupKey; }
 }

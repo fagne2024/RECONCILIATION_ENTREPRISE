@@ -1,6 +1,8 @@
 package com.reconciliation.service;
 
+import com.reconciliation.entity.CompteEntity;
 import com.reconciliation.entity.SuiviCompenseOpEntity;
+import com.reconciliation.repository.CompteRepository;
 import com.reconciliation.repository.SuiviCompenseOpRepository;
 import com.reconciliation.util.BankingDedupKey;
 import org.springframework.stereotype.Service;
@@ -8,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -26,9 +29,42 @@ import java.util.Set;
 public class SuiviCompenseOpSaveService {
 
     private final SuiviCompenseOpRepository repository;
+    private final CompteRepository compteRepository;
 
-    public SuiviCompenseOpSaveService(SuiviCompenseOpRepository repository) {
+    public SuiviCompenseOpSaveService(SuiviCompenseOpRepository repository, CompteRepository compteRepository) {
         this.repository = repository;
+        this.compteRepository = compteRepository;
+    }
+
+    /**
+     * Pays des lignes qui n'en ont pas : celui du compte dont le numéro est le code agence, sinon celui
+     * du compte bancaire (comptes de l'entreprise).
+     */
+    public void fillPays(List<SuiviCompenseOpEntity> rows) {
+        Set<String> numeros = new HashSet<>();
+        for (SuiviCompenseOpEntity e : rows) {
+            if (e.getPays() != null) continue;
+            if (e.getCodeAgence() != null) numeros.add(e.getCodeAgence().trim());
+            if (e.getCompteBancaire() != null) numeros.add(e.getCompteBancaire().trim());
+        }
+        if (numeros.isEmpty()) return;
+        Map<String, String> paysParCompte = new HashMap<>();
+        List<String> list = new ArrayList<>(numeros);
+        for (int i = 0; i < list.size(); i += 1000) {
+            for (CompteEntity c : compteRepository.findByNumeroCompteIn(list.subList(i, Math.min(i + 1000, list.size())))) {
+                String pays = SuiviCompenseOpImportService.normalizePays(c.getPays());
+                if (pays != null) paysParCompte.put(c.getNumeroCompte().trim().toUpperCase(java.util.Locale.ROOT), pays);
+            }
+        }
+        for (SuiviCompenseOpEntity e : rows) {
+            if (e.getPays() != null) continue;
+            String pays = e.getCodeAgence() == null ? null
+                    : paysParCompte.get(e.getCodeAgence().trim().toUpperCase(java.util.Locale.ROOT));
+            if (pays == null && e.getCompteBancaire() != null) {
+                pays = paysParCompte.get(e.getCompteBancaire().trim().toUpperCase(java.util.Locale.ROOT));
+            }
+            e.setPays(pays);
+        }
     }
 
     /** Bilan d'un enregistrement. */
@@ -88,6 +124,7 @@ public class SuiviCompenseOpSaveService {
                 toSave.add(e);
             }
         }
+        fillPays(toSave);
         List<SuiviCompenseOpEntity> saved = toSave.isEmpty() ? List.of() : repository.saveAll(toSave);
         return new SaveResult(rows.size(), toSave.size(), duplicates, saved);
     }

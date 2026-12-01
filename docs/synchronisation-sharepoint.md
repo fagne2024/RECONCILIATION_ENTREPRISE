@@ -43,7 +43,9 @@ Arborescence attendue : `OPGU1` › un sous-dossier par pays (`SN`, `GA`, `CM`�
 
 Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé), **Lancer maintenant**, **Dupliquer** (copie désactivée, à adapter : autre modèle, autre dossier), **Supprimer l'onglet**. Chaque onglet a son propre historique.
 
-**Pays déjà chargé** : quand les fichiers du jour d'un pays ont été traités sans erreur, le pays est mémorisé pour la date (`sharepoint_opgu1_chargement`) et n'est plus retraité ce jour-là (ni par le job, ni par les relances, ni par « Lancer maintenant »).
+**Pays déjà chargé** : quand les fichiers d'une date ont été traités sans erreur pour un pays, le pays est mémorisé pour cette date (`sharepoint_opgu1_chargement`) et n'est plus retraité pour elle (ni par le job, ni par les relances, ni par « Lancer maintenant »).
+
+**Rattrapage des jours antérieurs** : chaque exécution part de J et remonte les **N jours précédents** (réglage « Rattrapage », 7 par défaut, 0 = J seulement, 31 au plus). Pour chaque pays, les dates de cette période pas encore chargées sont cherchées (dossier pays et sous-dossiers des mois concernés) ; un fichier arrivé en retard est donc traité à l'exécution suivante. Le rapport affiche ces dates (badge jj/MM) et, sur la ligne de J, les jours antérieurs toujours sans fichier. Ces jours sans fichier (week-end, jour férié) ne bloquent pas l'arrêt des relances : seul J compte pour « tous les pays chargés ».
 
 **Planification et relances** : le job lance l'onglet aux **heures de lancement** (même mécanisme que Suivi OP). Avec **Relancer toutes les** 15 min / 30 min / 1 h / 2 h / 3 h / 4 h, il relance ensuite à cet intervalle, **jusqu'à** l'heure de fin (18:00 par défaut), tant qu'un pays n'a pas son fichier du jour. Dès que tous les pays sont chargés, plus aucune relance ce jour-là. Une relance qui ne trouve rien de nouveau n'ajoute pas de ligne à l'historique (la dernière exécution reste visible dans « Dernier chargement »).
 

@@ -29,7 +29,7 @@ public class SuiviCompenseOpImportService {
 
     /** Colonnes du modele, dans l'ordre d'affichage du tableau. */
     public static final String[] HEADERS = {
-            "Date", "Code agence", "Banque", "Compte bancaire", "Montant", "Mode de paiement",
+            "Date", "Pays", "Code agence", "Banque", "Compte bancaire", "Montant", "Mode de paiement",
             "Référence", "ID ticket", "Service", "Réseau"
     };
 
@@ -137,6 +137,7 @@ public class SuiviCompenseOpImportService {
             e.setIdTicket(getString(row, idx.get("id_ticket")));
             e.setService(getString(row, idx.get("service")));
             e.setReseau(getString(row, idx.get("reseau")));
+            e.setPays(normalizePays(getString(row, idx.get("pays"))));
             if (isEmpty(e)) continue; // ignorer les lignes vides
             out.add(new ParsedRow(r, e));
         }
@@ -207,6 +208,9 @@ public class SuiviCompenseOpImportService {
     /** Associe un en-tete normalise (mots separes par des espaces) a un champ du suivi. */
     static String fieldFor(String norm) {
         if (norm.isEmpty()) return null;
+        if (norm.equals("pays") || norm.equals("code pays") || norm.equals("country") || norm.equals("country code")) {
+            return "pays";
+        }
         if (norm.contains("date")) return "date";
         if (norm.contains("agence") || norm.contains("agency")) return "code_agence";
         if (norm.contains("compte") || norm.contains("account")) return "compte_bancaire";
@@ -219,6 +223,14 @@ public class SuiviCompenseOpImportService {
         if (norm.contains("service")) return "service";
         if (norm.contains("seau") || norm.contains("network")) return "reseau";
         return null;
+    }
+
+    /** Pays d'une ligne : majuscules, sans espaces superflus, 50 caractères au plus (null si vide). */
+    public static String normalizePays(String raw) {
+        if (raw == null) return null;
+        String v = raw.replace('\u00A0', ' ').trim().toUpperCase(Locale.ROOT);
+        if (v.isEmpty()) return null;
+        return v.length() > 50 ? v.substring(0, 50) : v;
     }
 
     /** Minuscules, sans accents, ponctuation remplacee par des espaces. */

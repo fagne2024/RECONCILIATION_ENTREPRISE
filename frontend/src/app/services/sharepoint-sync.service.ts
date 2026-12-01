@@ -110,6 +110,8 @@ export interface SharepointOpGu1Config {
   relanceMinutes: number | null;
   /** Heure de fin des relances (HH:mm) ; null = 18:00. */
   relanceFin: string | null;
+  /** Jours antérieurs à J re-vérifiés à chaque exécution (0 = J seulement). */
+  rattrapageJours: number;
   folderUrl: string | null;
   /** Dossier cherché dans le site du lien ; null = OPGU1. */
   folderName: string | null;
@@ -141,6 +143,8 @@ export interface SharepointOpGu1ConfigRequest {
   heuresExecution: string;
   relanceMinutes: number | null;
   relanceFin: string | null;
+  /** Jours antérieurs à J re-vérifiés à chaque exécution (0 = J seulement). */
+  rattrapageJours: number;
   folderUrl: string | null;
   folderName: string | null;
   filePattern: string | null;
@@ -174,10 +178,14 @@ export interface SharepointOpGu1FileReport {
 export interface SharepointOpGu1CountryReport {
   dossier: string;
   pays: string;
+  /** Date traitée (yyyy-MM-dd) : J ou une date antérieure rattrapée. */
+  jour: string;
   /** OK, ERREUR, AUCUN_FICHIER ou DEJA_CHARGE. */
   status: string;
   fichiers: SharepointOpGu1FileReport[];
   message: string | null;
+  /** Dates antérieures (rattrapage) toujours sans fichier pour ce pays. */
+  joursManquants: string[];
 }
 
 export interface SharepointOpGu1RunReport {

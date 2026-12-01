@@ -517,6 +517,12 @@
   background: var(--soft);
   color: var(--muted);
   font-size: 11px;
+
+  /* Date antérieure rattrapée */
+  &.day {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .report + .report {

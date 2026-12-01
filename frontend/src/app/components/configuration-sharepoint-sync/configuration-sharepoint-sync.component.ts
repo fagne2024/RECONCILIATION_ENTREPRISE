@@ -353,7 +353,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   private emptyOpGu1Form(libelle = 'OP GU1') {
     return {
-      libelle, enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00',
+      libelle, enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
       folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: ''
     };
   }
@@ -404,6 +404,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       heuresExecution: cfg.heuresExecution || '08:00',
       relanceMinutes: cfg.relanceMinutes ?? null,
       relanceFin: cfg.relanceFin || '18:00',
+      rattrapageJours: cfg.rattrapageJours ?? 7,
       folderUrl: cfg.folderUrl || '',
       folderName: cfg.folderName || '',
       filePattern: cfg.filePattern || '',
@@ -439,6 +440,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       heuresExecution: f.heuresExecution,
       relanceMinutes: f.relanceMinutes,
       relanceFin: f.relanceMinutes ? (f.relanceFin || null) : null,
+      rattrapageJours: Math.max(0, Math.min(31, Math.round(Number(f.rattrapageJours) || 0))),
       folderUrl: f.folderUrl.trim() || null,
       folderName: f.folderName.trim() || null,
       filePattern: f.filePattern.trim() || null,
@@ -542,6 +544,11 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   relanceLabel(m: number | null): string {
     if (!m) return this.t('opgu1.retryNone');
     return m < 60 ? this.t('opgu1.retryMinutes', { n: m }) : this.t('opgu1.retryHours', { n: m / 60 });
+  }
+
+  /** Dates yyyy-MM-dd affichées jj/MM, séparées par des virgules. */
+  joursLabel(jours: string[] | null | undefined): string {
+    return (jours || []).map(j => j.length >= 10 ? `${j.slice(8, 10)}/${j.slice(5, 7)}` : j).join(', ');
   }
 
   /** Libellé du déclencheur d'une exécution. */

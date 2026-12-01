@@ -14,6 +14,9 @@ import java.util.Optional;
 public interface CompteRepository extends JpaRepository<CompteEntity, Long> {
     
     Optional<CompteEntity> findByNumeroCompte(String numeroCompte);
+
+    /** Comptes de numéros donnés (déduction du pays des lignes du suivi compense OP). */
+    List<CompteEntity> findByNumeroCompteIn(Collection<String> numeros);
     
     List<CompteEntity> findByPays(String pays);
     

@@ -10,6 +10,8 @@ export interface SuiviCompenseOp {
   idTicket?: string;
   service?: string;
   reseau?: string;
+  /** Pays (fichier, saisie, ou déduit du compte de l'agence / du compte bancaire). */
+  pays?: string;
   sourceFilename?: string;
   uploadedAt?: string;
 }
@@ -28,6 +30,8 @@ export interface SuiviCompenseOpCreateRequest {
   idTicket?: string;
   service?: string;
   reseau?: string;
+  /** Vide : déduit du compte (code agence, puis compte bancaire). */
+  pays?: string;
   typeReference: SuiviCompenseReferenceType;
 }
 
@@ -43,6 +47,7 @@ export interface SuiviCompenseOpUpdateRequest {
   idTicket?: string;
   service?: string;
   reseau?: string;
+  pays?: string;
 }
 
 export interface SuiviCompenseOpUploadResponse {
