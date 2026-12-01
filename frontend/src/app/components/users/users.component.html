@@ -252,12 +252,23 @@
         {{ 'USR.pays.hint' | translate }}
         <ng-container *ngIf="drawerProfilPays.length"> {{ 'USR.pays.profileHas' | translate: { codes: drawerProfilPays.join(', ') } }}</ng-container>
       </small>
-      <div class="pays-grid">
-        <label class="pays-opt" *ngFor="let p of allPays" [title]="p.nom">
-          <input type="checkbox" [checked]="isDrawerPays(p)" (change)="toggleDrawerPays(p, $any($event.target).checked)" />
-          <span>{{ p.code }}</span>
+      <div class="pays-tools">
+        <input class="ds-input pays-search" type="search" [(ngModel)]="drawerPaysSearch"
+               [placeholder]="'USR.pays.search' | translate: { n: allPays.length }" />
+        <button type="button" class="ds-btn ds-btn--secondary btn btn-sm" (click)="selectAllDrawerPays(true)">{{ 'USR.pays.all' | translate }}</button>
+        <button type="button" class="ds-btn ds-btn--secondary btn btn-sm" (click)="selectAllDrawerPays(false)">{{ 'USR.pays.none' | translate }}</button>
+      </div>
+      <small class="fg-hint">{{ 'USR.pays.selected' | translate: { n: drawerPaysIds.length, total: allPays.length } }}</small>
+      <div class="pays-list">
+        <div class="pays-opt" *ngFor="let p of filteredDrawerPays" (click)="toggleDrawerPays(p, !isDrawerPays(p))"
+             [class.on]="isDrawerPays(p)" role="checkbox" [attr.aria-checked]="isDrawerPays(p)" tabindex="0"
+             (keydown.space)="$event.preventDefault(); toggleDrawerPays(p, !isDrawerPays(p))">
+          <i class="fas" [ngClass]="isDrawerPays(p) ? 'fa-check-square' : 'fa-square'"></i>
+          <b>{{ p.code }}</b>
+          <span class="pays-nom">{{ p.nom }}</span>
           <small *ngIf="drawerProfilPays.includes(p.code)">{{ 'USR.pays.viaProfile' | translate }}</small>
-        </label>
+        </div>
+        <small class="fg-hint" *ngIf="!filteredDrawerPays.length">—</small>
       </div>
     </div>
 

@@ -8427,7 +8427,11 @@
       "profileHas": "Their profile already gives: {{codes}}.",
       "viaProfile": "profile",
       "fromProfile": "Profile country",
-      "fromUser": "Country assigned to the user"
+      "fromUser": "Country assigned to the user",
+      "search": "Search among {{n}} countries…",
+      "all": "All",
+      "none": "None",
+      "selected": "{{n}} of {{total}} countries assigned"
     }
   },
   "CFG": {

@@ -8427,7 +8427,11 @@
       "profileHas": "Son profil donne déjà : {{codes}}.",
       "viaProfile": "profil",
       "fromProfile": "Pays du profil",
-      "fromUser": "Pays attribué à l'utilisateur"
+      "fromUser": "Pays attribué à l'utilisateur",
+      "search": "Rechercher parmi {{n}} pays…",
+      "all": "Tout",
+      "none": "Aucun",
+      "selected": "{{n}} pays attribué(s) sur {{total}}"
     }
   },
   "CFG": {

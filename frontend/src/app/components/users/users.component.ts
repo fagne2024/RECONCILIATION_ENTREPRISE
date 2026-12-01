@@ -58,6 +58,8 @@ export class UsersComponent implements OnInit {
   drawerPaysIds: number[] = [];
   /** Tous les pays (choix du tiroir). */
   allPays: Pays[] = [];
+  /** Recherche dans la liste des pays du tiroir. */
+  drawerPaysSearch = '';
   /** Pays attribués directement à chaque utilisateur. */
   usersPays: Record<number, Pays[]> = {};
   /** Pays de chaque profil (affichage). */
@@ -130,7 +132,7 @@ export class UsersComponent implements OnInit {
   /** Pays (attribués à l'utilisateur) et liste complète des pays. */
   loadPays(): void {
     this.paysService.getPays().subscribe({
-      next: list => this.allPays = [...(list || [])].sort((a, b) => a.code.localeCompare(b.code)),
+      next: list => this.allPays = [...(list || [])].sort((a, b) => (a.code || '').localeCompare(b.code || '')),
       error: () => { /* liste facultative */ }
     });
     this.userService.getUsersPays().subscribe({
@@ -154,6 +156,21 @@ export class UsersComponent implements OnInit {
   get drawerProfilPays(): string[] {
     const id = this.drawerUser.profil?.id;
     return id != null ? (this.profilPays[id] || []) : [];
+  }
+
+  /** Pays affichés dans le tiroir (filtrés par code ou nom). */
+  get filteredDrawerPays(): Pays[] {
+    const q = (this.drawerPaysSearch || '').trim().toLowerCase();
+    if (!q) return this.allPays;
+    return this.allPays.filter(p => (p.code || '').toLowerCase().includes(q) || (p.nom || '').toLowerCase().includes(q));
+  }
+
+  /** Coche ou décoche tous les pays affichés. */
+  selectAllDrawerPays(on: boolean): void {
+    const ids = this.filteredDrawerPays.map(p => p.id).filter((id): id is number => id != null);
+    this.drawerPaysIds = on
+      ? Array.from(new Set([...this.drawerPaysIds, ...ids]))
+      : this.drawerPaysIds.filter(id => !ids.includes(id));
   }
 
   isDrawerPays(p: Pays): boolean {
@@ -624,6 +641,7 @@ export class UsersComponent implements OnInit {
     this.drawerUser = { username: '', email: '', profil: undefined };
     this.drawerPaysIds = [];
     this.drawerOriginalPaysIds = [];
+    this.drawerPaysSearch = '';
     this.drawerPassword = '';
     this.drawerActive = true;
     this.drawer2FA = false;
@@ -647,6 +665,7 @@ export class UsersComponent implements OnInit {
     this.drawerPaysIds = (user.id != null ? (this.usersPays[user.id] || []) : [])
       .map(p => p.id).filter((id): id is number => id != null);
     this.drawerOriginalPaysIds = [...this.drawerPaysIds];
+    this.drawerPaysSearch = '';
     this.drawerOpen = true;
   }
 

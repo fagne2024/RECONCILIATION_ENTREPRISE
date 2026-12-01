@@ -848,29 +848,59 @@
   }
 }
 
-.pays-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+.pays-tools {
+  display: flex;
   gap: 6px;
-  max-height: 200px;
-  overflow-y: auto;
-  margin-top: 6px;
+  align-items: center;
+
+  .pays-search {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.pays-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  margin-top: 4px;
 }
 
 .pays-opt {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 12.5px;
   cursor: pointer;
+  user-select: none;
+  min-width: 0;
 
-  input[type='checkbox'] {
-    width: auto;
-    margin: 0;
+  &:hover,
+  &:focus-visible {
+    background: var(--color-surface-muted, #eef1f6);
+    outline: none;
+  }
+
+  i {
+    color: var(--mute);
+  }
+
+  &.on i {
+    color: var(--b, #1f5fd6);
+  }
+
+  .pays-nom {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mute);
   }
 
   small {
+    margin-left: auto;
     font-size: 10px;
-    color: var(--color-text-muted, #64748b);
+    color: var(--mute);
   }
 }
