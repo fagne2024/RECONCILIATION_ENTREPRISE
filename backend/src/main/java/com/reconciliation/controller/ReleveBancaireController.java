@@ -24,6 +24,18 @@ public class ReleveBancaireController {
     private ReleveBancaireRepository repository;
     @Autowired
     private PaysFilterService paysFilterService;
+    @Autowired
+    private com.reconciliation.service.BanquePaysScopeService paysScope;
+
+    /** Ligne absente ou hors des pays autorisés de l'utilisateur : traitée comme introuvable. */
+    private java.util.Optional<com.reconciliation.entity.ReleveBancaireEntity> findVisible(Long id) {
+        return repository.findById(id).filter(paysScope::isReleveVisible);
+    }
+
+    private static ResponseEntity<?> paysNonAutorise() {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                .body(java.util.Map.of("message", "Ce pays ne fait pas partie de vos pays autorisés."));
+    }
 
     @PostMapping(value = "/upload", consumes = {"multipart/form-data"})
     public ResponseEntity<java.util.Map<String, Object>> upload(
@@ -214,31 +226,16 @@ public class ReleveBancaireController {
             @RequestParam(value = "montantMin", required = false) Double montantMin,
             @RequestParam(value = "montantMax", required = false) Double montantMax
     ) {
-        // Récupérer le username pour le filtrage par pays
-        String username = RequestContextUtil.getUsernameFromRequest();
-        
-        // Récupérer les pays autorisés pour l'utilisateur
-        List<String> allowedCountries = null;
-        if (username != null && !username.isEmpty()) {
-            allowedCountries = paysFilterService.getAllowedPaysCodes(username);
-            // null signifie tous les pays (GNL ou admin)
+        // Cloisonnement par pays : seules les lignes des pays autorisés de l'utilisateur
+        // (pays de la ligne en code ou en nom, sinon suffixe du nom de banque ; inconnu = masqué).
+        com.reconciliation.service.BanquePaysScopeService.Scope scope = paysScope.currentScope();
+        if (scope.none()) {
+            return ResponseEntity.ok(new ArrayList<>());
         }
-        
         java.util.stream.Stream<com.reconciliation.entity.ReleveBancaireEntity> stream = repository.findAll().stream();
-        
-        // Appliquer le filtrage par pays selon les permissions de l'utilisateur
-        if (allowedCountries != null) {
-            if (allowedCountries.isEmpty()) {
-                // Aucun pays autorisé, retourner une liste vide
-                return ResponseEntity.ok(new ArrayList<>());
-            } else {
-                // Filtrer par pays autorisés (extraire le code pays des 2 derniers caractères du champ banque)
-                final List<String> finalAllowedCountries = allowedCountries;
-                stream = stream.filter(e -> {
-                    String code = countryCodeOf(e);
-                    return code != null && finalAllowedCountries.contains(code);
-                });
-            }
+        if (!scope.all()) {
+            stream = stream.filter(e -> scope.visible(
+                    com.reconciliation.service.BanquePaysScopeService.paysReleve(e.getPays(), e.getBanque(), scope.codeParNom())));
         }
 
         if (batchId != null && !batchId.isBlank()) {
@@ -315,6 +312,9 @@ public class ReleveBancaireController {
         if (payload.getDateValeur() == null) {
             payload.setDateValeur(payload.getDateComptable());
         }
+        if (!paysScope.isReleveVisible(payload)) {
+            return paysNonAutorise();
+        }
         String key = com.reconciliation.service.ReleveBancaireImportService.libelleDedupKey(payload.getLibelle(),
                 com.reconciliation.service.ReleveBancaireImportService.buildDedupKey(
                         payload.getNumeroCompte(), payload.getDateComptable(), payload.getDateValeur(),
@@ -334,7 +334,7 @@ public class ReleveBancaireController {
 
     @PutMapping("/{id}")
     public ResponseEntity<?> update(@PathVariable("id") Long id, @RequestBody com.reconciliation.entity.ReleveBancaireEntity payload) {
-        var opt = repository.findById(id);
+        var opt = findVisible(id);
         if (opt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
@@ -361,6 +361,10 @@ public class ReleveBancaireController {
         entity.setTotalRetraits(payload.getTotalRetraits());
         entity.setCommentaire(payload.getCommentaire());
         // Non modifiés: id, uploadedAt, batchId, sourceFilename
+        // Le pays ou la banque modifiés doivent rester dans les pays autorisés.
+        if (!paysScope.isReleveVisible(entity)) {
+            return paysNonAutorise();
+        }
         repository.save(entity);
         return ResponseEntity.ok(entity);
     }
@@ -368,7 +372,7 @@ public class ReleveBancaireController {
     /** Met à jour uniquement le commentaire d'une ligne de relevé (les autres champs sont conservés). */
     @PutMapping("/{id}/commentaire")
     public ResponseEntity<?> updateCommentaire(@PathVariable("id") Long id, @RequestBody java.util.Map<String, String> body) {
-        var opt = repository.findById(id);
+        var opt = findVisible(id);
         if (opt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
@@ -385,7 +389,7 @@ public class ReleveBancaireController {
     /** Met à jour uniquement la date de valeur d'une ligne de relevé (les autres champs sont conservés). */
     @PutMapping("/{id}/date-valeur")
     public ResponseEntity<?> updateDateValeur(@PathVariable("id") Long id, @RequestBody java.util.Map<String, String> body) {
-        var opt = repository.findById(id);
+        var opt = findVisible(id);
         if (opt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
@@ -414,7 +418,7 @@ public class ReleveBancaireController {
 
     @PutMapping("/{id}/recon-status")
     public ResponseEntity<?> updateReconStatus(@PathVariable("id") Long id, @RequestParam("status") String status) {
-        var opt = repository.findById(id);
+        var opt = findVisible(id);
         if (opt.isEmpty()) return ResponseEntity.notFound().build();
         var entity = opt.get();
         entity.setReconStatus(status);
@@ -424,7 +428,7 @@ public class ReleveBancaireController {
 
     @PostMapping("/{id}/delete")
     public ResponseEntity<?> delete(@PathVariable("id") Long id) {
-        var opt = repository.findById(id);
+        var opt = findVisible(id);
         if (opt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }

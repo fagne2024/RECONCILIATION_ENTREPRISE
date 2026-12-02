@@ -26,10 +26,13 @@ public class SuiviCompenseOpController {
     private SuiviCompenseOpImportService importService;
     @Autowired
     private SuiviCompenseOpSaveService saveService;
+    @Autowired
+    private com.reconciliation.service.BanquePaysScopeService paysScope;
 
+    /** Lignes des pays autorisés de l'utilisateur (cloisonnement par pays). */
     @GetMapping
     public List<SuiviCompenseOpEntity> list() {
-        return repository.findAllByOrderByDateOperationDescIdDesc();
+        return paysScope.visibleSuivi(repository.findAllByOrderByDateOperationDescIdDesc());
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -83,6 +86,9 @@ public class SuiviCompenseOpController {
         if (code == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "Le code agence ou le service est obligatoire."));
         }
+        if (!paysScope.isSuiviVisible(e)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Ce pays ne fait pas partie de vos pays autorisés."));
+        }
         String prefix = SuiviCompenseOpImportService.referencePrefix(code, e.getDateOperation(), req.typeReference());
         List<String> existing = repository.findByReferenceStartingWith(prefix).stream()
                 .map(SuiviCompenseOpEntity::getReference).toList();
@@ -111,7 +117,7 @@ public class SuiviCompenseOpController {
     @PutMapping("/{id}")
     public ResponseEntity<?> update(@PathVariable Long id, @RequestBody UpdateSuiviCompenseRequest req) {
         var opt = repository.findById(id);
-        if (opt.isEmpty()) return ResponseEntity.notFound().build();
+        if (opt.isEmpty() || !paysScope.isSuiviVisible(opt.get())) return ResponseEntity.notFound().build();
         if (req == null || req.dateOperation() == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "La date est obligatoire."));
         }
@@ -133,6 +139,9 @@ public class SuiviCompenseOpController {
         saveService.fillPays(List.of(e));
         if (SuiviCompenseOpImportService.agenceOuService(e) == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "Le code agence ou le service est obligatoire."));
+        }
+        if (!paysScope.isSuiviVisible(e)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Ce pays ne fait pas partie de vos pays autorisés."));
         }
         String reference = trimToNull(req.reference());
         if (reference != null) {
@@ -173,7 +182,8 @@ public class SuiviCompenseOpController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (!repository.existsById(id)) return ResponseEntity.notFound().build();
+        var opt = repository.findById(id);
+        if (opt.isEmpty() || !paysScope.isSuiviVisible(opt.get())) return ResponseEntity.notFound().build();
         repository.deleteById(id);
         return ResponseEntity.ok().build();
     }
