@@ -2640,6 +2640,23 @@
       "KeepFirst": "Garder la 1re",
       "Confirm": "Valider"
     },
+    "EmptyHeaderColumns": {
+      "Title": "Colonnes sans en-tête",
+      "Intro": "Le fichier {{file}} contient des colonnes remplies dont l'en-tête est vide. Pour chacune, donnez-lui un en-tête ou choisissez la colonne du fichier sur les lignes de laquelle reporter ses valeurs.",
+      "Column": "Colonne {{letter}} (sans en-tête)",
+      "FilledRows": "{{rows}} ligne(s) renseignée(s)",
+      "ActionName": "Lui donner un en-tête",
+      "NamePlaceholder": "Nom de l'en-tête",
+      "NameTaken": "Ce nom est déjà utilisé par une autre colonne.",
+      "ActionMerge": "Reporter ses valeurs dans la colonne",
+      "ChooseTarget": "Choisir une colonne…",
+      "ActionIgnore": "Ignorer cette colonne",
+      "MergeHint": "Le report remplit la colonne choisie uniquement sur les lignes où elle est vide ; une valeur déjà présente n'est jamais écrasée.",
+      "KeepAsIs": "Laisser tel quel",
+      "Confirm": "Valider",
+      "ConflictLine": "Colonne « {{target}} » : {{rows}} ligne(s) déjà renseignée(s), valeur d'origine conservée.",
+      "ConflictMessage": "Certaines valeurs n'ont pas été reportées :\n{{details}}"
+    },
     "ClientVolume": {
       "Title": "Volume par client",
       "Button": "Vérifier le volume par client",

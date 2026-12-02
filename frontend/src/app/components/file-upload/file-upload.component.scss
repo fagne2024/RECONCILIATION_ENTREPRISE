@@ -2841,3 +2841,41 @@
         overflow-wrap: anywhere;
     }
 }
+
+/* Colonnes sans en-tête : en-tête à saisir ou colonne cible du report */
+.empty-header-modal {
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+
+    .duplicate-columns-option {
+        grid-template-columns: auto auto minmax(0, 1fr);
+    }
+
+    .ds-input,
+    .ds-select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .empty-header-info {
+        margin: 0 0 var(--space-2);
+        color: var(--color-text-secondary);
+    }
+
+    .empty-header-error {
+        margin: 0 0 var(--space-2) var(--space-2);
+        color: var(--color-danger);
+        font-size: var(--text-sm);
+    }
+
+    @media (max-width: 600px) {
+        .duplicate-columns-option {
+            grid-template-columns: auto minmax(0, 1fr);
+
+            .ds-input,
+            .ds-select {
+                grid-column: 1 / -1;
+            }
+        }
+    }
+}

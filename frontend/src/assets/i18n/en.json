@@ -2640,6 +2640,23 @@
       "KeepFirst": "Keep the first",
       "Confirm": "Confirm"
     },
+    "EmptyHeaderColumns": {
+      "Title": "Columns without a header",
+      "Intro": "The file {{file}} has filled columns with an empty header. For each one, give it a header or choose the file column whose rows should receive its values.",
+      "Column": "Column {{letter}} (no header)",
+      "FilledRows": "{{rows}} filled row(s)",
+      "ActionName": "Give it a header",
+      "NamePlaceholder": "Header name",
+      "NameTaken": "This name is already used by another column.",
+      "ActionMerge": "Move its values into column",
+      "ChooseTarget": "Choose a column…",
+      "ActionIgnore": "Ignore this column",
+      "MergeHint": "Values are only moved into rows where the chosen column is empty; an existing value is never overwritten.",
+      "KeepAsIs": "Keep as is",
+      "Confirm": "Confirm",
+      "ConflictLine": "Column «{{target}}»: {{rows}} row(s) already filled, original value kept.",
+      "ConflictMessage": "Some values were not moved:\n{{details}}"
+    },
     "ClientVolume": {
       "Title": "Volume per customer",
       "Button": "Check volume per customer",

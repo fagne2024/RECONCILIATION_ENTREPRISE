@@ -25,6 +25,7 @@ import {
   resolveCanonicalColumnId,
   findEquivalentHeader
 } from '../../utils/bilingual-column.util';
+import { appliquerChoixColonnesSansEntete, ChoixColonneSansEntete, colonnesDuFichier, estColonneSansEntete, lettreColonne, nommerEntetesVides, trouverColonnesSansEntete } from '../../utils/colonnes-sans-entete.util';
 import { resolveColumnKeyInRow, deduplicateHeaderNames, alignRowsToHeaders, filterRealDataRows, keepSecondDuplicateColumns, looksLikeOrangeMoneyStatement, resolveFixedHeaderMapping, findDuplicateColumnGroups, applyDuplicateColumnChoice, uniqueHeaderNames, normalizeColumnKey, DuplicateColumnGroup } from '../../utils/row-column.util';
 import {
     applyColumnLinks,
@@ -244,6 +245,26 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             options: { key: string; label: string; samples: string[] }[];
         }[];
         resolve: (choices: Map<string, string> | null) => void;
+    } | null = null;
+
+    /**
+     * Pop-up « colonnes sans en-tête » : une colonne a des données mais pas d'en-tête.
+     * Pour chacune, l'utilisateur lui donne un en-tête ou reporte ses valeurs sur une autre colonne.
+     */
+    emptyHeaderColumnsDialog: {
+        fileName: string;
+        /** Colonnes nommées du fichier, proposées comme cible d'un report. */
+        targets: string[];
+        columns: {
+            key: string;
+            letter: string;
+            filledRows: number;
+            samples: string[];
+            action: 'nommer' | 'fusionner' | 'ignorer';
+            name: string;
+            target: string;
+        }[];
+        resolve: (choices: Map<string, ChoixColonneSansEntete> | null) => void;
     } | null = null;
 
     /** Choix faits pendant la session (base normalisée → n° d'occurrence), réutilisés sans redemander. */
@@ -5031,6 +5052,11 @@ export class FileUploadComponent implements OnInit, OnDestroy {
      * Fermer la pop-up garde la 1re occurrence (comportement précédent).
      */
     private async resolveDuplicateColumns<T extends Record<string, any>>(rows: T[], fileName: string): Promise<T[]> {
+        const deduplicated = await this.resolveDuplicateColumnsOnly(rows, fileName);
+        return this.resolveEmptyHeaderColumns(deduplicated, fileName);
+    }
+
+    private async resolveDuplicateColumnsOnly<T extends Record<string, any>>(rows: T[], fileName: string): Promise<T[]> {
         if (!rows?.length) {
             return rows;
         }
@@ -5099,6 +5125,100 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         const dialog = this.duplicateColumnsDialog;
         if (!dialog) return;
         this.duplicateColumnsDialog = null;
+        dialog.resolve(null);
+    }
+
+    /**
+     * Colonnes renseignées mais sans en-tête : pop-up demandant, pour chacune, soit un en-tête,
+     * soit la colonne du fichier sur les lignes de laquelle reporter ses valeurs (seulement là où
+     * cette colonne est vide), soit de l'ignorer. Fermer la pop-up laisse le fichier tel quel.
+     */
+    private async resolveEmptyHeaderColumns<T extends Record<string, any>>(rows: T[], fileName: string): Promise<T[]> {
+        if (!rows?.length) {
+            return rows;
+        }
+        const columns = trouverColonnesSansEntete(rows);
+        if (!columns.length) {
+            return rows;
+        }
+        const targets = colonnesDuFichier(rows).filter(key => !estColonneSansEntete(key));
+        const choices = await new Promise<Map<string, ChoixColonneSansEntete> | null>(resolve => {
+            this.emptyHeaderColumnsDialog = {
+                fileName,
+                targets,
+                columns: columns.map(c => ({
+                    key: c.cle,
+                    letter: lettreColonne(c.position),
+                    filledRows: c.lignesRenseignees,
+                    samples: c.exemples,
+                    action: 'nommer',
+                    name: '',
+                    target: ''
+                })),
+                resolve
+            };
+            this.cd.detectChanges();
+        });
+        if (!choices) {
+            return rows;
+        }
+        const { lignes, conflits } = appliquerChoixColonnesSansEntete(rows, choices);
+        if (conflits.length) {
+            const details = conflits
+                .map(c => I18nService.t('FU.EmptyHeaderColumns.ConflictLine', { target: c.cible, rows: c.lignes.toLocaleString('fr-FR') }))
+                .join('\n');
+            this.popupService.showWarning(
+                I18nService.t('FU.EmptyHeaderColumns.ConflictMessage', { details }),
+                I18nService.t('FU.EmptyHeaderColumns.Title')
+            );
+        }
+        return lignes;
+    }
+
+    /** Vrai quand chaque colonne a un choix complet (en-tête saisi et libre, cible choisie, ou ignorée). */
+    get emptyHeaderColumnsValid(): boolean {
+        const dialog = this.emptyHeaderColumnsDialog;
+        if (!dialog) return false;
+        return dialog.columns.every(column => {
+            if (column.action === 'nommer') {
+                return !!column.name.trim() && !this.emptyHeaderNameError(column);
+            }
+            return column.action !== 'fusionner' || !!column.target;
+        });
+    }
+
+    /** Message d'erreur sous le champ « en-tête » quand le nom est déjà pris. */
+    emptyHeaderNameError(column: { action: string; name: string; key: string }): string {
+        const dialog = this.emptyHeaderColumnsDialog;
+        if (!dialog || column.action !== 'nommer') return '';
+        const name = column.name.trim();
+        if (!name) return '';
+        const usedElsewhere = dialog.targets.includes(name)
+            || dialog.columns.some(c => c.key !== column.key && c.action === 'nommer' && c.name.trim() === name);
+        return usedElsewhere ? I18nService.t('FU.EmptyHeaderColumns.NameTaken') : '';
+    }
+
+    confirmEmptyHeaderColumns(): void {
+        const dialog = this.emptyHeaderColumnsDialog;
+        if (!dialog || !this.emptyHeaderColumnsValid) return;
+        this.emptyHeaderColumnsDialog = null;
+        const choices = new Map<string, ChoixColonneSansEntete>();
+        for (const column of dialog.columns) {
+            if (column.action === 'nommer') {
+                choices.set(column.key, { action: 'nommer', nom: column.name.trim() });
+            } else if (column.action === 'fusionner') {
+                choices.set(column.key, { action: 'fusionner', cible: column.target });
+            } else {
+                choices.set(column.key, { action: 'ignorer' });
+            }
+        }
+        dialog.resolve(choices);
+    }
+
+    cancelEmptyHeaderColumns(): void {
+        const dialog = this.emptyHeaderColumnsDialog;
+        if (!dialog) return;
+        this.emptyHeaderColumnsDialog = null;
         dialog.resolve(null);
     }
 
@@ -6857,7 +6977,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 const dataStartIndex = noHeaders ? 1 : headerRowIndex + 1;
                 // En-têtes en double rendus uniques (« X (2) ») : sinon la 2e colonne écrasait la 1re,
                 // et le choix de la colonne gardée n'était pas possible.
-                const correctedHeaders = uniqueHeaderNames(sourceHeaders.map((header: string) => this.normalizeColumnName(header)));
+                const correctedHeaders = uniqueHeaderNames(nommerEntetesVides(sourceHeaders.map((header: string) => this.normalizeColumnName(header))));
 
                 // Créer les lignes de données
                 const rawRows: any[] = [];
@@ -8822,7 +8942,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 // Vérifier si des en-têtes valides ont été trouvés
                 if (!headers || headers.length === 0 || headers.every(h => !h || h.trim() === '')) {
                     const fallbackHeaders = jsonData[0]?.map((h, idx) => h || `Col${idx + 1}`) || [];
-                    const correctedHeaders = uniqueHeaderNames(fallbackHeaders.map(header => this.normalizeColumnName(header)));
+                    const correctedHeaders = uniqueHeaderNames(nommerEntetesVides(fallbackHeaders.map(header => this.normalizeColumnName(header))));
                     
                     // Créer les lignes de données avec traitement par chunks pour les gros fichiers
                     const rows: any[] = [];
@@ -8869,7 +8989,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     });
                 } else {
                     // Corriger les caractères spéciaux dans les en-têtes
-                    const correctedHeaders = uniqueHeaderNames(headers.map(header => this.normalizeColumnName(header)));
+                    const correctedHeaders = uniqueHeaderNames(nommerEntetesVides(headers.map(header => this.normalizeColumnName(header))));
                     
                     // Créer les lignes de données en commençant après la ligne d'en-tête
                     const rows: any[] = [];

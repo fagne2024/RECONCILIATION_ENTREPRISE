@@ -1616,6 +1616,62 @@
     </div>
 </div>
 
+<!-- Colonnes sans en-tête : donner un en-tête ou reporter les valeurs sur une autre colonne -->
+<div class="manual-service-selection-overlay duplicate-columns-overlay" *ngIf="emptyHeaderColumnsDialog as dlg">
+    <div class="manual-service-selection-modal client-volume-modal duplicate-columns-modal empty-header-modal" role="dialog" aria-modal="true"
+         [attr.aria-label]="'FU.EmptyHeaderColumns.Title' | translate">
+        <div class="client-volume-header">
+            <h3>
+                <i class="fas fa-table-columns"></i>
+                {{ 'FU.EmptyHeaderColumns.Title' | translate }}
+            </h3>
+            <button type="button" class="close-modal-btn" (click)="cancelEmptyHeaderColumns()" [attr.aria-label]="'FU.EmptyHeaderColumns.KeepAsIs' | translate">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <p class="client-volume-rule">{{ 'FU.EmptyHeaderColumns.Intro' | translate: { file: dlg.fileName } }}</p>
+
+        <fieldset class="duplicate-columns-group" *ngFor="let col of dlg.columns">
+            <legend>{{ 'FU.EmptyHeaderColumns.Column' | translate: { letter: col.letter } }}</legend>
+            <p class="empty-header-info">
+                {{ 'FU.EmptyHeaderColumns.FilledRows' | translate: { rows: col.filledRows } }}
+                <span class="duplicate-columns-samples" *ngIf="col.samples.length"> — {{ col.samples.join(' · ') }}</span>
+            </p>
+
+            <label class="duplicate-columns-option" [class.selected]="col.action === 'nommer'">
+                <input type="radio" [name]="'empty-' + col.key" value="nommer" [(ngModel)]="col.action">
+                <span class="duplicate-columns-label">{{ 'FU.EmptyHeaderColumns.ActionName' | translate }}</span>
+                <input *ngIf="col.action === 'nommer'" type="text" class="ds-input" [(ngModel)]="col.name"
+                       [placeholder]="'FU.EmptyHeaderColumns.NamePlaceholder' | translate"
+                       [attr.aria-label]="'FU.EmptyHeaderColumns.ActionName' | translate">
+            </label>
+            <p class="empty-header-error" *ngIf="emptyHeaderNameError(col) as err">{{ err }}</p>
+
+            <label class="duplicate-columns-option" [class.selected]="col.action === 'fusionner'" *ngIf="dlg.targets.length">
+                <input type="radio" [name]="'empty-' + col.key" value="fusionner" [(ngModel)]="col.action">
+                <span class="duplicate-columns-label">{{ 'FU.EmptyHeaderColumns.ActionMerge' | translate }}</span>
+                <select *ngIf="col.action === 'fusionner'" class="ds-select" [(ngModel)]="col.target"
+                        [attr.aria-label]="'FU.EmptyHeaderColumns.ActionMerge' | translate">
+                    <option value="">{{ 'FU.EmptyHeaderColumns.ChooseTarget' | translate }}</option>
+                    <option *ngFor="let t of dlg.targets" [value]="t">{{ t }}</option>
+                </select>
+            </label>
+
+            <label class="duplicate-columns-option" [class.selected]="col.action === 'ignorer'">
+                <input type="radio" [name]="'empty-' + col.key" value="ignorer" [(ngModel)]="col.action">
+                <span class="duplicate-columns-label">{{ 'FU.EmptyHeaderColumns.ActionIgnore' | translate }}</span>
+            </label>
+        </fieldset>
+
+        <p class="client-volume-rule empty-header-hint">{{ 'FU.EmptyHeaderColumns.MergeHint' | translate }}</p>
+
+        <div class="client-volume-actions">
+            <button type="button" class="ds-btn ds-btn--secondary" (click)="cancelEmptyHeaderColumns()">{{ 'FU.EmptyHeaderColumns.KeepAsIs' | translate }}</button>
+            <button type="button" class="ds-btn ds-btn--primary" [disabled]="!emptyHeaderColumnsValid" (click)="confirmEmptyHeaderColumns()">{{ 'FU.EmptyHeaderColumns.Confirm' | translate }}</button>
+        </div>
+    </div>
+</div>
+
 <div class="traitement-modal-overlay" *ngIf="showTraitementModal && isAssistedLike && !embedTraitementSection" (click)="closeTraitementModal()">
     <div class="traitement-modal" (click)="$event.stopPropagation()">
         <div class="traitement-modal-header">
