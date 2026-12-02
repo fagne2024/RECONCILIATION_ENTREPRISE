@@ -34,8 +34,11 @@ public class SharepointOpGu1ChargementEntity {
     @Column(name = "jour", nullable = false)
     private LocalDate jour;
 
-    /** Code pays (nom du sous-dossier normalisé). */
-    @Column(name = "pays", nullable = false, length = 50)
+    /**
+     * Unité chargée : code pays (nom du sous-dossier normalisé) ; pour un onglet partenaire du groupe
+     * transaction, pays/service/environnement (ex. {@code GA/AIRTELGA/BET}).
+     */
+    @Column(name = "pays", nullable = false, length = 150)
     private String pays;
 
     @Column(name = "fichiers", length = 1000)

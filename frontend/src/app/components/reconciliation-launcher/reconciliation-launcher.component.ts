@@ -43,6 +43,9 @@ mode: 'magic' | 'assisted' | 'manual' = 'magic';
 
   // Popup reconciliation magique
   showMagicModal = false;
+  /** Lien « réconciliation prête » (mail) : date et pays des fichiers du drive à proposer. */
+  driveDate: string | null = null;
+  drivePays: string | null = null;
   boDragOver = false;
   partnerDragOver = false;
   private lastFocusedElement: HTMLElement | null = null;
@@ -108,6 +111,12 @@ mode: 'magic' | 'assisted' | 'manual' = 'magic';
 
   ngOnInit(): void {
     this.route.queryParams.subscribe(params => {
+      if (params['drive'] && /^\d{4}-\d{2}-\d{2}$/.test(params['drive'])) {
+        this.driveDate = params['drive'];
+        this.drivePays = params['pays'] || null;
+        this.openMagicReconciliation();
+        return;
+      }
       if (params['mode']) {
         const mode = params['mode'];
         this.mode = mode;

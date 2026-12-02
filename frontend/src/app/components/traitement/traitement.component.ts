@@ -75,6 +75,7 @@ interface CsvBatchResult {
 import * as ExcelJS from 'exceljs';
 import * as JSZip from 'jszip';
 import { saveAs } from 'file-saver';
+import { DriveSaveFile } from '../drive-save-dialog/drive-save-dialog.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ExcelConversionService } from '../../services/excel-conversion.service';
 import { ConfigurationCalculService } from '../../services/configuration-calcul.service';
@@ -1487,6 +1488,44 @@ End Sub`;
     } finally {
       this.serverBusy = false;
     }
+  }
+
+  /** Fichier proposé dans le pop-up « Enregistrer sur le drive » (null = fermé). */
+  driveSaveFichiers: DriveSaveFile[] | null = null;
+
+  /** Nom du modèle sélectionné (aide à proposer la destination sur le drive). */
+  private get selectedModelName(): string | null {
+    return this.modelList.find(m => this.modelKey(m) === this.selectedModelId)?.name ?? null;
+  }
+
+  /** « Enregistrer sur le drive » : fichier final affiché (lignes combinées). */
+  ouvrirEnregistrementDrive(): void {
+    if (!this.combinedRows.length) return;
+    const nom = (this.exportFileName || '').trim() || 'resultat.csv';
+    this.driveSaveFichiers = [{
+      name: /\.[a-z0-9]+$/i.test(nom) ? nom : nom + '.csv',
+      modelName: this.selectedModelName,
+      rows: this.combinedRows.toArray() as Record<string, unknown>[],
+      columns: [...this.columns],
+      headerLabels: this.exportHeaderLabels()
+    }];
+  }
+
+  /** « Enregistrer sur le drive » : lot serveur complet, exporté en CSV par le serveur. */
+  ouvrirEnregistrementDriveServeur(): void {
+    const lot = this.serverLot;
+    if (!lot) return;
+    const base = (this.exportFileName || '').trim().replace(/\.(csv|xlsx|xls)$/i, '') || 'resultat';
+    const url = this.traitementLotService.urlExport(lot.lotId, 'csv', base);
+    this.driveSaveFichiers = [{
+      name: `${base}.csv`,
+      modelName: this.selectedModelName,
+      blob: async () => {
+        const resp = await fetch(url, { credentials: 'include' });
+        if (!resp.ok) throw new Error(I18nService.t('DRV.errExport'));
+        return resp.blob();
+      }
+    }];
   }
 
   /** Télécharge le lot complet (CSV ou XLSX) : le navigateur ouvre l'URL d'export directement. */

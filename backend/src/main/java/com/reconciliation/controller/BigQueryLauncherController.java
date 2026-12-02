@@ -78,8 +78,16 @@ public class BigQueryLauncherController {
     /** Fichier partenaire (converti en CSV s'il s'agit d'un classeur Excel). */
     @GetMapping("/partenaires/fichier")
     public ResponseEntity<?> partnerFile(@RequestParam("nom") String nom) {
+        return csv(() -> service.partnerFileAsCsv(nom));
+    }
+
+    interface CsvSource {
+        Download get() throws IOException;
+    }
+
+    static ResponseEntity<?> csv(CsvSource source) {
         try {
-            return file(service.partnerFileAsCsv(nom));
+            return file(source.get());
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
@@ -89,7 +97,7 @@ public class BigQueryLauncherController {
         }
     }
 
-    private static ResponseEntity<byte[]> file(Download d) {
+    static ResponseEntity<byte[]> file(Download d) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(d.fileName(), StandardCharsets.UTF_8).build().toString())

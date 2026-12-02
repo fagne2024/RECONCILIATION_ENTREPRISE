@@ -82,6 +82,7 @@ import { EcartPartenaireComponent } from './components/ecart-partenaire/ecart-pa
 import { RapportReconciliationBoPartenaireComponent } from './components/rapport-reconciliation-bo-partenaire/rapport-reconciliation-bo-partenaire.component';
 import { ControleInterneBoPartenaireComponent } from './components/controle-interne-bo-partenaire/controle-interne-bo-partenaire.component';
 import { TraitementJobBannerComponent } from './components/traitement-job-banner/traitement-job-banner.component';
+import { DriveSaveDialogComponent } from './components/drive-save-dialog/drive-save-dialog.component';
 import { LanguageSwitcherComponent } from './components/shared/language-switcher.component';
 import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
 import { TranslationsLoader } from './services/i18n/translations-loader';
@@ -153,6 +154,7 @@ registerLocaleData(localeEn, 'en');
         MatPaginatorModule,
         AppRoutingModule,
         FileUploadComponent,
+        DriveSaveDialogComponent,
         MatAutocompleteModule,
         ReactiveFormsModule,
         MatProgressSpinnerModule,

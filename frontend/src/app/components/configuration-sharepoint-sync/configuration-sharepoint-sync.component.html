@@ -16,14 +16,36 @@
     </div>
   </header>
 
+  <!-- Regroupements : modèles banque / modèles transaction -->
+  <div class="groups" role="radiogroup" [attr.aria-label]="'CFG.sharepoint.groups.label' | translate">
+    <button type="button" class="group" role="radio" [class.active]="groupe === 'BANQUE'" [attr.aria-checked]="groupe === 'BANQUE'"
+            (click)="selectGroupe('BANQUE')">
+      <i class="fas fa-building-columns"></i>
+      <span class="group-text">
+        <b>{{ 'CFG.sharepoint.groups.bank' | translate }}</b>
+        <small>{{ 'CFG.sharepoint.groups.bankHint' | translate }}</small>
+      </span>
+      <span class="badge">{{ countGroup('BANQUE') + 1 }}</span>
+    </button>
+    <button type="button" class="group" role="radio" [class.active]="groupe === 'TRANSACTION'" [attr.aria-checked]="groupe === 'TRANSACTION'"
+            (click)="selectGroupe('TRANSACTION')">
+      <i class="fas fa-right-left"></i>
+      <span class="group-text">
+        <b>{{ 'CFG.sharepoint.groups.transaction' | translate }}</b>
+        <small>{{ 'CFG.sharepoint.groups.transactionHint' | translate }}</small>
+      </span>
+      <span class="badge">{{ countGroup('TRANSACTION') }}</span>
+    </button>
+  </div>
+
   <nav class="tabs" role="tablist">
-    <button type="button" role="tab" class="tab" [class.active]="tab === 'suivi'" [attr.aria-selected]="tab === 'suivi'"
+    <button type="button" role="tab" class="tab" *ngIf="!isTransaction" [class.active]="tab === 'suivi'" [attr.aria-selected]="tab === 'suivi'"
             (click)="selectTab('suivi')">
       <i class="fas fa-table-list"></i> {{ 'CFG.sharepoint.tabSuiviOp' | translate }}
     </button>
-    <button type="button" role="tab" class="tab" *ngFor="let c of opgu1Configs"
+    <button type="button" role="tab" class="tab" *ngFor="let c of groupConfigs"
             [class.active]="tab === c.id" [attr.aria-selected]="tab === c.id" (click)="selectTab(c.id)">
-      <i class="fas" [ngClass]="c.destination === 'DOSSIER_SURVEILLE' ? 'fa-folder-open' : 'fa-building-columns'"></i>
+      <i class="fas" [ngClass]="tabIcon(c)"></i>
       {{ c.libelle }}
       <span class="tab-dot" *ngIf="c.enabled" [title]="'CFG.sharepoint.opgu1.jobOn' | translate"></span>
     </button>
@@ -324,7 +346,36 @@
     </section>
   </ng-container>
 
-  <!-- ====================== Onglets de chargement (OP GU1 et copies) ====================== -->
+  <!-- ====================== Modèles transaction : aucun onglet ====================== -->
+  <section class="card wide empty-group" *ngIf="tab === 'vide'">
+    <div class="card-head">
+      <i class="fas fa-right-left"></i>
+      <div>
+        <h2>{{ 'CFG.sharepoint.transaction.emptyTitle' | translate }}</h2>
+        <p>{{ 'CFG.sharepoint.transaction.emptyHint' | translate }}</p>
+      </div>
+    </div>
+    <div class="trees">
+      <div class="tree">
+        <b><i class="fas fa-receipt"></i> {{ 'CFG.sharepoint.transaction.roleBo' | translate }}</b>
+        <code>TRXGU1 › SN › Novembre › BET › TRXGU1_20261130.xlsx</code>
+        <code>USSDGU1 › SN › Novembre › HT › USSDGU1_20261130.csv</code>
+      </div>
+      <div class="tree">
+        <b><i class="fas fa-handshake"></i> {{ 'CFG.sharepoint.transaction.rolePartner' | translate }}</b>
+        <code>PARTENAIRE › GA › AIRTELGA › BET › Novembre › AIRTELGA_20261130.xlsx</code>
+        <code>PARTENAIRE › GA › MOOVGA › HT › Novembre › MOOVGA_20261130.xlsx</code>
+      </div>
+    </div>
+    <div class="acts">
+      <button type="button" class="btn p" (click)="createTransactionDefaults()" [disabled]="creatingDefaults">
+        <i class="fas" [ngClass]="creatingDefaults ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"></i>
+        {{ 'CFG.sharepoint.transaction.createDefaults' | translate }}
+      </button>
+    </div>
+  </section>
+
+  <!-- ====================== Onglets de chargement (OP GU1 et copies, modèles transaction) ====================== -->
   <ng-container *ngIf="isLoadTab">
     <p class="warn" *ngIf="opgu1Configs.length && !opgu1Configs[0].connexionPrete">
       <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.sharepoint.opgu1.noConnexion' | translate }}
@@ -332,8 +383,8 @@
 
     <div class="tab-acts" *ngIf="opgu1Config">
       <span class="muted">
-        <i class="fas" [ngClass]="opgu1Config.destination === 'DOSSIER_SURVEILLE' ? 'fa-folder-open' : 'fa-building-columns'"></i>
-        {{ (opgu1Config.destination === 'DOSSIER_SURVEILLE' ? 'CFG.sharepoint.opgu1.destFolder' : 'CFG.sharepoint.opgu1.destBank') | translate }}
+        <i class="fas" [ngClass]="opgu1Config.destination === 'BANQUE' ? 'fa-building-columns' : 'fa-folder-open'"></i>
+        {{ destinationLabel(opgu1Config) | translate }}
         <ng-container *ngIf="opgu1Config.completLe && (opgu1Config.completLe | date:'yyyy-MM-dd') === (today | date:'yyyy-MM-dd')">
           · <span class="status ok">{{ 'CFG.sharepoint.opgu1.completeToday' | translate }}</span>
         </ng-container>
@@ -375,9 +426,9 @@
               <th>{{ 'CFG.sharepoint.file' | translate }}</th>
               <th class="num">{{ 'CFG.sharepoint.opgu1.read' | translate }}</th>
               <th class="num">{{ 'CFG.sharepoint.opgu1.kept' | translate }}</th>
-              <th class="num" *ngIf="!r.test">{{ (r.destination === 'DOSSIER_SURVEILLE' ? 'CFG.sharepoint.opgu1.written' : 'CFG.sharepoint.loaded') | translate }}</th>
-              <th class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
-              <th class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ 'CFG.sharepoint.opgu1.rejected' | translate }}</th>
+              <th class="num" *ngIf="!r.test">{{ (r.destination !== 'BANQUE' ? 'CFG.sharepoint.opgu1.written' : 'CFG.sharepoint.loaded') | translate }}</th>
+              <th class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
+              <th class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ 'CFG.sharepoint.opgu1.rejected' | translate }}</th>
               <th>{{ 'CFG.sharepoint.remark' | translate }}</th>
             </tr>
           </thead>
@@ -390,8 +441,8 @@
                 <td class="num">—</td>
                 <td class="num">—</td>
                 <td class="num" *ngIf="!r.test">—</td>
-                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">—</td>
-                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">—</td>
+                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">—</td>
+                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">—</td>
                 <td>
                   <span class="status ok" *ngIf="c.status === 'DEJA_CHARGE'">{{ 'CFG.sharepoint.opgu1.alreadyLoaded' | translate }}</span>
                   <span [class.ko-text]="c.status === 'ERREUR'" [class.muted]="c.status !== 'ERREUR'"> {{ c.message }}</span>
@@ -410,12 +461,20 @@
                 <td class="num">{{ f.lignesLues }}</td>
                 <td class="num"><b>{{ f.lignesRetenues }}</b></td>
                 <td class="num" *ngIf="!r.test"><b>{{ f.chargees }}</b></td>
-                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ f.doublons }}</td>
-                <td class="num" *ngIf="!r.test && r.destination !== 'DOSSIER_SURVEILLE'">{{ f.rejetees }}</td>
+                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ f.doublons }}</td>
+                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ f.rejetees }}</td>
                 <td>
                   <span class="ko-text" *ngIf="f.erreur">{{ f.erreur }}</span>
                   <span class="ko-text" *ngIf="!f.erreur && f.erreurs?.length" [title]="f.erreurs.join(', ')">{{ f.erreurs[0] }}</span>
                   <span class="muted" *ngIf="!f.erreur && f.depose"><i class="fas fa-file-csv"></i> {{ f.depose }}</span>
+                  <ng-container *ngIf="!f.erreur && f.depose && opgu1Config?.groupe === 'TRANSACTION'">
+                    <div class="muted" *ngIf="f.modele">
+                      <i class="fas fa-circle-check"></i> {{ 'CFG.sharepoint.transaction.recognized' | translate:{ modele: f.modele } }}
+                    </div>
+                    <div class="ko-text" *ngIf="!f.modele">
+                      <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.sharepoint.transaction.notRecognized' | translate }}
+                    </div>
+                  </ng-container>
                   <div class="muted" *ngIf="last && c.joursManquants?.length">
                     {{ 'CFG.sharepoint.opgu1.missingDays' | translate:{ jours: joursLabel(c.joursManquants) } }}
                   </div>
@@ -441,6 +500,14 @@
           <span>{{ 'CFG.sharepoint.opgu1.tabName' | translate }}</span>
           <input type="text" [(ngModel)]="opgu1Form.libelle" maxlength="100">
         </label>
+        <label class="fld" *ngIf="isTransaction">
+          <span>{{ 'CFG.sharepoint.transaction.role' | translate }}</span>
+          <select [(ngModel)]="opgu1Form.roleFichiers">
+            <option value="BO">{{ 'CFG.sharepoint.transaction.roleBo' | translate }}</option>
+            <option value="PARTENAIRE">{{ 'CFG.sharepoint.transaction.rolePartner' | translate }}</option>
+          </select>
+          <small>{{ (opgu1Form.roleFichiers === 'PARTENAIRE' ? 'CFG.sharepoint.transaction.treePartner' : 'CFG.sharepoint.transaction.treeBo') | translate }}</small>
+        </label>
         <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.folderUrl' | translate }}</span>
           <input type="url" [(ngModel)]="opgu1Form.folderUrl" placeholder="https://xxx.sharepoint.com/sites/INTRANETTEST/SitePages/....aspx">
@@ -448,15 +515,20 @@
         </label>
         <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.folderName' | translate }}</span>
-          <input type="text" [(ngModel)]="opgu1Form.folderName" placeholder="OPGU1" maxlength="200">
-          <small>{{ 'CFG.sharepoint.opgu1.folderNameHint' | translate }}</small>
+          <input type="text" [(ngModel)]="opgu1Form.folderName" maxlength="200"
+                 [placeholder]="isTransaction ? (opgu1Form.roleFichiers === 'PARTENAIRE' ? 'PARTENAIRE' : 'TRXGU1') : 'OPGU1'">
+          <small>{{ (isTransaction ? 'CFG.sharepoint.transaction.folderNameHint' : 'CFG.sharepoint.opgu1.folderNameHint') | translate }}</small>
         </label>
         <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.filePattern' | translate }}</span>
           <input type="text" [(ngModel)]="opgu1Form.filePattern" placeholder="OPGU1" maxlength="200">
           <small>{{ 'CFG.sharepoint.opgu1.filePatternHint' | translate }}</small>
         </label>
-        <label class="fld">
+        <p class="hint-box" *ngIf="isTransaction">
+          <i class="fas fa-circle-info"></i>
+          {{ (opgu1Form.roleFichiers === 'PARTENAIRE' ? 'CFG.sharepoint.transaction.depositPartner' : 'CFG.sharepoint.transaction.depositBo') | translate }}
+        </p>
+        <label class="fld" *ngIf="!isTransaction">
           <span>{{ 'CFG.sharepoint.opgu1.model' | translate }}</span>
           <select [(ngModel)]="opgu1Form.modelId">
             <option value="">{{ 'CFG.sharepoint.opgu1.modelAuto' | translate:{ name: opgu1DefaultModel?.name || '—' } }}</option>
@@ -475,7 +547,7 @@
             {{ ((opgu1SelectedModel && !opgu1SelectedModel.bankModel) ? 'CFG.sharepoint.opgu1.destFolderHint' : 'CFG.sharepoint.opgu1.destBankHint') | translate }}
           </small>
         </label>
-        <label class="fld">
+        <label class="fld" *ngIf="!isTransaction">
           <span>{{ 'CFG.sharepoint.opgu1.envValue' | translate }}</span>
           <input type="text" [(ngModel)]="opgu1Form.envValue" maxlength="50">
           <small>{{ 'CFG.sharepoint.opgu1.envValueHint' | translate }}</small>
@@ -491,10 +563,13 @@
             <p>{{ 'CFG.sharepoint.opgu1.scheduleHint' | translate }}</p>
           </div>
         </div>
-        <label class="row toggle">
+        <p class="hint-box" *ngIf="isTransaction && opgu1Form.roleFichiers === 'PARTENAIRE'">
+          <i class="fas fa-circle-info"></i> {{ 'CFG.sharepoint.transaction.partnerNoJob' | translate }}
+        </p>
+        <label class="row toggle" *ngIf="!(isTransaction && opgu1Form.roleFichiers === 'PARTENAIRE')">
           <span class="row-text">
             <b>{{ 'CFG.sharepoint.enabled' | translate }}</b>
-            <small>{{ 'CFG.sharepoint.opgu1.enabledHint' | translate }}</small>
+            <small>{{ (isTransaction ? 'CFG.sharepoint.transaction.enabledHint' : 'CFG.sharepoint.opgu1.enabledHint') | translate }}</small>
           </span>
           <input type="checkbox" [(ngModel)]="opgu1Form.enabled" [disabled]="opgu1Saving">
         </label>
@@ -564,6 +639,10 @@
           <button type="button" class="btn ghost" *ngIf="!opgu1Config" (click)="deleteOpGu1()">
             {{ 'CFG.sharepoint.cancel' | translate }}
           </button>
+          <label class="run-date" *ngIf="opgu1Config" [title]="'CFG.sharepoint.opgu1.runDateHint' | translate">
+            <span>{{ 'CFG.sharepoint.opgu1.runDate' | translate }}</span>
+            <input type="date" [(ngModel)]="runDate" [max]="todayIso" [disabled]="!!opgu1Busy">
+          </label>
           <button type="button" class="btn" (click)="testOpGu1()" *ngIf="opgu1Config"
                   [disabled]="!!opgu1Busy || !opgu1Config.folderUrl || !opgu1Config.connexionPrete"
                   [title]="'CFG.sharepoint.opgu1.testHint' | translate">

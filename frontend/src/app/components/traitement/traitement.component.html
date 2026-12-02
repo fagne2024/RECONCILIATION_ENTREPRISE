@@ -140,6 +140,9 @@
       <div class="srv-export-actions">
         <button type="button" class="ds-btn ds-btn--secondary" (click)="exporterServeur('csv')" [disabled]="serverBusy">{{ 'TRT.ExporterCSV' | translate }}</button>
         <button type="button" class="ds-btn ds-btn--secondary" (click)="exporterServeur('xlsx')" [disabled]="serverBusy">{{ 'TRT.ui.exporterXlsx' | translate }}</button>
+        <button type="button" class="ds-btn ds-btn--secondary" (click)="ouvrirEnregistrementDriveServeur()" [disabled]="serverBusy" [title]="'DRV.buttonHint' | translate">
+          <i class="fas fa-cloud-arrow-up"></i> {{ 'DRV.button' | translate }}
+        </button>
         <button type="button" class="ds-btn ds-btn--secondary" (click)="nouveauTraitementServeur()" [disabled]="serverBusy">{{ 'TRT.NouveauTraitement' | translate }}</button>
       </div>
     </div>
@@ -1399,6 +1402,13 @@
                [disabled]="isExporting"
                style="background: var(--color-info); color: var(--color-nav-text); border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; opacity: isExporting ? 0.6 : 1;" class="ds-btn ds-btn--secondary">
          {{ (isExporting ? 'TRT.ExportInProgress' : 'TRT.ExportAsXlsx') | translate }}
+       </button>
+       <button type="button"
+               (click)="ouvrirEnregistrementDrive()"
+               [disabled]="isExporting || !combinedRows.length"
+               [title]="'DRV.buttonHint' | translate"
+               class="ds-btn ds-btn--secondary">
+         <i class="fas fa-cloud-arrow-up"></i> {{ 'DRV.button' | translate }}
        </button>
        
        <!-- Barre de progression pour l'export -->
@@ -2684,3 +2694,4 @@
 </div> <!-- .traitement-container -->
 </div> <!-- .main -->
 </div> <!-- .traitement-page -->
+<app-drive-save-dialog *ngIf="driveSaveFichiers" [fichiers]="driveSaveFichiers" (closed)="driveSaveFichiers = null"></app-drive-save-dialog>

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnDestroy, OnInit, Output, ChangeDetectorRef } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -8,12 +8,22 @@ import {
   BigQueryLauncherQuery,
   BigQueryPartnerFile,
   BigQueryReadyExtract,
-  BigQueryService
+  BigQueryService,
+  DriveFile,
+  DriveListing
 } from '../../services/bigquery.service';
 import { PopupService } from '../../services/popup.service';
 
 interface SelectablePartnerFile extends BigQueryPartnerFile {
   selected: boolean;
+}
+
+/** Fichiers du drive d'un pays : BO au choix (un par environnement) et partenaires à cocher. */
+interface DriveGroupe {
+  pays: string;
+  bo: DriveFile[];
+  boJeton: string | null;
+  partenaires: (DriveFile & { selected: boolean })[];
 }
 
 /** Fichiers prêts pour une réconciliation : BO issu de BigQuery + fichiers partenaires du dossier. */
@@ -24,11 +34,12 @@ export interface BigQueryLaunchFiles {
 }
 
 /**
- * Source BigQuery de la réconciliation magique (Lanceur).
+ * Sources automatiques de la réconciliation magique (Lanceur) : BigQuery et SharePoint.
  *
- * <p>Propose les extractions préparées automatiquement (la veille), une extraction à l'instant T
- * pour une date choisie, et les fichiers partenaires du sous-dossier du dossier surveillé.
- * Le composant reste masqué si aucune requête BigQuery n'est configurée.</p>
+ * <p>Propose les fichiers du drive SharePoint (Modèles transaction : BO TRXGU1, USSDGU1… et
+ * partenaires, lus directement pour une date, bruts ou déjà traités), les extractions BigQuery
+ * préparées automatiquement (la veille), une extraction à l'instant T pour une date choisie et les
+ * fichiers partenaires du dossier surveillé. Masqué sans requête BigQuery ni onglet transaction.</p>
  */
 @Component({
   selector: 'app-bigquery-source',
@@ -41,6 +52,9 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
 
   /** Fichiers à placer dans la fenêtre (et lancement immédiat si {@code launch}). */
   @Output() filesReady = new EventEmitter<BigQueryLaunchFiles>();
+  /** Date (aaaa-mm-jj) et pays du lien « réconciliation prête » : recherche lancée à l'ouverture. */
+  @Input() driveDate: string | null = null;
+  @Input() drivePays: string | null = null;
 
   private destroy$ = new Subject<void>();
 
@@ -49,6 +63,14 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
   extracts: BigQueryReadyExtract[] = [];
   partnerFiles: SelectablePartnerFile[] = [];
   partnerError: string | null = null;
+  /** Source « Drive » disponible (onglets Modèles transaction avec un lien). */
+  driveActif = false;
+  driveJour = BigquerySourceComponent.yesterday();
+  drivePaysFiltre = '';
+  driveLoading = false;
+  driveListing: DriveListing | null = null;
+  driveGroupes: DriveGroupe[] = [];
+  driveErreur: string | null = null;
 
   selectedQueryId: number | null = null;
   date = BigquerySourceComponent.yesterday();
@@ -65,6 +87,8 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    if (this.driveDate) this.driveJour = this.driveDate;
+    if (this.drivePays) this.drivePaysFiltre = this.drivePays.toUpperCase();
     this.refresh();
   }
 
@@ -92,13 +116,17 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
   refresh(): void {
     forkJoin({
       queries: this.service.launcherQueries().pipe(catchError(() => of([] as BigQueryLauncherQuery[]))),
-      extracts: this.service.readyExtracts().pipe(catchError(() => of([] as BigQueryReadyExtract[])))
-    }).pipe(takeUntil(this.destroy$)).subscribe(({ queries, extracts }) => {
+      extracts: this.service.readyExtracts().pipe(catchError(() => of([] as BigQueryReadyExtract[]))),
+      drive: this.service.driveActif().pipe(catchError(() => of({ actif: false })))
+    }).pipe(takeUntil(this.destroy$)).subscribe(({ queries, extracts, drive }) => {
       this.queries = queries || [];
       this.extracts = extracts || [];
-      this.available = this.queries.length > 0;
+      const premierAffichage = !this.driveActif && !!drive?.actif;
+      this.driveActif = !!drive?.actif;
+      this.available = this.queries.length > 0 || this.driveActif;
       if (this.selectedQueryId == null && this.queries.length) this.selectedQueryId = this.queries[0].id;
-      if (this.available) this.loadPartnerFiles();
+      if (this.queries.length) this.loadPartnerFiles();
+      if (premierAffichage && this.driveDate) this.chercherDrive();
       this.cdr.markForCheck();
     });
   }
@@ -173,6 +201,94 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
         this.filesReady.emit({ boFile, partnerFiles: [], launch: false });
         return;
       }
+      this.filesReady.emit({ boFile, partnerFiles, launch });
+    } catch (err) {
+      this.popupService.showError(this.errorMessage(err));
+    } finally {
+      this.loadingFiles = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  /** Fichiers du drive pour la date (et le pays) choisis, regroupés par pays. */
+  chercherDrive(): void {
+    if (!this.driveJour) return;
+    this.driveLoading = true;
+    this.driveErreur = null;
+    this.cdr.markForCheck();
+    this.service.driveListing(this.driveJour, this.drivePaysFiltre.trim() || null)
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: listing => {
+          this.driveListing = listing;
+          this.driveGroupes = BigquerySourceComponent.grouper(listing);
+          this.driveLoading = false;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.driveListing = null;
+          this.driveGroupes = [];
+          this.driveErreur = this.errorMessage(err);
+          this.driveLoading = false;
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  private static grouper(listing: DriveListing): DriveGroupe[] {
+    const pays = new Map<string, DriveGroupe>();
+    const groupe = (code: string) => {
+      let g = pays.get(code);
+      if (!g) {
+        g = { pays: code, bo: [], boJeton: null, partenaires: [] };
+        pays.set(code, g);
+      }
+      return g;
+    };
+    listing.bo.forEach(f => groupe(f.pays).bo.push(f));
+    listing.partenaires.forEach(f => groupe(f.pays).partenaires.push({ ...f, selected: true }));
+    const out = [...pays.values()].sort((a, b) => a.pays.localeCompare(b.pays));
+    out.forEach(g => BigquerySourceComponent.choisirBo(g, g.bo[0]?.jeton ?? null));
+    return out;
+  }
+
+  /** BO choisi ; les partenaires du même environnement (ou sans environnement) sont cochés. */
+  static choisirBo(g: DriveGroupe, jeton: string | null): void {
+    g.boJeton = jeton;
+    const env = (g.bo.find(b => b.jeton === jeton)?.env || '').toUpperCase();
+    g.partenaires.forEach(p => p.selected = !env || !p.env || p.env.toUpperCase() === env);
+  }
+
+  selectBo(g: DriveGroupe, jeton: string): void {
+    BigquerySourceComponent.choisirBo(g, jeton);
+    this.cdr.markForCheck();
+  }
+
+  partenairesCoches(g: DriveGroupe): number {
+    return g.partenaires.filter(p => p.selected).length;
+  }
+
+  /** Libellé d'un fichier du drive : onglet, service, environnement. */
+  driveTag(f: DriveFile): string {
+    return [f.role === 'PARTENAIRE' ? f.service : f.onglet, f.env].filter(Boolean).join(' · ');
+  }
+
+  /**
+   * Place le BO choisi et les partenaires cochés du pays dans la fenêtre (lus sur le drive, dossiers
+   * datés compilés) ; avec {@code launch}, lance la réconciliation.
+   */
+  async utiliserDrive(g: DriveGroupe, launch: boolean): Promise<void> {
+    const bo = g.bo.find(b => b.jeton === g.boJeton) || null;
+    const partenaires = g.partenaires.filter(p => p.selected);
+    if (launch && (!bo || !partenaires.length)) {
+      this.popupService.showWarning(this.t(!bo ? 'driveNoBo' : 'noPartnerSelected'));
+      return;
+    }
+    this.loadingFiles = true;
+    this.cdr.markForCheck();
+    try {
+      const boFile = bo ? await firstValueFrom(this.service.driveFile(bo)) : null;
+      const partnerFiles: File[] = [];
+      for (const p of partenaires) partnerFiles.push(await firstValueFrom(this.service.driveFile(p)));
       this.filesReady.emit({ boFile, partnerFiles, launch });
     } catch (err) {
       this.popupService.showError(this.errorMessage(err));

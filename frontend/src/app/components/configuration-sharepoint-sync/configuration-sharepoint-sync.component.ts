@@ -4,9 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, finalize, takeUntil } from 'rxjs';
 import {
+  SharepointGroupe,
   SharepointOpGu1Config,
   SharepointOpGu1ModelOption, SharepointOpGu1ProfilOption,
   SharepointOpGu1RunReport,
+  SharepointRoleFichiers,
   SharepointSourceReport,
   SharepointSyncConfig,
   SharepointSyncRun,
@@ -32,6 +34,10 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
  * l'onglet puis chargés dans les opérations bancaires (modèle bancaire, doublons écartés) ou déposés
  * dans le dossier surveillé (modèle de réconciliation). Relances par intervalle tant qu'un pays
  * manque pour la date. La connexion Microsoft est partagée.</p>
+ *
+ * <p>Deux regroupements : « Modèles banque » (Suivi OP, OP GU1 et copies) et « Modèles transaction »
+ * (TRXGU1, USSDGU1 : fichiers BO ; PARTENAIRE : fichiers des services par pays et environnement),
+ * copiés dans le dossier surveillé pour la réconciliation du Lanceur.</p>
  */
 @Component({
   selector: 'app-configuration-sharepoint-sync',
@@ -44,14 +50,35 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  /** Onglet affiché : Suivi OP, un onglet de chargement (id) ou un nouvel onglet pas encore enregistré. */
-  tab: 'suivi' | 'new' | number = 'suivi';
+  /** Onglet affiché : Suivi OP, un onglet de chargement (id), un nouvel onglet pas encore enregistré, ou aucun (groupe vide). */
+  tab: 'suivi' | 'new' | 'vide' | number = 'suivi';
+
+  /** Regroupement affiché : modèles banque ou modèles transaction. */
+  groupe: SharepointGroupe = 'BANQUE';
+
+  /** Création des onglets par défaut du groupe transaction en cours. */
+  creatingDefaults = false;
 
   /** Intervalles de relance proposés (minutes ; null = pas de relance). */
   readonly relanceOptions: (number | null)[] = [null, 15, 30, 60, 120, 180, 240];
 
   /** Date du jour (onglet « complet aujourd'hui »). */
   readonly today = new Date();
+
+  /** Aujourd'hui au format aaaa-mm-jj (borne du choix de date). */
+  readonly todayIso = ConfigurationSharepointSyncComponent.iso(new Date());
+
+  /** Jour traité par « Tester » et « Lancer maintenant » (aaaa-mm-jj ; aujourd'hui par défaut). */
+  runDate = this.todayIso;
+
+  private static iso(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  /** Date choisie envoyée au serveur (null = aujourd'hui). */
+  private get chosenDate(): string | null {
+    return this.runDate && this.runDate !== this.todayIso ? this.runDate : null;
+  }
 
   config: SharepointSyncConfig | null = null;
   form = { enabled: false, heuresExecution: '08:00', azureTenantId: '', clientId: '', clientSecret: '' };
@@ -86,14 +113,39 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   /** Onglet de chargement affiché (existant ou nouveau). */
   get isLoadTab(): boolean {
-    return this.tab !== 'suivi';
+    return this.tab !== 'suivi' && this.tab !== 'vide';
   }
 
-  selectTab(tab: 'suivi' | 'new' | number): void {
+  /** Onglets de chargement du regroupement affiché. */
+  get groupConfigs(): SharepointOpGu1Config[] {
+    return this.opgu1Configs.filter(c => (c.groupe || 'BANQUE') === this.groupe);
+  }
+
+  /** Onglet affiché du groupe transaction (ou nouvel onglet de ce groupe). */
+  get isTransaction(): boolean {
+    return this.groupe === 'TRANSACTION';
+  }
+
+  countGroup(g: SharepointGroupe): number {
+    return this.opgu1Configs.filter(c => (c.groupe || 'BANQUE') === g).length;
+  }
+
+  selectGroupe(g: SharepointGroupe): void {
+    if (this.groupe === g && this.tab !== 'new') return;
+    this.groupe = g;
+    if (g === 'BANQUE') {
+      this.selectTab('suivi');
+      return;
+    }
+    const first = this.groupConfigs[0];
+    this.selectTab(first ? first.id : 'vide');
+  }
+
+  selectTab(tab: 'suivi' | 'new' | 'vide' | number): void {
     this.tab = tab;
     this.opgu1Report = null;
     this.opgu1History = [];
-    if (tab === 'suivi') return;
+    if (tab === 'suivi' || tab === 'vide') return;
     if (tab === 'new') {
       this.opgu1Config = null;
       this.applyOpGu1Form(null);
@@ -354,7 +406,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   private emptyOpGu1Form(libelle = 'OP GU1') {
     return {
-      libelle, enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
+      libelle, roleFichiers: 'BO' as SharepointRoleFichiers, enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
       mailActif: true, mailProfils: [] as number[],
       folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: ''
     };
@@ -384,10 +436,30 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Nouvel onglet : le premier s'appelle « OP GU1 ». */
+  /** Nouvel onglet du regroupement affiché : le premier onglet banque s'appelle « OP GU1 ». */
   newOpGu1(): void {
     this.selectTab('new');
-    this.opgu1Form = this.emptyOpGu1Form(this.opgu1Configs.length ? this.t('opgu1.newTabName') : 'OP GU1');
+    const libelle = this.isTransaction ? this.t('opgu1.newTabName')
+      : (this.groupConfigs.length ? this.t('opgu1.newTabName') : 'OP GU1');
+    this.opgu1Form = this.emptyOpGu1Form(libelle);
+    if (this.isTransaction) this.opgu1Form.mailActif = false;
+  }
+
+  /** Crée les onglets TRXGU1, USSDGU1 et PARTENAIRE du groupe transaction. */
+  createTransactionDefaults(): void {
+    this.creatingDefaults = true;
+    this.service.createTransactionDefaults().pipe(takeUntil(this.destroy$), finalize(() => {
+      this.creatingDefaults = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: list => {
+        (list || []).forEach(c => this.upsertOpGu1(c, false));
+        const first = this.groupConfigs[0];
+        if (first) this.selectTab(first.id);
+        this.popupService.showSuccess(this.t('transaction.defaultsCreated', { n: (list || []).length }));
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
   }
 
   loadOpGu1History(): void {
@@ -409,6 +481,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     }
     this.opgu1Form = {
       libelle: cfg.libelle || 'OP GU1',
+      roleFichiers: cfg.roleFichiers || 'BO',
       enabled: cfg.enabled,
       heuresExecution: cfg.heuresExecution || '08:00',
       relanceMinutes: cfg.relanceMinutes ?? null,
@@ -445,8 +518,11 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   saveOpGu1(): void {
     const f = this.opgu1Form;
+    const transaction = this.isTransaction;
     const req = {
-      libelle: f.libelle.trim() || 'OP GU1',
+      libelle: f.libelle.trim() || (transaction ? f.roleFichiers === 'PARTENAIRE' ? 'PARTENAIRE' : 'TRXGU1' : 'OP GU1'),
+      groupe: this.groupe,
+      roleFichiers: transaction ? f.roleFichiers : null,
       enabled: f.enabled,
       heuresExecution: f.heuresExecution,
       relanceMinutes: f.relanceMinutes,
@@ -457,8 +533,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       folderUrl: f.folderUrl.trim() || null,
       folderName: f.folderName.trim() || null,
       filePattern: f.filePattern.trim() || null,
-      modelId: f.modelId || null,
-      envValue: f.envValue.trim() || null
+      modelId: transaction ? null : (f.modelId || null),
+      envValue: transaction ? null : (f.envValue.trim() || null)
     };
     const id = this.opgu1Config?.id;
     const call = id == null ? this.service.createOpGu1(req) : this.service.updateOpGu1(id, req);
@@ -495,7 +571,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   async deleteOpGu1(): Promise<void> {
     const cfg = this.opgu1Config;
     if (!cfg) {
-      this.selectTab(this.opgu1Configs[0]?.id ?? 'suivi');
+      this.selectTab(this.firstTabOfGroup());
       return;
     }
     if (!(await this.popupService.showConfirm(this.t('opgu1.confirmDelete', { libelle: cfg.libelle })))) return;
@@ -506,17 +582,23 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     })).subscribe({
       next: () => {
         this.opgu1Configs = this.opgu1Configs.filter(c => c.id !== cfg.id);
-        this.selectTab(this.opgu1Configs[0]?.id ?? 'suivi');
+        this.selectTab(this.firstTabOfGroup());
       },
       error: err => this.popupService.showError(this.errorMessage(err))
     });
+  }
+
+  /** Premier onglet du regroupement affiché (Suivi OP pour les modèles banque). */
+  private firstTabOfGroup(): 'suivi' | 'vide' | number {
+    if (!this.isTransaction) return 'suivi';
+    return this.groupConfigs[0]?.id ?? 'vide';
   }
 
   testOpGu1(): void {
     const id = this.opgu1Config?.id;
     if (id == null) return;
     this.opgu1Busy = 'test';
-    this.service.testOpGu1(id).pipe(takeUntil(this.destroy$), finalize(() => {
+    this.service.testOpGu1(id, this.chosenDate).pipe(takeUntil(this.destroy$), finalize(() => {
       this.opgu1Busy = null;
       this.cdr.markForCheck();
     })).subscribe({
@@ -528,10 +610,13 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   async runOpGu1(): Promise<void> {
     const cfg = this.opgu1Config;
     if (!cfg) return;
-    const key = cfg.destination === 'DOSSIER_SURVEILLE' ? 'opgu1.confirmRunFolder' : 'opgu1.confirmRun';
-    if (!(await this.popupService.showConfirm(this.t(key)))) return;
+    const key = cfg.groupe === 'TRANSACTION' ? 'transaction.confirmRun'
+      : cfg.destination === 'DOSSIER_SURVEILLE' ? 'opgu1.confirmRunFolder' : 'opgu1.confirmRun';
+    const date = this.chosenDate;
+    const message = this.t(key) + (date ? ' ' + this.t('opgu1.confirmDate', { date: date.split('-').reverse().join('/') }) : '');
+    if (!(await this.popupService.showConfirm(message))) return;
     this.opgu1Busy = 'run';
-    this.service.runOpGu1(cfg.id).pipe(takeUntil(this.destroy$), finalize(() => {
+    this.service.runOpGu1(cfg.id, date).pipe(takeUntil(this.destroy$), finalize(() => {
       this.opgu1Busy = null;
       this.loadOpGu1History();
       this.service.opGu1Configs().pipe(takeUntil(this.destroy$)).subscribe({
@@ -551,6 +636,19 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   closeOpGu1Report(): void {
     this.opgu1Report = null;
+  }
+
+  /** Icône d'un onglet de chargement. */
+  tabIcon(c: SharepointOpGu1Config): string {
+    if (c.groupe === 'TRANSACTION') return c.roleFichiers === 'PARTENAIRE' ? 'fa-handshake' : 'fa-receipt';
+    return c.destination === 'DOSSIER_SURVEILLE' ? 'fa-folder-open' : 'fa-building-columns';
+  }
+
+  /** Clé de traduction de la destination des fichiers d'un onglet. */
+  destinationLabel(c: SharepointOpGu1Config): string {
+    if (c.destination === 'DRIVE_BO') return 'CFG.sharepoint.transaction.destBo';
+    if (c.groupe === 'TRANSACTION') return 'CFG.sharepoint.transaction.destPartner';
+    return c.destination === 'DOSSIER_SURVEILLE' ? 'CFG.sharepoint.opgu1.destFolder' : 'CFG.sharepoint.opgu1.destBank';
   }
 
   /** Libellé d'un intervalle de relance. */

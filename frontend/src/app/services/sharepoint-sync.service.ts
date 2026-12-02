@@ -101,9 +101,16 @@ export interface SharepointSyncRun {
  * Onglet de chargement (« OP GU1 » et ses copies) : dossier par pays → fichiers du jour traités par
  * le modèle → opérations bancaires (modèle bancaire) ou dossier surveillé (modèle de réconciliation).
  */
+/** Groupe de l'écran : modèles banque (modèle appliqué) ou modèles transaction (fichiers à réconcilier). */
+export type SharepointGroupe = 'BANQUE' | 'TRANSACTION';
+/** Groupe transaction : fichiers BO (TRXGU1, USSDGU1…) ou fichiers partenaires. */
+export type SharepointRoleFichiers = 'BO' | 'PARTENAIRE';
+
 export interface SharepointOpGu1Config {
   id: number;
   libelle: string;
+  groupe: SharepointGroupe;
+  roleFichiers: SharepointRoleFichiers | null;
   enabled: boolean;
   heuresExecution: string;
   /** Intervalle des relances (pays manquants) en minutes ; null = pas de relance. */
@@ -124,8 +131,8 @@ export interface SharepointOpGu1Config {
   modelId: string | null;
   modelName: string | null;
   modelBancaire: boolean;
-  /** BANQUE (opérations bancaires) ou DOSSIER_SURVEILLE (fichiers partenaires). */
-  destination: 'BANQUE' | 'DOSSIER_SURVEILLE';
+  /** BANQUE (opérations bancaires), DOSSIER_SURVEILLE (fichiers partenaires), DRIVE_BO / DRIVE_PARTENAIRE (fichiers lus sur le drive par le Lanceur). */
+  destination: 'BANQUE' | 'DOSSIER_SURVEILLE' | 'DRIVE_BO' | 'DRIVE_PARTENAIRE';
   envValue: string | null;
   /** Connexion Microsoft de l'onglet Suivi OP renseignée. */
   connexionPrete: boolean;
@@ -143,6 +150,8 @@ export interface SharepointOpGu1Config {
 
 export interface SharepointOpGu1ConfigRequest {
   libelle: string;
+  groupe?: SharepointGroupe;
+  roleFichiers?: SharepointRoleFichiers | null;
   enabled: boolean;
   heuresExecution: string;
   relanceMinutes: number | null;
@@ -191,8 +200,10 @@ export interface SharepointOpGu1FileReport {
   rejetees: number;
   erreurs: string[];
   erreur: string | null;
-  /** Nom du CSV déposé dans le dossier surveillé (modèle de réconciliation). */
+  /** Nom du CSV déposé dans le dossier surveillé (modèle de réconciliation, groupe transaction). */
   depose: string | null;
+  /** Groupe transaction : modèle du Lanceur qui reconnaît le nom déposé (null = aucun). */
+  modele: string | null;
 }
 
 export interface SharepointOpGu1CountryReport {
@@ -291,6 +302,11 @@ export class SharepointSyncService {
     return this.http.put<SharepointOpGu1Config>(`${this.apiUrl}/opgu1/${id}`, req);
   }
 
+  /** Crée les onglets par défaut du groupe transaction (TRXGU1, USSDGU1, PARTENAIRE) absents. */
+  createTransactionDefaults(): Observable<SharepointOpGu1Config[]> {
+    return this.http.post<SharepointOpGu1Config[]>(`${this.apiUrl}/opgu1/transaction-defauts`, {});
+  }
+
   duplicateOpGu1(id: number): Observable<SharepointOpGu1Config> {
     return this.http.post<SharepointOpGu1Config>(`${this.apiUrl}/opgu1/${id}/dupliquer`, {});
   }
@@ -307,12 +323,16 @@ export class SharepointSyncService {
     return this.http.get<SharepointOpGu1ModelOption[]>(`${this.apiUrl}/opgu1/modeles`);
   }
 
-  testOpGu1(id: number): Observable<SharepointOpGu1RunReport> {
-    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/tester`, {});
+  /** Test à blanc ; {@code date} (aaaa-mm-jj) = jour traité, aujourd'hui par défaut. */
+  testOpGu1(id: number, date?: string | null): Observable<SharepointOpGu1RunReport> {
+    const params = date ? { date } : undefined;
+    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/tester`, {}, { params });
   }
 
-  runOpGu1(id: number): Observable<SharepointOpGu1RunReport> {
-    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/executer`, {});
+  /** Lancement manuel ; {@code date} (aaaa-mm-jj) = jour traité, aujourd'hui par défaut. */
+  runOpGu1(id: number, date?: string | null): Observable<SharepointOpGu1RunReport> {
+    const params = date ? { date } : undefined;
+    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/executer`, {}, { params });
   }
 
   opGu1History(id: number): Observable<SharepointSyncRun[]> {

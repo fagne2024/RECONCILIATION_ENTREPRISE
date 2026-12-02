@@ -416,7 +416,10 @@ public class BigQueryReconciliationService {
     // ============================================================ Fichiers partenaires
 
     public List<PartnerFile> partnerFiles() throws IOException {
-        Path dir = partnerFolder(configRepository.findFirstByOrderByIdAsc().orElseGet(BigQueryConfigEntity::new));
+        return listFiles(partnerFolder(configRepository.findFirstByOrderByIdAsc().orElseGet(BigQueryConfigEntity::new)));
+    }
+
+    private List<PartnerFile> listFiles(Path dir) throws IOException {
         Files.createDirectories(dir);
         List<PartnerFile> out = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
@@ -433,11 +436,14 @@ public class BigQueryReconciliationService {
 
     /** Fichier partenaire au format CSV (« ; ») : les classeurs Excel sont convertis (première feuille). */
     public Download partnerFileAsCsv(String fileName) throws IOException {
+        return fileAsCsv(partnerFolder(configRepository.findFirstByOrderByIdAsc().orElseGet(BigQueryConfigEntity::new)), fileName);
+    }
+
+    private Download fileAsCsv(Path dir, String fileName) throws IOException {
         if (fileName == null || !PARTNER_FILE.matcher(fileName).matches()
                 || fileName.contains("/") || fileName.contains("\\") || fileName.contains("..")) {
             throw new IllegalArgumentException("Nom de fichier invalide.");
         }
-        Path dir = partnerFolder(configRepository.findFirstByOrderByIdAsc().orElseGet(BigQueryConfigEntity::new));
         Path f = dir.resolve(fileName).normalize();
         if (!f.startsWith(dir) || !Files.isRegularFile(f)) throw new NoSuchElementException("Fichier introuvable.");
         if (Files.size(f) > MAX_PARTNER_BYTES) throw new IllegalArgumentException("Fichier trop volumineux.");
@@ -451,7 +457,7 @@ public class BigQueryReconciliationService {
         }
     }
 
-    static String sheetToCsv(Workbook wb) throws IOException {
+    public static String sheetToCsv(Workbook wb) throws IOException {
         Sheet sheet = wb.getSheetAt(0);
         DataFormatter formatter = new DataFormatter(Locale.ROOT);
         FormulaEvaluator evaluator = wb.getCreationHelper().createFormulaEvaluator();

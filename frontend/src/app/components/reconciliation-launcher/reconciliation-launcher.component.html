@@ -141,7 +141,7 @@
       </div>
 
       <!-- Source BigQuery (masquée si aucune requête configurée) -->
-      <app-bigquery-source *ngIf="showMagicModal" (filesReady)="onBigQueryFiles($event)"></app-bigquery-source>
+      <app-bigquery-source *ngIf="showMagicModal" [driveDate]="driveDate" [drivePays]="drivePays" (filesReady)="onBigQueryFiles($event)"></app-bigquery-source>
 
       <!-- Fichier BO -->
       <div class="m-sec">

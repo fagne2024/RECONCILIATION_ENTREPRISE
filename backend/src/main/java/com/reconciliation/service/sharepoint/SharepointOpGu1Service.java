@@ -17,6 +17,7 @@ import com.reconciliation.repository.SharepointSyncConfigRepository;
 import com.reconciliation.repository.SharepointSyncRunRepository;
 import com.reconciliation.service.EntrepriseWatchFolderService;
 import com.reconciliation.service.OperationBancaireImportService;
+import com.reconciliation.service.bigquery.BigQueryReconciliationService;
 import com.reconciliation.tenant.TenantContext;
 import com.reconciliation.util.CountryNormalizationUtil;
 import com.reconciliation.util.HeuresLancement;
@@ -51,6 +52,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 
 /**
  * Synchronisation SharePoint, onglets de chargement (« OP GU1 » et ses copies) : dossier OneDrive /
@@ -62,6 +64,13 @@ import java.util.concurrent.Executors;
  *   <li>autre modèle (réconciliation) : déposés en CSV dans le dossier surveillé de l'entreprise
  *       (sous-dossier partenaires), prêts pour le Lanceur.</li>
  * </ul>
+ *
+ * <p>Groupe « Modèles transaction » : rien n'est copié. Les onglets décrivent où sont les fichiers sur le
+ * drive (BO : {@code TRXGU1 › pays › mois › environnement › fichier daté} ; partenaires :
+ * {@code PARTENAIRE › pays › service › environnement › mois › fichier ou dossier daté}). Le Lanceur les
+ * lit directement ({@link #driveListing}, {@link #driveFileCsv}) sous un nom reconnu par leur modèle. Le
+ * job d'un onglet BO vérifie, par pays et par date, que le BO et des fichiers partenaires sont présents
+ * (réconciliation « prête ») et prévient par mail avec un lien qui ouvre le Lanceur prêt à réconcilier.</p>
  *
  * <p>Un pays chargé pour une date est mémorisé ({@code sharepoint_opgu1_chargement}) : il n'est plus
  * retraité pour cette date. Chaque exécution part de J et remonte les N jours précédents (rattrapage) :
@@ -89,6 +98,25 @@ public class SharepointOpGu1Service {
 
     public static final String DECLENCHEUR_RELANCE = "RELANCE";
 
+    /** Groupes de l'écran. */
+    public static final String GROUPE_BANQUE = "BANQUE";
+    public static final String GROUPE_TRANSACTION = "TRANSACTION";
+
+    /** Rôle des fichiers d'un onglet du groupe transaction. */
+    public static final String ROLE_BO = "BO";
+    public static final String ROLE_PARTENAIRE = "PARTENAIRE";
+
+    /** Destination des onglets du groupe transaction : fichiers lus sur le drive par le Lanceur. */
+    public static final String DESTINATION_BO = "DRIVE_BO";
+    public static final String DESTINATION_PARTENAIRE_DRIVE = "DRIVE_PARTENAIRE";
+
+    /** Durée de validité d'un lien de fichier du drive proposé au Lanceur. */
+    private static final java.time.Duration JETON_DUREE = java.time.Duration.ofHours(12);
+
+    /** Onglets créés par défaut dans le groupe transaction : dossier → rôle. */
+    static final List<String[]> TRANSACTION_DEFAUTS = List.of(
+            new String[]{"TRXGU1", ROLE_BO}, new String[]{"USSDGU1", ROLE_BO}, new String[]{"PARTENAIRE", ROLE_PARTENAIRE});
+
     /** Rattrapage : jours antérieurs à J re-vérifiés (défaut et maximum). */
     public static final int DEFAULT_RATTRAPAGE = 7;
     public static final int MAX_RATTRAPAGE = 31;
@@ -112,6 +140,11 @@ public class SharepointOpGu1Service {
     private final SecretCipher cipher;
     private final JdbcTemplate jdbcTemplate;
     private final boolean schedulerEnabled;
+
+    /** Fichiers du drive proposés au Lanceur (jeton → élément), pour ne servir que des fichiers listés. */
+    private final Map<String, Jeton> jetons = new ConcurrentHashMap<>();
+
+    private record Jeton(Long entrepriseId, GraphClient.DriveChild item, String nom, java.time.Instant expire) {}
 
     /** Onglets (id de configuration) en cours de traitement. */
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
@@ -160,7 +193,8 @@ public class SharepointOpGu1Service {
 
     // ================================================================ DTO
 
-    public record ConfigView(Long id, String libelle, boolean enabled, String heuresExecution,
+    public record ConfigView(Long id, String libelle, String groupe, String roleFichiers, boolean enabled,
+                             String heuresExecution,
                              Integer relanceMinutes, String relanceFin, int rattrapageJours,
                              boolean mailActif, List<Long> mailProfils,
                              String folderUrl, String folderName, String filePattern,
@@ -170,7 +204,8 @@ public class SharepointOpGu1Service {
                              boolean schedulerActif, LocalDateTime lastRunAt, String lastStatus, String lastMessage,
                              LocalDateTime updatedAt, String updatedBy) {}
 
-    public record ConfigRequest(String libelle, Boolean enabled, String heuresExecution, Integer relanceMinutes,
+    public record ConfigRequest(String libelle, String groupe, String roleFichiers, Boolean enabled,
+                                String heuresExecution, Integer relanceMinutes,
                                 String relanceFin, Integer rattrapageJours, Boolean mailActif, List<Long> mailProfils,
                                 String folderUrl, String folderName, String filePattern,
                                 String modelId, String envValue) {}
@@ -178,9 +213,13 @@ public class SharepointOpGu1Service {
     /** Modèle proposé dans la liste de l'écran. */
     public record ModelOption(String modelId, String name, boolean bankModel, boolean parDefaut) {}
 
-    /** Bilan d'un fichier d'un sous-dossier pays. */
+    /**
+     * Bilan d'un fichier d'un sous-dossier pays. {@code modele} : groupe transaction, modèle du Lanceur
+     * qui reconnaît le nom du fichier déposé (null si aucun).
+     */
     public record FileReport(String fichier, String fichierUrl, int lignesLues, int lignesRetenues, int chargees,
-                             int doublons, int rejetees, List<String> erreurs, String erreur, String depose) {}
+                             int doublons, int rejetees, List<String> erreurs, String erreur, String depose,
+                             String modele) {}
 
     /**
      * Bilan d'un sous-dossier pays pour une date (OK, ERREUR, AUCUN_FICHIER ou DEJA_CHARGE). La ligne de J
@@ -215,6 +254,8 @@ public class SharepointOpGu1Service {
         SharepointOpGu1ConfigEntity src = require(id);
         SharepointOpGu1ConfigEntity c = new SharepointOpGu1ConfigEntity();
         c.setLibelle(limit(src.getLibelle() + " (copie)", 100));
+        c.setGroupe(src.getGroupe());
+        c.setRoleFichiers(src.getRoleFichiers());
         c.setEnabled(false);
         c.setHeuresExecution(src.getHeuresExecution());
         c.setRelanceMinutes(src.getRelanceMinutes());
@@ -245,8 +286,19 @@ public class SharepointOpGu1Service {
         boolean wasEnabled = Boolean.TRUE.equals(c.getEnabled());
         String oldHeures = c.getHeuresExecution();
 
+        // Le groupe est choisi à la création ; il ne change plus ensuite
+        String groupe = c.getId() != null ? groupe(c)
+                : GROUPE_TRANSACTION.equalsIgnoreCase(trimToNull(req.groupe())) ? GROUPE_TRANSACTION : GROUPE_BANQUE;
+        boolean transaction = GROUPE_TRANSACTION.equals(groupe);
+        String role = null;
+        if (transaction) {
+            role = trimToNull(req.roleFichiers()) == null ? ROLE_BO : req.roleFichiers().trim().toUpperCase(Locale.ROOT);
+            if (!ROLE_BO.equals(role) && !ROLE_PARTENAIRE.equals(role)) {
+                throw new IllegalArgumentException("Rôle des fichiers inconnu : " + req.roleFichiers());
+            }
+        }
         String libelle = trimToNull(req.libelle());
-        if (libelle == null) libelle = DEFAULT_LIBELLE;
+        if (libelle == null) libelle = transaction ? (ROLE_PARTENAIRE.equals(role) ? "PARTENAIRE" : "TRXGU1") : DEFAULT_LIBELLE;
         if (libelle.length() > 100) throw new IllegalArgumentException("Nom de l'onglet trop long (100 caractères).");
         String heures = HeuresLancement.normalize(req.heuresExecution());
         Integer relance = req.relanceMinutes() == null || req.relanceMinutes() <= 0 ? null : req.relanceMinutes();
@@ -263,8 +315,9 @@ public class SharepointOpGu1Service {
         String pattern = trimToNull(req.filePattern());
         String folderName = trimToNull(req.folderName());
         if (folderName != null && folderName.length() > 200) throw new IllegalArgumentException("Nom du dossier trop long.");
-        String modelId = trimToNull(req.modelId());
-        String env = trimToNull(req.envValue());
+        // Groupe transaction : pas de modèle appliqué (reconnu par le nom du fichier dans le Lanceur)
+        String modelId = transaction ? null : trimToNull(req.modelId());
+        String env = transaction ? null : trimToNull(req.envValue());
         if (url != null) {
             if (url.length() > 2000) throw new IllegalArgumentException("Lien du dossier trop long.");
             SharepointLink.parseSite(url); // valide l'hôte *.sharepoint.com
@@ -274,12 +327,15 @@ public class SharepointOpGu1Service {
         if (modelId != null && modelRepository.findByModelId(modelId).isEmpty()) {
             throw new IllegalArgumentException("Modèle introuvable : " + modelId);
         }
-        boolean enabled = Boolean.TRUE.equals(req.enabled());
+        // Onglet partenaire : pas de job (les fichiers sont lus par le Lanceur et par le job des onglets BO)
+        boolean enabled = Boolean.TRUE.equals(req.enabled()) && !(transaction && ROLE_PARTENAIRE.equals(role));
         if (enabled && url == null) throw new IllegalArgumentException("Renseignez le lien du site ou du dossier avant d'activer le job.");
         if (enabled && !connexionPrete()) {
             throw new IllegalArgumentException("Renseignez la connexion Microsoft (onglet Suivi OP) avant d'activer le job.");
         }
         c.setLibelle(libelle);
+        c.setGroupe(groupe);
+        c.setRoleFichiers(role);
         c.setHeuresExecution(heures);
         c.setRelanceMinutes(relance);
         c.setRelanceFin(fin);
@@ -326,15 +382,155 @@ public class SharepointOpGu1Service {
                         c.getLastAutoRunAt());
             } catch (IllegalArgumentException ignored) { }
         }
-        AutoProcessingModel model = resolveModelOrNull(c.getModelId());
-        boolean bank = model == null || model.isBankModel();
-        return new ConfigView(c.getId(), c.getLibelle(), Boolean.TRUE.equals(c.getEnabled()), c.getHeuresExecution(),
+        boolean transaction = isTransaction(c);
+        AutoProcessingModel model = transaction ? null : resolveModelOrNull(c.getModelId());
+        boolean bank = !transaction && (model == null || model.isBankModel());
+        String destination = transaction ? (isPartenaire(c) ? DESTINATION_PARTENAIRE_DRIVE : DESTINATION_BO)
+                : bank ? DESTINATION_BANQUE : DESTINATION_DOSSIER;
+        return new ConfigView(c.getId(), c.getLibelle(), groupe(c), c.getRoleFichiers(), Boolean.TRUE.equals(c.getEnabled()),
+                c.getHeuresExecution(),
                 c.getRelanceMinutes(), c.getRelanceFin(), rattrapage(c), !Boolean.FALSE.equals(c.getMailActif()),
                 OpGu1MailNotifier.parseIds(c.getMailProfils()), c.getFolderUrl(), c.getFolderName(), c.getFilePattern(),
                 c.getModelId(), model == null ? null : model.getName(), bank,
-                bank ? DESTINATION_BANQUE : DESTINATION_DOSSIER, c.getEnvValue(), connexionPrete(),
+                destination, c.getEnvValue(), connexionPrete(),
                 c.getLastAutoRunAt(), next, c.getCompletLe(), schedulerEnabled, c.getLastRunAt(), c.getLastStatus(),
                 c.getLastMessage(), c.getUpdatedAt(), c.getUpdatedBy());
+    }
+
+    static String groupe(SharepointOpGu1ConfigEntity c) {
+        return GROUPE_TRANSACTION.equalsIgnoreCase(c.getGroupe()) ? GROUPE_TRANSACTION : GROUPE_BANQUE;
+    }
+
+    static boolean isTransaction(SharepointOpGu1ConfigEntity c) {
+        return GROUPE_TRANSACTION.equals(groupe(c));
+    }
+
+    static boolean isPartenaire(SharepointOpGu1ConfigEntity c) {
+        return isTransaction(c) && ROLE_PARTENAIRE.equalsIgnoreCase(c.getRoleFichiers());
+    }
+
+    /**
+     * Crée les onglets par défaut du groupe transaction absents (TRXGU1, USSDGU1 : fichiers BO ;
+     * PARTENAIRE : fichiers partenaires), désactivés, avec le lien du premier onglet qui en a un.
+     */
+    public List<ConfigView> createTransactionDefaults(String username) {
+        List<SharepointOpGu1ConfigEntity> all = configRepository.findAllByOrderByIdAsc();
+        String url = all.stream().map(SharepointOpGu1ConfigEntity::getFolderUrl).filter(u -> trimToNull(u) != null)
+                .findFirst().orElse(null);
+        List<ConfigView> out = new ArrayList<>();
+        for (String[] d : TRANSACTION_DEFAUTS) {
+            String dossier = d[0];
+            boolean existe = all.stream().anyMatch(c -> isTransaction(c)
+                    && dossier.equalsIgnoreCase(c.getFolderName() != null ? c.getFolderName() : c.getLibelle()));
+            if (existe) continue;
+            SharepointOpGu1ConfigEntity c = new SharepointOpGu1ConfigEntity();
+            c.setLibelle(dossier);
+            c.setGroupe(GROUPE_TRANSACTION);
+            c.setRoleFichiers(d[1]);
+            c.setEnabled(false);
+            c.setFolderUrl(url);
+            c.setFolderName(dossier);
+            c.setMailActif(false);
+            c.setUpdatedAt(LocalDateTime.now());
+            c.setUpdatedBy(trimToNull(username));
+            out.add(toView(configRepository.save(c)));
+        }
+        return out;
+    }
+
+    // ============================================================ Enregistrement sur le drive
+
+    /** Destination proposée à l'écran Traitement : onglet du groupe transaction. */
+    public record DriveDestination(Long id, String libelle, String roleFichiers, String dossier, boolean lienRenseigne) {}
+
+    /** Fichier enregistré sur le drive. */
+    public record DriveSaveResult(String chemin, String fichier, String webUrl) {}
+
+    private static final String[] MOIS_FR = {"Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août",
+            "Septembre", "Octobre", "Novembre", "Décembre"};
+
+    /** Onglets du groupe transaction (TRXGU1, USSDGU1, PARTENAIRE…) où un fichier traité peut être rangé. */
+    public List<DriveDestination> driveDestinations() {
+        List<DriveDestination> out = new ArrayList<>();
+        for (SharepointOpGu1ConfigEntity c : configRepository.findAllByOrderByIdAsc()) {
+            if (!isTransaction(c)) continue;
+            out.add(new DriveDestination(c.getId(), c.getLibelle(), isPartenaire(c) ? ROLE_PARTENAIRE : ROLE_BO,
+                    c.getFolderName() != null ? c.getFolderName() : c.getLibelle(), c.getFolderUrl() != null));
+        }
+        return out;
+    }
+
+    /**
+     * Range un fichier traité dans l'arborescence de l'onglet (dossiers créés s'ils manquent) :
+     * BO : dossier › pays › mois › environnement › fichier ; partenaire : dossier › pays › service ›
+     * environnement › mois › fichier. Le nom porte la date (ajoutée sinon), pour être repris par la
+     * synchronisation. Un fichier de même nom est remplacé.
+     */
+    public DriveSaveResult saveToDrive(Long configId, String pays, String service, String env, LocalDate date,
+                                       String fileName, byte[] content) {
+        SharepointOpGu1ConfigEntity c = require(configId);
+        if (!isTransaction(c)) throw new IllegalArgumentException("Cet onglet n'est pas un onglet « Modèles transaction ».");
+        if (c.getFolderUrl() == null) throw new IllegalArgumentException("Lien du site ou du dossier non renseigné pour « " + c.getLibelle() + " ».");
+        String code = trimToNull(pays);
+        if (code == null) throw new IllegalArgumentException("Choisissez le pays.");
+        String normalized = CountryNormalizationUtil.normalizeToCode(code);
+        code = limit((normalized == null || normalized.isBlank() ? code : normalized).toUpperCase(Locale.ROOT), 50);
+        boolean partenaire = isPartenaire(c);
+        String svc = trimToNull(service);
+        if (partenaire && svc == null) throw new IllegalArgumentException("Choisissez le service (ex. AIRTELGA).");
+        String environnement = trimToNull(env);
+        if (date == null) throw new IllegalArgumentException("Choisissez la date du fichier.");
+        if (content == null || content.length == 0) throw new IllegalArgumentException("Fichier vide.");
+        String nom = driveFileName(fileName, date);
+        for (String part : new String[]{svc, environnement}) {
+            if (part != null && (part.length() > 100 || part.matches(".*[\\\\/:*?\"<>|#%].*"))) {
+                throw new IllegalArgumentException("Nom de dossier invalide : " + part);
+            }
+        }
+
+        GraphClient.Credentials creds = credentials();
+        GraphClient.DriveChild root = graph.resolveFolder(creds, c.getFolderUrl(),
+                c.getFolderName() != null ? c.getFolderName() : c.getLibelle());
+        if (!root.folder()) throw new IllegalArgumentException("Le lien ne désigne pas un dossier : " + root.name());
+        final String codePays = code;
+        YearMonth mois = YearMonth.from(date);
+        List<String> chemin = new ArrayList<>(List.of(root.name()));
+        GraphClient.DriveChild dossier = graph.ensureFolder(creds, root, codePays,
+                n -> codePays.equalsIgnoreCase(CountryNormalizationUtil.normalizeToCode(n)));
+        chemin.add(dossier.name());
+        if (partenaire) {
+            dossier = graph.ensureFolder(creds, dossier, svc, null);
+            chemin.add(dossier.name());
+            if (environnement != null) {
+                dossier = graph.ensureFolder(creds, dossier, environnement, null);
+                chemin.add(dossier.name());
+            }
+            dossier = graph.ensureFolder(creds, dossier, MOIS_FR[mois.getMonthValue() - 1],
+                    n -> SharepointLink.nameHasMonth(n, mois) && !SharepointLink.nameHasDay(n, date));
+            chemin.add(dossier.name());
+        } else {
+            dossier = graph.ensureFolder(creds, dossier, MOIS_FR[mois.getMonthValue() - 1],
+                    n -> SharepointLink.nameHasMonth(n, mois));
+            chemin.add(dossier.name());
+            if (environnement != null) {
+                dossier = graph.ensureFolder(creds, dossier, environnement, null);
+                chemin.add(dossier.name());
+            }
+        }
+        GraphClient.DriveChild depose = graph.upload(creds, dossier, nom, content);
+        log.info("Fichier traité rangé sur le drive : {}/{}", String.join("/", chemin), nom);
+        return new DriveSaveResult(String.join(" › ", chemin), nom, depose.webUrl());
+    }
+
+    /** Nom du fichier sur le drive : caractères sûrs, date ajoutée ({@code _AAAAMMJJ}) si le nom ne la porte pas. */
+    static String driveFileName(String fileName, LocalDate date) {
+        String name = trimToNull(fileName) == null ? "fichier.csv" : fileName.trim();
+        name = name.replaceAll("[\\\\/:*?\"<>|#%]+", "_");
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : ".csv";
+        if (!SharepointLink.nameHasDay(base, date)) base = base + "_" + date.format(YMD);
+        return limit(base, 180) + ext;
     }
 
     private static int rattrapage(SharepointOpGu1ConfigEntity c) {
@@ -359,8 +555,21 @@ public class SharepointOpGu1Service {
 
     /** Test à blanc : fichiers du jour trouvés et lignes retenues par le modèle, sans rien charger. */
     public RunReport test(Long id) {
+        return test(id, null);
+    }
+
+    /** Test à blanc pour une date choisie (null = aujourd'hui), avec le rattrapage avant cette date. */
+    public RunReport test(Long id, LocalDate date) {
         SharepointOpGu1ConfigEntity c = require(id);
-        return process(c, credentials(), true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, LocalDate.now());
+        return process(c, credentials(), true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, jourChoisi(date));
+    }
+
+    /** Date choisie à l'écran : aujourd'hui par défaut, jamais dans le futur. */
+    static LocalDate jourChoisi(LocalDate date) {
+        LocalDate today = LocalDate.now();
+        if (date == null) return today;
+        if (date.isAfter(today)) throw new IllegalArgumentException("La date choisie ne peut pas être dans le futur.");
+        return date;
     }
 
     /**
@@ -369,12 +578,18 @@ public class SharepointOpGu1Service {
      * @throws IllegalStateException si l'onglet est déjà en cours de traitement
      */
     public RunReport runNow(Long id, String username) {
+        return runNow(id, username, null);
+    }
+
+    /** Lancement manuel pour une date choisie (null = aujourd'hui), avec le rattrapage avant cette date. */
+    public RunReport runNow(Long id, String username, LocalDate date) {
+        LocalDate day = jourChoisi(date);
         SharepointOpGu1ConfigEntity c = require(id);
         if (!running.add(c.getId())) {
             throw new IllegalStateException("Un chargement est déjà en cours pour cet onglet, réessayez dans quelques instants.");
         }
         try {
-            return process(c, credentials(), false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, LocalDate.now());
+            return process(c, credentials(), false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, day);
         } finally {
             running.remove(c.getId());
         }
@@ -417,9 +632,22 @@ public class SharepointOpGu1Service {
         String dossier = null;
         String modelName = null;
         String destination = null;
+        boolean transaction = isTransaction(c);
+        boolean banque = false;
         try {
-            AutoProcessingModel model = resolveModel(c.getModelId());
+            AutoProcessingModel model = null;
+            List<OpModelPipeline.Equivalence> equivalences = new ArrayList<>();
+            List<OpModelPipeline.RowFilter> filters = List.of();
+            Set<String> expected = new LinkedHashSet<>();
+            List<AutoProcessingModel> recognizers = List.of();
+            if (transaction) {
+                // Rien n'est copié : fichiers listés, modèle reconnu par le nom proposé au Lanceur
+                destination = isPartenaire(c) ? DESTINATION_PARTENAIRE_DRIVE : DESTINATION_BO;
+                recognizers = recognizers(isPartenaire(c));
+            } else {
+            model = resolveModel(c.getModelId());
             modelName = model.getName();
+            banque = model.isBankModel();
             destination = model.isBankModel() ? DESTINATION_BANQUE : DESTINATION_DOSSIER;
             Map<String, Object> pre = model.getPreProcessingConfig();
             int rules = ruleRepository.findByAutoProcessingModelIdOrderByRuleOrderAsc(model.getId()).size();
@@ -430,17 +658,16 @@ public class SharepointOpGu1Service {
                         + "automatique de l'écran pour ce modèle.");
             }
             // Même ordre que l'écran (liste de l'API, triée par nom de colonne)
-            List<OpModelPipeline.Equivalence> equivalences = new ArrayList<>();
             for (ModelColumnEquivalenceEntity e : equivalenceRepository.findByModelIdOrderByColumnNameAsc(model.getModelId())) {
                 equivalences.add(new OpModelPipeline.Equivalence(e.getColumnName(), e.getEquivalents(), e.getConditions()));
             }
-            List<OpModelPipeline.RowFilter> filters = OpModelPipeline.rowFilters(pre);
-            Set<String> expected = new LinkedHashSet<>();
+            filters = OpModelPipeline.rowFilters(pre);
             for (OpModelPipeline.Equivalence e : equivalences) {
                 expected.add(e.columnName());
                 if (e.equivalents() != null) expected.addAll(e.equivalents());
             }
             filters.forEach(f -> expected.add(f.column()));
+            }
 
             if (c.getFolderUrl() == null) throw new IllegalArgumentException("Lien du site ou du dossier non renseigné.");
             GraphClient.DriveChild root = graph.resolveFolder(creds, c.getFolderUrl(),
@@ -461,20 +688,28 @@ public class SharepointOpGu1Service {
                     : chargementRepository.findByConfigIdAndJourBetween(c.getId(), day.minusDays(rattrapage), day)) {
                 loaded.put(loadedKey(l.getJour(), l.getPays()), l);
             }
-            Context ctx = new Context(c, creds, model, equivalences, filters, expected, day, rattrapage, dryRun);
+            Context ctx = new Context(c, creds, model, equivalences, filters, expected, day, rattrapage, dryRun,
+                    transaction, root.name(), recognizers, new HashMap<>(), false, new ArrayList<>(), new HashMap<>());
             for (GraphClient.DriveChild folder : subfolders) {
-                countries.addAll(processCountry(ctx, folder, loaded));
+                for (Unit unit : units(ctx, folder)) {
+                    countries.addAll(processCountry(ctx, unit, loaded));
+                }
             }
             if (countries.stream().anyMatch(r -> SharepointSyncRunEntity.STATUS_ERREUR.equals(r.status()))) {
                 status = SharepointSyncRunEntity.STATUS_ERREUR;
             }
             if (!dryRun && countries.stream().allMatch(r -> STATUS_DEJA_CHARGE.equals(r.status())
                     || SharepointSyncRunEntity.STATUS_OK.equals(r.status()))) {
-                c.setCompletLe(day);
+                // Seul J arrête les relances : un lancement sur une date passée ne marque rien
+                if (day.equals(LocalDate.now())) c.setCompletLe(day);
             }
             message = summary(countries, day, dryRun);
             if (!dryRun) {
-                notifications.addAll(mailNotifier.notify(c, modelName, model.isBankModel(), countries));
+                if (!transaction) {
+                    notifications.addAll(mailNotifier.notify(c, modelName, banque, countries));
+                } else if (!isPartenaire(c)) {
+                    notifications.addAll(mailNotifier.notifyPret(c, countries));
+                }
                 if (!notifications.isEmpty()) message = message + " ; " + String.join(" ", notifications);
             }
         } catch (Exception e) {
@@ -517,7 +752,70 @@ public class SharepointOpGu1Service {
     /** Paramètres communs d'une exécution. */
     private record Context(SharepointOpGu1ConfigEntity config, GraphClient.Credentials creds, AutoProcessingModel model,
                            List<OpModelPipeline.Equivalence> equivalences, List<OpModelPipeline.RowFilter> filters,
-                           Set<String> expected, LocalDate day, int rattrapage, boolean dryRun) {}
+                           Set<String> expected, LocalDate day, int rattrapage, boolean dryRun,
+                           boolean transaction, String racine, List<AutoProcessingModel> recognizers,
+                           Map<String, String> envParFichier, boolean listing, List<Listed> listes,
+                           Map<String, List<Listed>> partenaires) {}
+
+    /** Fichier (ou dossier daté) du drive trouvé pour une date, avec le nom proposé au Lanceur. */
+    record Listed(Unit unit, LocalDate jour, GraphClient.DriveChild item, String env, String nomLanceur, String modele) {}
+
+    /**
+     * Dossier traité : un pays (groupe banque, onglet BO) ou, pour un onglet partenaire, un
+     * environnement d'un service d'un pays ({@code GA › AIRTELGA › BET}).
+     *
+     * @param cle     clé mémorisée « déjà chargé » (code pays, ou pays/service/environnement)
+     * @param libelle libellé du rapport (nom du dossier pays, ou chemin pays / service / environnement)
+     */
+    record Unit(GraphClient.DriveChild folder, String code, String cle, String libelle, String service, String env) {}
+
+    /** Code pays d'un sous-dossier (SN, SENEGAL → SN). */
+    private static String countryCode(GraphClient.DriveChild folder) {
+        String code = CountryNormalizationUtil.normalizeToCode(folder.name());
+        if (code == null || code.isBlank()) code = folder.name().trim().toUpperCase(Locale.ROOT);
+        return limit(code, 50);
+    }
+
+    /**
+     * Dossiers à traiter sous un sous-dossier pays. Onglet partenaire : un par environnement de chaque
+     * service (sous-dossiers qui ne sont pas des mois) ; un service sans sous-dossier d'environnement
+     * est traité lui-même (environnement vide).
+     */
+    private List<Unit> units(Context ctx, GraphClient.DriveChild paysFolder) {
+        String code = countryCode(paysFolder);
+        if (!ctx.transaction() || !isPartenaire(ctx.config())) {
+            return List.of(new Unit(paysFolder, code, code, paysFolder.name(), null, null));
+        }
+        List<Unit> out = new ArrayList<>();
+        for (GraphClient.DriveChild service : subfoldersNotMonths(ctx, paysFolder)) {
+            List<GraphClient.DriveChild> envs = subfoldersNotMonths(ctx, service);
+            if (envs.isEmpty()) {
+                out.add(new Unit(service, code, limit(code + "/" + service.name(), 150),
+                        paysFolder.name() + " / " + service.name(), service.name(), null));
+                continue;
+            }
+            for (GraphClient.DriveChild env : envs) {
+                out.add(new Unit(env, code, limit(code + "/" + service.name() + "/" + env.name(), 150),
+                        paysFolder.name() + " / " + service.name() + " / " + env.name(), service.name(), env.name()));
+            }
+        }
+        if (out.isEmpty()) {
+            // Pays sans service : signalé comme un dossier vide
+            out.add(new Unit(paysFolder, code, code, paysFolder.name(), null, null));
+        }
+        return out;
+    }
+
+    /** Sous-dossiers qui ne désignent aucun mois de la période traitée (services, environnements). */
+    private List<GraphClient.DriveChild> subfoldersNotMonths(Context ctx, GraphClient.DriveChild folder) {
+        Set<YearMonth> months = new LinkedHashSet<>();
+        for (int i = ctx.rattrapage(); i >= 0; i--) months.add(YearMonth.from(ctx.day().minusDays(i)));
+        return graph.listChildren(ctx.creds(), folder.driveId(), folder.itemId()).stream()
+                .filter(GraphClient.DriveChild::folder)
+                .filter(f -> months.stream().noneMatch(m -> SharepointLink.nameHasMonth(f.name(), m)))
+                .sorted(Comparator.comparing(GraphClient.DriveChild::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
 
     private static String loadedKey(LocalDate jour, String pays) {
         return jour + "|" + pays;
@@ -528,19 +826,18 @@ public class SharepointOpGu1Service {
      * (fichiers du dossier pays et des sous-dossiers des mois concernés). Retourne une ligne par date
      * antérieure traitée (fichiers trouvés) puis la ligne de J, qui liste les dates antérieures sans fichier.
      */
-    private List<CountryReport> processCountry(Context ctx, GraphClient.DriveChild folder,
+    private List<CountryReport> processCountry(Context ctx, Unit unit,
                                                Map<String, SharepointOpGu1ChargementEntity> loaded) {
-        String code = CountryNormalizationUtil.normalizeToCode(folder.name());
-        if (code == null || code.isBlank()) code = folder.name().trim().toUpperCase(Locale.ROOT);
-        code = limit(code, 50);
+        GraphClient.DriveChild folder = unit.folder();
+        String code = unit.code();
         LocalDate today = ctx.day();
         List<LocalDate> pastTodo = new ArrayList<>();
         for (int i = ctx.rattrapage(); i >= 1; i--) {
             LocalDate d = today.minusDays(i);
-            if (!loaded.containsKey(loadedKey(d, code))) pastTodo.add(d);
+            if (!loaded.containsKey(loadedKey(d, unit.cle()))) pastTodo.add(d);
         }
-        SharepointOpGu1ChargementEntity doneToday = loaded.get(loadedKey(today, code));
-        if (doneToday != null && pastTodo.isEmpty()) return List.of(dejaCharge(folder, code, today, doneToday, List.of()));
+        SharepointOpGu1ChargementEntity doneToday = loaded.get(loadedKey(today, unit.cle()));
+        if (doneToday != null && pastTodo.isEmpty()) return List.of(dejaCharge(unit, today, doneToday, List.of()));
 
         List<CountryReport> out = new ArrayList<>();
         List<String> missing = new ArrayList<>();
@@ -555,17 +852,35 @@ public class SharepointOpGu1Service {
             List<GraphClient.DriveChild> candidates = new ArrayList<>(children);
             List<String> monthFolders = new ArrayList<>();
             List<String> otherFolders = new ArrayList<>();
+            // Partenaire : un sous-dossier daté (ex. 30-11-2026) est un lot de fichiers à compiler, pas un mois
+            boolean dossiersDates = ctx.transaction() && isPartenaire(ctx.config());
+            List<LocalDate> fenetre = new ArrayList<>(pastTodo);
+            fenetre.add(today);
             for (GraphClient.DriveChild sub : children) {
                 if (!sub.folder()) continue;
+                if (dossiersDates && fenetre.stream().anyMatch(d -> SharepointLink.nameHasDay(sub.name(), d))) continue;
                 if (months.stream().anyMatch(m -> SharepointLink.nameHasMonth(sub.name(), m))) {
                     if (SharepointLink.nameHasMonth(sub.name(), currentMonth)) monthFolders.add(sub.name());
-                    candidates.addAll(graph.listChildren(ctx.creds(), sub.driveId(), sub.itemId()));
+                    List<GraphClient.DriveChild> duMois = graph.listChildren(ctx.creds(), sub.driveId(), sub.itemId());
+                    candidates.addAll(duMois);
+                    // Fichiers BO (TRXGU1, USSDGU1) : pays › mois › environnement (BET, HT…) › fichier daté
+                    if (ctx.transaction() && !isPartenaire(ctx.config())) {
+                        for (GraphClient.DriveChild env : duMois) {
+                            if (!env.folder()) continue;
+                            for (GraphClient.DriveChild f : graph.listChildren(ctx.creds(), env.driveId(), env.itemId())) {
+                                if (f.folder()) continue;
+                                candidates.add(f);
+                                ctx.envParFichier().put(f.itemId(), env.name());
+                            }
+                        }
+                    }
                 } else {
                     otherFolders.add(sub.name());
                 }
             }
             List<GraphClient.DriveChild> workbooks = candidates.stream()
-                    .filter(f -> !f.folder() && SharepointLink.isWorkbook(f.name()))
+                    .filter(f -> f.folder() ? dossiersDates && fenetre.stream().anyMatch(d -> SharepointLink.nameHasDay(f.name(), d))
+                            : (SharepointLink.isWorkbook(f.name()) || (ctx.transaction() && isCsv(f.name()))))
                     .filter(f -> pattern == null || SharepointLink.normalize(f.name()).contains(SharepointLink.normalize(pattern)))
                     .sorted(Comparator.comparing(GraphClient.DriveChild::name, String.CASE_INSENSITIVE_ORDER))
                     .toList();
@@ -577,11 +892,11 @@ public class SharepointOpGu1Service {
                     missing.add(d.toString());
                     continue;
                 }
-                out.add(processDay(ctx, folder, code, d, files));
+                out.add(processDay(ctx, unit, d, files));
             }
 
             if (doneToday != null) {
-                out.add(dejaCharge(folder, code, today, doneToday, missing));
+                out.add(dejaCharge(unit, today, doneToday, missing));
                 return out;
             }
             List<GraphClient.DriveChild> files = filesOfDay(workbooks, today);
@@ -591,18 +906,19 @@ public class SharepointOpGu1Service {
                         : otherFolders.isEmpty() ? "" : " (aucun sous-dossier du mois " + currentMonth + " parmi : "
                             + String.join(", ", otherFolders.subList(0, Math.min(10, otherFolders.size())))
                             + (otherFolders.size() > 10 ? "…" : "") + ")";
-                out.add(new CountryReport(folder.name(), code, today.toString(), STATUS_AUCUN_FICHIER, List.of(),
-                        "Aucun fichier Excel daté du " + today + (pattern == null ? "" : " contenant « " + pattern + " »")
+                out.add(new CountryReport(unit.libelle(), code, today.toString(), STATUS_AUCUN_FICHIER, List.of(),
+                        "Aucun fichier " + (ctx.transaction() ? "Excel ou CSV" : "Excel")
+                                + (dossiersDates ? " ni dossier" : "") + " daté du " + today + (pattern == null ? "" : " contenant « " + pattern + " »")
                                 + where + ".", missing));
                 return out;
             }
-            CountryReport r = processDay(ctx, folder, code, today, files);
+            CountryReport r = processDay(ctx, unit, today, files);
             out.add(new CountryReport(r.dossier(), r.pays(), r.jour(), r.status(), r.fichiers(), r.message(), missing));
             return out;
         } catch (Exception e) {
             String msg = e instanceof GraphClient.GraphException ? e.getMessage()
                     : e.getClass().getSimpleName() + (e.getMessage() != null ? " : " + e.getMessage() : "");
-            out.add(new CountryReport(folder.name(), code, today.toString(), SharepointSyncRunEntity.STATUS_ERREUR,
+            out.add(new CountryReport(unit.libelle(), code, today.toString(), SharepointSyncRunEntity.STATUS_ERREUR,
                     List.of(), msg, missing));
             return out;
         }
@@ -612,23 +928,23 @@ public class SharepointOpGu1Service {
         return workbooks.stream().filter(f -> SharepointLink.nameHasDay(f.name(), day)).toList();
     }
 
-    private static CountryReport dejaCharge(GraphClient.DriveChild folder, String code, LocalDate day,
+    private static CountryReport dejaCharge(Unit unit, LocalDate day,
                                             SharepointOpGu1ChargementEntity done, List<String> missing) {
-        return new CountryReport(folder.name(), code, day.toString(), STATUS_DEJA_CHARGE, List.of(),
+        return new CountryReport(unit.libelle(), unit.code(), day.toString(), STATUS_DEJA_CHARGE, List.of(),
                 "Déjà chargé à " + done.getChargeLe().format(HM)
                         + (done.getFichiers() != null ? " (" + done.getFichiers() + ")" : "") + ".", missing);
     }
 
     /** Traite les fichiers d'un pays pour une date et marque le pays chargé si tout s'est bien passé. */
-    private CountryReport processDay(Context ctx, GraphClient.DriveChild folder, String code, LocalDate day,
-                                     List<GraphClient.DriveChild> files) {
+    private CountryReport processDay(Context ctx, Unit unit, LocalDate day, List<GraphClient.DriveChild> files) {
+        if (ctx.transaction()) return transactionDay(ctx, unit, day, files);
         List<FileReport> reports = new ArrayList<>();
         for (GraphClient.DriveChild file : files) {
-            reports.add(processFile(ctx, file, code, day));
+            reports.add(processFile(ctx, file, unit.code(), day));
         }
         boolean error = reports.stream().anyMatch(r -> r.erreur() != null);
-        if (!error && !ctx.dryRun()) markLoaded(ctx, code, day, reports);
-        return new CountryReport(folder.name(), code, day.toString(),
+        if (!error && !ctx.dryRun()) markLoaded(ctx, unit.cle(), day, reports);
+        return new CountryReport(unit.libelle(), unit.code(), day.toString(),
                 error ? SharepointSyncRunEntity.STATUS_ERREUR : SharepointSyncRunEntity.STATUS_OK, reports, null, List.of());
     }
 
@@ -636,7 +952,7 @@ public class SharepointOpGu1Service {
         SharepointOpGu1ChargementEntity l = new SharepointOpGu1ChargementEntity();
         l.setConfigId(ctx.config().getId());
         l.setJour(day);
-        l.setPays(code);
+        l.setPays(limit(code, 150));
         l.setFichiers(limit(String.join(", ", reports.stream().map(FileReport::fichier).toList()), 1000));
         l.setLignes(reports.stream().mapToInt(FileReport::chargees).sum());
         l.setChargeLe(LocalDateTime.now());
@@ -675,7 +991,7 @@ public class SharepointOpGu1Service {
                         fixed != null ? fixed.toUpperCase(Locale.ROOT) : paysCode);
             }
             if (ctx.dryRun() || rows.isEmpty()) {
-                return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), null, null);
+                return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), null, null, null);
             }
             String base = file.name().replaceAll("\\.[^.]+$", "");
             if (!ctx.model().isBankModel()) {
@@ -684,7 +1000,7 @@ public class SharepointOpGu1Service {
                 if (!target.startsWith(partnerFolder())) throw new IllegalStateException("Nom de fichier invalide.");
                 Files.createDirectories(target.getParent());
                 Files.write(target, OpModelPipeline.toCsv(table.headers(), rows).getBytes(StandardCharsets.UTF_8));
-                return new FileReport(file.name(), file.webUrl(), read, kept, rows.size(), 0, 0, List.of(), null, name);
+                return new FileReport(file.name(), file.webUrl(), read, kept, rows.size(), 0, 0, List.of(), null, name, null);
             }
             byte[] xlsx = OpModelPipeline.toXlsx(OpModelPipeline.toImportRows(rows));
             // Doublons : aucun accepté (ensemble vide) → les lignes déjà en base sont écartées
@@ -692,14 +1008,313 @@ public class SharepointOpGu1Service {
                     new BytesMultipartFile(base + "-operations.xlsx", xlsx), Set.of());
             List<String> errors = res.errors.size() > 5 ? res.errors.subList(0, 5) : res.errors;
             return new FileReport(file.name(), file.webUrl(), read, kept, res.saved, res.duplicatesIgnored,
-                    res.errors.size(), new ArrayList<>(errors), null, null);
+                    res.errors.size(), new ArrayList<>(errors), null, null, null);
         } catch (Exception e) {
             String msg = e instanceof GraphClient.GraphException ? e.getMessage()
                     : "Fichier illisible ou non chargé (" + e.getClass().getSimpleName()
                         + (e.getMessage() != null ? " : " + e.getMessage() : "") + ")";
             log.warn("Chargement SharePoint, fichier {} : {}", file.name(), msg);
-            return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), msg, null);
+            return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), msg, null, null);
         }
+    }
+
+    /**
+     * Groupe transaction, fichiers d'une date : rien n'est téléchargé ni copié. Chaque fichier (ou dossier
+     * daté, compilé à la lecture) est listé sous le nom proposé au Lanceur. Onglet BO : la date est
+     * « prête » quand des fichiers partenaires du même pays et de la même date existent ; elle est alors
+     * mémorisée (plus de relance, mail envoyé une fois).
+     */
+    private CountryReport transactionDay(Context ctx, Unit unit, LocalDate day, List<GraphClient.DriveChild> files) {
+        boolean partenaire = isPartenaire(ctx.config());
+        List<FileReport> reports = new ArrayList<>();
+        for (GraphClient.DriveChild file : files) {
+            String base = file.folder() ? file.name() : file.name().replaceAll("\\.[^.]+$", "");
+            String env = partenaire ? unit.env() : ctx.envParFichier().get(file.itemId());
+            String nom = partenaire
+                    ? partnerDepositName(unit.service(), unit.env(), unit.code(), day, base)
+                    : boDepositName(ctx.racine(), env, unit.code(), day, base);
+            AutoProcessingModel reconnu = recognize(ctx.recognizers(), nom);
+            String modele = reconnu == null ? null : reconnu.getName();
+            ctx.listes().add(new Listed(unit, day, file, env, nom, modele));
+            String label = file.folder() ? file.name() + "/ (dossier à compiler)"
+                    : (env != null && !partenaire ? env + " / " : "") + file.name();
+            reports.add(new FileReport(label, file.webUrl(), 0, 0, 0, 0, 0, List.of(), null, nom, modele));
+        }
+        if (partenaire || ctx.listing()) {
+            return new CountryReport(unit.libelle(), unit.code(), day.toString(), SharepointSyncRunEntity.STATUS_OK,
+                    reports, null, List.of());
+        }
+        List<Listed> partners;
+        try {
+            partners = partnersOf(ctx, unit.code(), day);
+        } catch (RuntimeException e) {
+            return new CountryReport(unit.libelle(), unit.code(), day.toString(), SharepointSyncRunEntity.STATUS_ERREUR,
+                    reports, "Fichiers partenaires illisibles : " + e.getMessage(), List.of());
+        }
+        if (partners.isEmpty()) {
+            return new CountryReport(unit.libelle(), unit.code(), day.toString(), STATUS_AUCUN_FICHIER, reports,
+                    "BO présent, aucun fichier partenaire " + unit.code() + " du " + day.format(DM)
+                            + " : réconciliation pas encore prête.", List.of());
+        }
+        List<String> services = partners.stream().map(l -> l.unit().service() + (l.env() != null ? "/" + l.env() : ""))
+                .distinct().toList();
+        String message = "Réconciliation prête : " + partners.size() + " fichier(s) partenaire(s) ("
+                + String.join(", ", services.subList(0, Math.min(8, services.size())))
+                + (services.size() > 8 ? "…" : "") + ").";
+        if (!ctx.dryRun()) markLoaded(ctx, unit.cle(), day, reports);
+        return new CountryReport(unit.libelle(), unit.code(), day.toString(), SharepointSyncRunEntity.STATUS_OK,
+                reports, message, List.of());
+    }
+
+    /** Fichiers partenaires (onglets PARTENAIRE) d'un pays pour une date, lus une fois par exécution. */
+    private List<Listed> partnersOf(Context ctx, String pays, LocalDate day) {
+        String key = pays + "|" + day;
+        List<Listed> cached = ctx.partenaires().get(key);
+        if (cached != null) return cached;
+        List<Listed> out = new ArrayList<>();
+        for (SharepointOpGu1ConfigEntity p : configRepository.findAllByOrderByIdAsc()) {
+            if (!isPartenaire(p) || p.getFolderUrl() == null) continue;
+            out.addAll(listDay(p, ctx.creds(), day, pays).listes());
+        }
+        ctx.partenaires().put(key, out);
+        return out;
+    }
+
+    /** Résultat d'un listage : fichiers trouvés et erreurs (par pays / service). */
+    record ListResult(List<Listed> listes, List<String> erreurs, String racine) {}
+
+    /** Fichiers d'un onglet transaction pour une date (tous les pays, ou {@code pays}), sans rien télécharger. */
+    ListResult listDay(SharepointOpGu1ConfigEntity c, GraphClient.Credentials creds, LocalDate day, String pays) {
+        GraphClient.DriveChild root = graph.resolveFolder(creds, c.getFolderUrl(),
+                c.getFolderName() != null ? c.getFolderName() : c.getLibelle());
+        if (!root.folder()) throw new IllegalArgumentException("Le lien ne désigne pas un dossier : " + root.name());
+        Context ctx = new Context(c, creds, null, List.of(), List.of(), Set.of(), day, 0, true, true, root.name(),
+                recognizers(isPartenaire(c)), new HashMap<>(), true, new ArrayList<>(), new HashMap<>());
+        List<String> erreurs = new ArrayList<>();
+        for (GraphClient.DriveChild folder : graph.listChildren(creds, root.driveId(), root.itemId())) {
+            if (!folder.folder()) continue;
+            if (pays != null && !pays.equalsIgnoreCase(countryCode(folder))) continue;
+            List<Unit> units;
+            try {
+                units = units(ctx, folder);
+            } catch (RuntimeException e) {
+                erreurs.add(root.name() + " / " + folder.name() + " : " + e.getMessage());
+                continue;
+            }
+            for (Unit unit : units) {
+                for (CountryReport r : processCountry(ctx, unit, Map.of())) {
+                    if (SharepointSyncRunEntity.STATUS_ERREUR.equals(r.status())) {
+                        erreurs.add(root.name() + " / " + r.dossier() + " : " + r.message());
+                    }
+                }
+            }
+        }
+        return new ListResult(ctx.listes(), erreurs, root.name());
+    }
+
+    // ============================================================ Lanceur : lecture directe du drive
+
+    /** Fichier du drive proposé au Lanceur. {@code jeton} sert à le télécharger (12 h). */
+    public record DriveFile(String jeton, Long ongletId, String onglet, String role, String pays, String service,
+                            String env, String jour, String fichier, boolean dossier, String nomLanceur,
+                            String modele, String webUrl) {}
+
+    public record DriveListing(String jour, String pays, List<DriveFile> bo, List<DriveFile> partenaires,
+                               List<String> erreurs) {}
+
+    /** Des onglets « Modèles transaction » avec un lien existent (source « Drive » du Lanceur). */
+    public boolean driveActif() {
+        return configRepository.findAllByOrderByIdAsc().stream().anyMatch(c -> isTransaction(c) && c.getFolderUrl() != null);
+    }
+
+    /** Fichiers BO et partenaires du drive pour une date (et un pays), à réconcilier depuis le Lanceur. */
+    public DriveListing driveListing(LocalDate date, String pays) {
+        if (date == null) throw new IllegalArgumentException("Choisissez la date.");
+        String code = trimToNull(pays) == null ? null : pays.trim().toUpperCase(Locale.ROOT);
+        GraphClient.Credentials creds = credentials();
+        List<DriveFile> bo = new ArrayList<>();
+        List<DriveFile> partners = new ArrayList<>();
+        List<String> erreurs = new ArrayList<>();
+        purgeJetons();
+        Long tenant = TenantContext.get();
+        for (SharepointOpGu1ConfigEntity c : configRepository.findAllByOrderByIdAsc()) {
+            if (!isTransaction(c) || c.getFolderUrl() == null) continue;
+            ListResult r;
+            try {
+                r = listDay(c, creds, date, code);
+            } catch (RuntimeException e) {
+                erreurs.add(c.getLibelle() + " : " + e.getMessage());
+                continue;
+            }
+            erreurs.addAll(r.erreurs());
+            for (Listed l : r.listes()) {
+                String jeton = java.util.UUID.randomUUID().toString();
+                jetons.put(jeton, new Jeton(tenant, l.item(), l.nomLanceur(), java.time.Instant.now().plus(JETON_DUREE)));
+                DriveFile f = new DriveFile(jeton, c.getId(), c.getLibelle(), isPartenaire(c) ? ROLE_PARTENAIRE : ROLE_BO,
+                        l.unit().code(), l.unit().service(), l.env(), date.toString(), l.item().name(), l.item().folder(),
+                        l.nomLanceur(), l.modele(), l.item().webUrl());
+                (isPartenaire(c) ? partners : bo).add(f);
+            }
+        }
+        return new DriveListing(date.toString(), code, bo, partners, erreurs);
+    }
+
+    /** Contenu CSV (« ; ») d'un fichier listé pour le Lanceur ; un dossier daté est compilé. */
+    public BigQueryReconciliationService.Download driveFileCsv(String jeton) throws java.io.IOException {
+        Jeton j = jeton == null ? null : jetons.get(jeton);
+        if (j == null || j.expire().isBefore(java.time.Instant.now())
+                || (j.entrepriseId() != null && !j.entrepriseId().equals(TenantContext.get()))) {
+            throw new NoSuchElementException("Fichier du drive expiré : relancez la recherche.");
+        }
+        GraphClient.Credentials creds = credentials();
+        String csv;
+        if (j.item().folder()) {
+            List<GraphClient.DriveChild> parts = graph.listChildren(creds, j.item().driveId(), j.item().itemId()).stream()
+                    .filter(f -> !f.folder() && (SharepointLink.isWorkbook(f.name()) || isCsv(f.name())))
+                    .sorted(Comparator.comparing(GraphClient.DriveChild::name, String.CASE_INSENSITIVE_ORDER))
+                    .toList();
+            if (parts.isEmpty()) throw new IllegalArgumentException("Dossier daté vide : " + j.item().name());
+            List<String> csvs = new ArrayList<>();
+            for (GraphClient.DriveChild part : parts) csvs.add(toCsv(creds, part));
+            csv = compileCsv(csvs);
+        } else {
+            csv = toCsv(creds, j.item());
+        }
+        return new BigQueryReconciliationService.Download(j.nom(), csv.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void purgeJetons() {
+        java.time.Instant now = java.time.Instant.now();
+        jetons.entrySet().removeIf(e -> e.getValue().expire().isBefore(now));
+    }
+
+    /** Contenu CSV d'un fichier du drive (classeur : première feuille convertie en CSV « ; »). */
+    private String toCsv(GraphClient.Credentials creds, GraphClient.DriveChild file) throws java.io.IOException {
+        byte[] content = graph.download(creds, file.asFile());
+        if (isCsv(file.name())) {
+            String s = new String(content, StandardCharsets.UTF_8);
+            return s.startsWith("\uFEFF") ? s.substring(1) : s;
+        }
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
+            return BigQueryReconciliationService.sheetToCsv(wb);
+        }
+    }
+
+    /**
+     * Compile plusieurs CSV en un seul (séparateur « ; ») : la première ligne non vide de chaque
+     * fichier est son en-tête ; les colonnes sont alignées par nom (casse et accents ignorés), dans
+     * l'ordre de première apparition. Séparateur d'un CSV source : « ; », sinon tabulation, sinon « , ».
+     */
+    static String compileCsv(List<String> csvs) {
+        List<String> headers = new ArrayList<>();
+        Map<String, Integer> index = new HashMap<>();
+        List<Map<Integer, String>> rows = new ArrayList<>();
+        for (String csv : csvs) {
+            if (csv == null) continue;
+            String[] lines = csv.split("\r?\n");
+            String sep = null;
+            int[] mapping = null;
+            for (String line : lines) {
+                if (line.isBlank()) continue;
+                if (sep == null) {
+                    sep = line.contains(";") ? ";" : line.contains("\t") ? "\t" : ",";
+                    String[] cols = line.split(Pattern.quote(sep), -1);
+                    mapping = new int[cols.length];
+                    for (int i = 0; i < cols.length; i++) {
+                        String h = cols[i].trim();
+                        String key = SharepointLink.normalize(h);
+                        if (key.isEmpty()) key = "#col" + i;
+                        Integer at = index.get(key);
+                        if (at == null) {
+                            at = headers.size();
+                            headers.add(h.isEmpty() ? "Colonne " + (i + 1) : h);
+                            index.put(key, at);
+                        }
+                        mapping[i] = at;
+                    }
+                    continue;
+                }
+                String[] values = line.split(Pattern.quote(sep), -1);
+                Map<Integer, String> row = new HashMap<>();
+                for (int i = 0; i < values.length && i < mapping.length; i++) {
+                    row.put(mapping[i], values[i].replace(";", " ").trim());
+                }
+                rows.add(row);
+            }
+        }
+        StringBuilder out = new StringBuilder(String.join(";", headers)).append('\n');
+        for (Map<Integer, String> row : rows) {
+            for (int i = 0; i < headers.size(); i++) {
+                if (i > 0) out.append(';');
+                out.append(row.getOrDefault(i, ""));
+            }
+            out.append('\n');
+        }
+        return out.toString();
+    }
+
+    private static boolean isCsv(String name) {
+        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".csv") && !name.startsWith("~$");
+    }
+
+    /** Lignes de données d'un CSV (lignes non vides moins l'en-tête). */
+    static int dataLines(String csv) {
+        int n = 0;
+        for (String line : csv.split("\r?\n")) {
+            if (!line.isBlank()) n++;
+        }
+        return Math.max(0, n - 1);
+    }
+
+    /**
+     * Nom du fichier BO déposé : {@code <dossier>_<env>_<pays>_<AAAAMMJJ>_<fichier>.csv}
+     * (ex. TRXGU1_BET_SN_20261130_…), sans environnement si le fichier est posé directement dans le mois.
+     */
+    static String boDepositName(String racine, String env, String pays, LocalDate day, String base) {
+        String raw = safe(racine) + (env == null || env.isBlank() ? "" : "_" + safe(env)) + "_" + safe(pays)
+                + "_" + day.format(YMD) + "_" + safe(base);
+        return limit(raw, 180) + ".csv";
+    }
+
+    /** Nom du fichier partenaire déposé : {@code <service>_<env>_<pays>_<AAAAMMJJ>_<fichier>.csv}. */
+    static String partnerDepositName(String service, String env, String pays, LocalDate day, String base) {
+        String raw = safe(service) + (env == null || env.isBlank() ? "" : "_" + safe(env)) + "_" + safe(pays)
+                + "_" + day.format(YMD) + "_" + safe(base);
+        return limit(raw, 180) + ".csv";
+    }
+
+    /** Modèles du Lanceur susceptibles de reconnaître les fichiers déposés (BO ou partenaires). */
+    private List<AutoProcessingModel> recognizers(boolean partenaire) {
+        return modelRepository.findAll().stream()
+                .filter(m -> !m.isBankModel() && m.getFilePattern() != null && !m.getFilePattern().isBlank())
+                .filter(m -> m.getFileType() == null || m.getFileType() == AutoProcessingModel.FileType.BOTH
+                        || m.getFileType() == (partenaire ? AutoProcessingModel.FileType.PARTNER : AutoProcessingModel.FileType.BO))
+                .toList();
+    }
+
+    /** Modèle dont le motif (ex. {@code *AIRTELGA*.csv}) reconnaît le nom ; le motif le plus précis l'emporte. */
+    static AutoProcessingModel recognize(List<AutoProcessingModel> models, String fileName) {
+        AutoProcessingModel best = null;
+        for (AutoProcessingModel m : models) {
+            if (!globMatches(m.getFilePattern(), fileName)) continue;
+            if (best == null || specificity(m.getFilePattern()) > specificity(best.getFilePattern())) best = m;
+        }
+        return best;
+    }
+
+    static boolean globMatches(String glob, String name) {
+        if (glob == null || name == null) return false;
+        StringBuilder re = new StringBuilder();
+        for (char ch : glob.trim().toCharArray()) {
+            if (ch == '*') re.append(".*");
+            else if (ch == '?') re.append('.');
+            else re.append(Pattern.quote(String.valueOf(ch)));
+        }
+        return Pattern.compile(re.toString(), Pattern.CASE_INSENSITIVE).matcher(name).matches();
+    }
+
+    private static int specificity(String glob) {
+        return glob == null ? 0 : glob.replace("*", "").replace("?", "").length();
     }
 
     /** Nom du CSV déposé : {@code <onglet>_<pays>_<AAAAMMJJ>_<fichier>.csv}, caractères sûrs uniquement. */
@@ -829,7 +1444,9 @@ public class SharepointOpGu1Service {
         try {
             rows = jdbcTemplate.queryForList(
                     "SELECT id, entreprise_id, heures_execution, last_auto_run_at, relance_minutes, relance_fin, complet_le "
-                            + "FROM sharepoint_opgu1_config WHERE enabled = 1");
+                            + "FROM sharepoint_opgu1_config WHERE enabled = 1 "
+                            // Onglet partenaire du groupe transaction : vérifié par le job des onglets BO
+                            + "AND NOT (groupe = 'TRANSACTION' AND COALESCE(role_fichiers, '') = 'PARTENAIRE')");
         } catch (DataAccessException e) {
             log.debug("Chargement SharePoint : lecture de la configuration impossible ({})", e.getMessage());
             return;

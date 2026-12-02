@@ -1,0 +1,87 @@
+<div class="drv-backdrop" (click)="close()"></div>
+<div class="drv-dialog" role="dialog" aria-modal="true" aria-labelledby="drv-title">
+  <header class="drv-head">
+    <i class="fas fa-cloud-arrow-up"></i>
+    <div>
+      <h2 id="drv-title">{{ 'DRV.title' | translate }}</h2>
+      <p>{{ 'DRV.subtitle' | translate }}</p>
+    </div>
+    <button type="button" class="drv-x" (click)="close()" [attr.aria-label]="'DRV.close' | translate">
+      <i class="fas fa-times"></i>
+    </button>
+  </header>
+
+  <div class="drv-body">
+    <p class="drv-muted" *ngIf="loading"><i class="fas fa-spinner fa-spin"></i> {{ 'DRV.loading' | translate }}</p>
+
+    <ng-container *ngIf="!loading">
+      <p class="drv-warn" *ngIf="!destinations.length && !error">
+        <i class="fas fa-triangle-exclamation"></i> {{ 'DRV.noDestination' | translate }}
+      </p>
+
+      <ng-container *ngIf="destinations.length">
+        <label class="drv-fld" *ngIf="fichiers.length > 1">
+          <span>{{ 'DRV.file' | translate }}</span>
+          <select [ngModel]="index" (ngModelChange)="selectFichier($event)">
+            <option *ngFor="let f of fichiers; let i = index" [ngValue]="i">{{ f.name }}</option>
+          </select>
+        </label>
+
+        <div class="drv-grid">
+          <label class="drv-fld span2">
+            <span>{{ 'DRV.destination' | translate }}</span>
+            <select [(ngModel)]="form.destination">
+              <option *ngFor="let d of destinations" [ngValue]="d.id">
+                {{ d.libelle }} — {{ (d.roleFichiers === 'PARTENAIRE' ? 'DRV.rolePartner' : 'DRV.roleBo') | translate }}
+              </option>
+            </select>
+            <small class="drv-warn-text" *ngIf="destination && !destination.lienRenseigne">{{ 'DRV.noLink' | translate }}</small>
+          </label>
+          <label class="drv-fld">
+            <span>{{ 'DRV.country' | translate }}</span>
+            <input type="text" [(ngModel)]="form.pays" maxlength="50" placeholder="SN">
+          </label>
+          <label class="drv-fld" *ngIf="isPartner">
+            <span>{{ 'DRV.service' | translate }}</span>
+            <input type="text" [(ngModel)]="form.service" maxlength="100" placeholder="AIRTELGA">
+          </label>
+          <label class="drv-fld">
+            <span>{{ 'DRV.env' | translate }}</span>
+            <input type="text" [(ngModel)]="form.env" maxlength="100" list="drv-env" placeholder="BET">
+            <datalist id="drv-env"><option *ngFor="let e of envOptions" [value]="e"></option></datalist>
+          </label>
+          <label class="drv-fld">
+            <span>{{ 'DRV.date' | translate }}</span>
+            <input type="date" [(ngModel)]="form.date">
+          </label>
+          <label class="drv-fld span2">
+            <span>{{ 'DRV.fileName' | translate }}</span>
+            <input type="text" [(ngModel)]="form.fileName" maxlength="200">
+            <small>{{ 'DRV.fileNameHint' | translate }}</small>
+          </label>
+        </div>
+
+        <div class="drv-path">
+          <span>{{ 'DRV.path' | translate }}</span>
+          <code>{{ cheminApercu }}</code>
+          <small>{{ 'DRV.pathHint' | translate }}</small>
+        </div>
+      </ng-container>
+
+      <p class="drv-error" *ngIf="error" role="alert"><i class="fas fa-circle-exclamation"></i> {{ error }}</p>
+      <p class="drv-ok" *ngIf="result" role="status">
+        <i class="fas fa-circle-check"></i>
+        {{ 'DRV.saved' | translate:{ chemin: result.chemin, fichier: result.fichier } }}
+        <a *ngIf="result.webUrl" [href]="result.webUrl" target="_blank" rel="noopener">{{ 'DRV.open' | translate }}</a>
+      </p>
+    </ng-container>
+  </div>
+
+  <footer class="drv-foot">
+    <button type="button" class="ds-btn ds-btn--secondary" (click)="close()">{{ (result ? 'DRV.close' : 'DRV.cancel') | translate }}</button>
+    <button type="button" class="ds-btn ds-btn--primary" (click)="save()" [disabled]="!canSave" *ngIf="destinations.length">
+      <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
+      {{ (saving ? 'DRV.saving' : 'DRV.save') | translate }}
+    </button>
+  </footer>
+</div>

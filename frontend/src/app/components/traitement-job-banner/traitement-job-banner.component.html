@@ -55,6 +55,15 @@
       {{ 'CS.Télécharger' | translate }}
     </button>
     <button
+      *ngIf="job.status === 'done' && !isDownloading && job.results.length"
+      type="button"
+      class="ds-btn ds-btn--secondary ds-btn--sm trt-job-btn"
+      (click)="saveToDrive()"
+      [title]="'DRV.buttonHint' | translate">
+      <i class="fas fa-cloud-arrow-up"></i>
+      {{ 'DRV.button' | translate }}
+    </button>
+    <button
       type="button"
       class="ds-btn ds-btn--ghost ds-btn--sm trt-job-btn is-ghost"
       (click)="clear()"
@@ -63,3 +72,4 @@
     </button>
   </div>
 </div>
+<app-drive-save-dialog *ngIf="driveSaveFichiers" [fichiers]="driveSaveFichiers" (closed)="driveSaveFichiers = null"></app-drive-save-dialog>

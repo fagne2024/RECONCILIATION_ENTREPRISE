@@ -33,6 +33,18 @@ public class SharepointOpGu1ConfigEntity {
     @Column(name = "libelle", nullable = false, length = 100)
     private String libelle = "OP GU1";
 
+    /** Groupe de l'écran : {@code BANQUE} (modèle appliqué, opérations bancaires) ou {@code TRANSACTION}. */
+    @Column(name = "groupe", nullable = false, length = 20)
+    private String groupe = "BANQUE";
+
+    /**
+     * Groupe TRANSACTION : {@code BO} (dossier › pays › mois › fichier, déposé dans le sous-dossier bo)
+     * ou {@code PARTENAIRE} (dossier › pays › service › environnement › mois › fichier, déposé dans le
+     * sous-dossier des fichiers partenaires). Null pour le groupe BANQUE.
+     */
+    @Column(name = "role_fichiers", length = 20)
+    private String roleFichiers;
+
     /** Job automatique actif. */
     @Column(name = "enabled", nullable = false)
     private Boolean enabled = false;

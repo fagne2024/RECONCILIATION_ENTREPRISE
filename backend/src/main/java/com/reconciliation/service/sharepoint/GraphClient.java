@@ -237,6 +237,83 @@ public class GraphClient {
         return resp.body();
     }
 
+    // ------------------------------------------------------------------ Écriture (Sites.ReadWrite.All)
+
+    /**
+     * Sous-dossier {@code name} de {@code parent} : le sous-dossier existant dont le nom est identique
+     * (casse, accents et ponctuation ignorés) ou {@code matcher} le reconnaît, sinon il est créé.
+     */
+    public DriveChild ensureFolder(Credentials c, DriveChild parent, String name,
+                                   java.util.function.Predicate<String> matcher) {
+        String wanted = SharepointLink.normalize(name);
+        for (DriveChild child : listChildren(c, parent.driveId(), parent.itemId())) {
+            if (!child.folder()) continue;
+            if (SharepointLink.normalize(child.name()).equals(wanted) || (matcher != null && matcher.test(child.name()))) {
+                return child;
+            }
+        }
+        String body;
+        try {
+            body = mapper.writeValueAsString(Map.of("name", name, "folder", Map.of(),
+                    "@microsoft.graph.conflictBehavior", "fail"));
+        } catch (IOException e) {
+            throw new GraphException("Nom de dossier invalide : " + name);
+        }
+        HttpRequest request = authorized(c, GRAPH + "/drives/" + parent.driveId() + "/items/" + parent.itemId() + "/children")
+                .timeout(Duration.ofSeconds(60))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        HttpResponse<String> resp = send(request, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() == 409) {
+            // Créé entre-temps : on le relit
+            for (DriveChild child : listChildren(c, parent.driveId(), parent.itemId())) {
+                if (child.folder() && SharepointLink.normalize(child.name()).equals(wanted)) return child;
+            }
+        }
+        if (resp.statusCode() / 100 != 2) {
+            throw new GraphException("Création du dossier « " + name + " » impossible : " + describeWriteError(resp));
+        }
+        try {
+            return toChild(parent.driveId(), mapper.readTree(resp.body()));
+        } catch (IOException e) {
+            throw new GraphException("Réponse Microsoft Graph illisible.");
+        }
+    }
+
+    /** Dépose (ou remplace) le fichier {@code name} dans le dossier {@code folder}. */
+    public DriveChild upload(Credentials c, DriveChild folder, String name, byte[] content) {
+        if (content.length > 240L * 1024 * 1024) {
+            throw new GraphException("Fichier trop volumineux pour le dépôt sur le drive (240 Mo au plus).");
+        }
+        String url = GRAPH + "/drives/" + folder.driveId() + "/items/" + folder.itemId() + ":" + encodePath(name)
+                + ":/content?@microsoft.graph.conflictBehavior=replace";
+        HttpRequest request = authorized(c, url)
+                .timeout(Duration.ofMinutes(10))
+                .header("Content-Type", "application/octet-stream")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(content))
+                .build();
+        HttpResponse<String> resp = send(request, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() / 100 != 2) {
+            throw new GraphException("Dépôt de « " + name + " » impossible : " + describeWriteError(resp));
+        }
+        try {
+            return toChild(folder.driveId(), mapper.readTree(resp.body()));
+        } catch (IOException e) {
+            throw new GraphException("Réponse Microsoft Graph illisible.");
+        }
+    }
+
+    private String describeWriteError(HttpResponse<String> resp) {
+        if (resp.statusCode() == 401) tokens.clear();
+        if (resp.statusCode() == 403) {
+            return "accès en écriture refusé. L'application Entra ID doit avoir la permission Microsoft Graph "
+                    + "Sites.ReadWrite.All (ou Sites.Selected avec le droit « write » sur ce site), avec consentement "
+                    + "administrateur.";
+        }
+        return describeError(resp.statusCode(), resp.body());
+    }
+
     // ------------------------------------------------------------------ HTTP
 
     private List<JsonNode> getAll(Credentials c, String firstUrl) {

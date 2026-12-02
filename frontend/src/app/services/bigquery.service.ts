@@ -165,6 +165,24 @@ export class BigQueryService {
     return this.http.get<BigQueryPartnerFile[]>(`${this.launcherUrl}/partenaires`);
   }
 
+  /** Des onglets « Modèles transaction » (TRXGU1, USSDGU1, PARTENAIRE) ont un lien : source « Drive ». */
+  driveActif(): Observable<{ actif: boolean }> {
+    return this.http.get<{ actif: boolean }>(`/api/reconciliation-launcher/drive/actif`);
+  }
+
+  /** Fichiers BO et partenaires du drive pour une date (et un pays), lus directement sur SharePoint. */
+  driveListing(date: string, pays?: string | null): Observable<DriveListing> {
+    let params = new HttpParams().set('date', date);
+    if (pays) params = params.set('pays', pays);
+    return this.http.get<DriveListing>(`/api/reconciliation-launcher/drive/fichiers`, { params });
+  }
+
+  /** Contenu CSV d'un fichier du drive (dossier daté compilé), sous le nom reconnu par son modèle. */
+  driveFile(f: DriveFile): Observable<File> {
+    return this.http.get(`/api/reconciliation-launcher/drive/fichiers/${encodeURIComponent(f.jeton)}`, { responseType: 'blob' })
+      .pipe(map(blob => new File([blob], f.nomLanceur, { type: 'text/csv' })));
+  }
+
   /** Fichier partenaire (les classeurs Excel sont convertis en CSV par le serveur). */
   partnerFile(fileName: string): Observable<File> {
     const params = new HttpParams().set('nom', fileName);
@@ -172,4 +190,29 @@ export class BigQueryService {
     return this.http.get(`${this.launcherUrl}/partenaires/fichier`, { params, responseType: 'blob' })
       .pipe(map(blob => new File([blob], csvName, { type: 'text/csv' })));
   }
+}
+
+/** Fichier du drive proposé au Lanceur (onglets « Modèles transaction »). */
+export interface DriveFile {
+  jeton: string;
+  ongletId: number;
+  onglet: string;
+  role: 'BO' | 'PARTENAIRE';
+  pays: string;
+  service: string | null;
+  env: string | null;
+  jour: string;
+  fichier: string;
+  dossier: boolean;
+  nomLanceur: string;
+  modele: string | null;
+  webUrl: string | null;
+}
+
+export interface DriveListing {
+  jour: string;
+  pays: string | null;
+  bo: DriveFile[];
+  partenaires: DriveFile[];
+  erreurs: string[];
 }

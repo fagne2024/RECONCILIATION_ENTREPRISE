@@ -124,6 +124,8 @@ export interface ReconciliationReportData {
      * retirée du rapport affiché tant que la déduction s'applique.
      */
     __savedCorrespondenceControlCleared?: boolean;
+    /** Ligne Multiagence d'écarts partenaires ramenée à 0 par une retranche manuelle : supprimée du rapport. */
+    __ecartPartenaireSoldeManuellement?: boolean;
 }
 
 /** Valeurs d'origine d'une ligne Multiagence avant déduction des correspondances enregistrées. */
@@ -3764,6 +3766,12 @@ export class ReconciliationReportComponent implements OnInit, OnDestroy {
      * sur /ecart-bo-summary (plateforme PARTENAIRE), indexé par date + service + pays + ENV.
      */
     private savedCorrespondenceControlTotals = new Map<string, number>();
+    /**
+     * Mêmes totaux regroupés par clé « souple » (service sans préfixe technique MYTP_, GU2_… ni
+     * code pays en tête / en fin) : clé souple → (clé exacte → nombre). Sert à rapprocher un écart
+     * enregistré sous un autre libellé de service (ex. MYTP_GA_PAIEMENTMARCHAND_MOOV) de la ligne du rapport.
+     */
+    private savedCorrespondenceControlParCleSouple = new Map<string, Map<string, number>>();
     private savedCorrespondenceControlLoaded = false;
     private savedCorrespondenceControlLoading: Promise<void> | null = null;
 
@@ -4722,6 +4730,7 @@ reportData: ReconciliationReportData[] = [];
         this.lastAppliedSummaryKey = '';
         this.allowedCountriesResolved = false;
         this.savedCorrespondenceControlTotals = new Map<string, number>();
+        this.savedCorrespondenceControlParCleSouple = new Map<string, Map<string, number>>();
         this.savedCorrespondenceControlLoaded = false;
         this.savedCorrespondenceControlLoading = null;
         this.applyMagicContextFromRoute();
@@ -8370,6 +8379,11 @@ reportData: ReconciliationReportData[] = [];
         if (item.__savedCorrespondenceControlCleared) {
             return false;
         }
+        // Ligne d'écarts partenaires soldée par une retranche manuelle : supprimée.
+        if (item.__ecartPartenaireSoldeManuellement
+            || (this.ecartsPartenaireSoldes.size > 0 && this.ecartsPartenaireSoldes.has(this.cleLigneEcartPartenaire(item)))) {
+            return false;
+        }
 
         if (this.currentSource !== 'live' && !this.showAllMonths && !this.hasExplicitDateFilter() && item.date) {
             if (!this.isItemInCurrentWeek(item.date)) {
@@ -11488,6 +11502,16 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
+        // Ligne d'écarts partenaires ramenée à 0 écart : elle est supprimée au lieu d'être enregistrée.
+        if (this.estLigneEcartPartenaireSoldee(item)) {
+            const supprimee = await this.supprimerLigneEcartPartenaireSoldee(item, this.originalData);
+            if (supprimee) {
+                this.editingRow = null;
+                this.originalData = null;
+            }
+            return;
+        }
+
         // RÈGLE MÉTIER (reconciliation-report):
         // Pour une mise à jour d'une ligne EXISTANTE, l'utilisateur peut modifier TOUS les champs
         // éditables (service, pays, agence, env, statut, traitement, glpiId, commentaire, écarts...).
@@ -11954,6 +11978,79 @@ reportData: ReconciliationReportData[] = [];
         return this.normalizeNumericValue(item.matchRate);
     }
 
+    /** Clés (date|service|pays|env) des lignes d'écarts partenaires soldées dans cette session. */
+    private ecartsPartenaireSoldes = new Set<string>();
+
+    private cleLigneEcartPartenaire(item: ReconciliationReportData): string {
+        if (!item || !this.isPartnerOnlySpecialLine(item)) {
+            return '';
+        }
+        return this.buildSavedCorrespondenceControlKey({
+            date: item.date,
+            service: item.service,
+            country: item.country,
+            env: item.env
+        });
+    }
+
+    /**
+     * Ligne Multiagence d'écarts partenaires qui n'a plus aucun écart (partenaire, BO, mismatch)
+     * après une retranche manuelle.
+     */
+    private estLigneEcartPartenaireSoldee(item: ReconciliationReportData): boolean {
+        return this.isPartnerOnlySpecialLine(item)
+            && this.normalizeNumericValue(item.partnerOnly) === 0
+            && this.normalizeNumericValue(item.boOnly) === 0
+            && this.normalizeNumericValue(item.mismatches) === 0;
+    }
+
+    /**
+     * Supprime une ligne d'écarts partenaires soldée : en base si elle est enregistrée, et du rapport.
+     * En cas d'échec, les valeurs d'avant la retranche sont restaurées.
+     */
+    private async supprimerLigneEcartPartenaireSoldee(
+        item: ReconciliationReportData,
+        avant: ReconciliationReportData | null
+    ): Promise<boolean> {
+        const libelle = `${item.service} (${item.date}${item.country ? ', ' + item.country : ''})`;
+        const confirme = await this.popupService.showConfirm(
+            this.translateKey('RPT.row.ecartPartenaireSoldeConfirm', { ligne: libelle }),
+            this.translateKey('RPT.row.ecartPartenaireSoldeTitle')
+        );
+        if (!confirme) {
+            if (avant) {
+                Object.assign(item, avant);
+            }
+            return false;
+        }
+        const cle = this.cleLigneEcartPartenaire(item);
+        try {
+            if (item.id) {
+                await firstValueFrom(this.http.delete('/api/result8rec/' + item.id, { headers: this.buildResultsHeaders() }));
+                this.notifyResult8RecUpdated();
+            }
+        } catch (err) {
+            console.error('Suppression de la ligne d\'écarts partenaires soldée impossible', err);
+            if (avant) {
+                Object.assign(item, avant);
+            }
+            this.popupService.showError(
+                I18nService.t('SOP.shared.popup.deleteError'),
+                I18nService.t('RPT.msg.impossibleDeSupprimerLEnregistrement')
+            );
+            return false;
+        }
+        item.__ecartPartenaireSoldeManuellement = true;
+        item.id = undefined;
+        if (cle) {
+            this.ecartsPartenaireSoldes.add(cle);
+        }
+        this.selectedRows.delete(item);
+        this.refreshReportView();
+        this.popupService.showSuccess(this.translateKey('RPT.row.ecartPartenaireSoldeDone', { ligne: libelle }));
+        return true;
+    }
+
     // Méthode pour transférer une partie des écarts vers les correspondances
     async transferEcartToMatches(item: ReconciliationReportData, ecartType: 'boOnly' | 'partnerOnly') {
         // Vérifier si la ligne est verrouillée
@@ -12005,7 +12102,14 @@ reportData: ReconciliationReportData[] = [];
 
         // Effectuer le transfert
         const newEcart = currentEcart - transferAmount;
+        const avantTransfert: ReconciliationReportData = { ...item };
         item[ecartType] = newEcart;
+
+        // Ligne d'écarts partenaires ramenée à 0 écart : elle est supprimée.
+        if (this.estLigneEcartPartenaireSoldee(item)) {
+            await this.supprimerLigneEcartPartenaireSoldee(item, avantTransfert);
+            return;
+        }
 
         // Règle métier demandée:
         // - Seuls les écarts BO sont reversés sur les correspondances.
@@ -12844,15 +12948,13 @@ reportData: ReconciliationReportData[] = [];
      * Écart à soustraire de la ligne Partenaire du jour : écart J-1 / J+1 Partenaire
      * (quelle que soit la plateforme choisie à l'enregistrement) ou ancienne ligne Partenaire
      * sans type. Les décalages BO ne touchent pas la ligne Partenaire.
+     * Un J±1 Partenaire saisi sur une agence réduit aussi la ligne Multiagence du même service
+     * (le rapprochement se fait sur date + service + pays + ENV, l'agence est ignorée).
      */
     private compteDansControlePartenaire(ecart: EcartBoSummary): boolean {
         const type = normalizeTypeDecalage(ecart.typeDecalage);
         if (type) {
-            // Seuls les écarts de la ligne Multiagence (sans agence) la réduisent : un écart d'agence
-            // typé J±1 Partenaire est un écart BO de cette agence (ex. GACASHINMOOV 29/11 : 88 + 93 > 88).
-            const agence = (ecart.agence || '').trim().toUpperCase();
-            const ligneMultiagence = !agence || agence === 'MULTIAGENCE' || agence === (ecart.service || '').trim().toUpperCase();
-            return ligneMultiagence && (type === 'JM1_PARTENAIRE' || type === 'JP1_PARTENAIRE');
+            return type === 'JM1_PARTENAIRE' || type === 'JP1_PARTENAIRE';
         }
         return this.isPartenairePlatformEcart(ecart);
     }
@@ -12879,6 +12981,7 @@ reportData: ReconciliationReportData[] = [];
             this.ecartBoSummaryService.getEcartBoSummaries()
         ).then(rows => {
             const totals = new Map<string, number>();
+            const parCleSouple = new Map<string, Map<string, number>>();
             for (const ecart of rows || []) {
                 if (!this.compteDansControlePartenaire(ecart)) {
                     continue;
@@ -12899,9 +13002,21 @@ reportData: ReconciliationReportData[] = [];
                     continue;
                 }
                 totals.set(key, (totals.get(key) || 0) + count);
+                const cleSouple = this.buildSavedCorrespondenceControlKey({
+                    date,
+                    service,
+                    country: ecart.pays,
+                    env: this.getEcartEnvCodeRaw(ecart)
+                }, true);
+                if (cleSouple) {
+                    const parCle = parCleSouple.get(cleSouple) || new Map<string, number>();
+                    parCle.set(key, (parCle.get(key) || 0) + count);
+                    parCleSouple.set(cleSouple, parCle);
+                }
             }
 
             this.savedCorrespondenceControlTotals = totals;
+            this.savedCorrespondenceControlParCleSouple = parCleSouple;
             this.savedCorrespondenceControlLoaded = true;
             this.savedCorrespondenceControlLoading = null;
             this.debugLog(`🔎 Contrôle NOK : ${totals.size} périmètre(s) de correspondances enregistrées chargé(s)`);
@@ -12924,21 +13039,62 @@ reportData: ReconciliationReportData[] = [];
         return request;
     }
 
-    /** Clé de rapprochement : date + service + pays + environnement (normalisés). */
+    /**
+     * Clé de rapprochement : date + service + pays + environnement (normalisés).
+     * {@code souple} : service sans préfixe technique ni code pays (voir serviceSouple).
+     */
     private buildSavedCorrespondenceControlKey(source: {
         date?: string | null;
         service?: string | null;
         country?: string | null;
         env?: string | null;
-    }): string {
+    }, souple = false): string {
         const date = this.formatDateForSearch(source.date || '');
-        const service = normalizeServiceToken(source.service || '');
+        const service = souple
+            ? this.serviceSouple(source.service || '', source.country)
+            : normalizeServiceToken(source.service || '');
         if (!date || !service) {
             return '';
         }
         const country = this.normalizeSavedCorrespondenceCountry(source.country);
         const env = this.normalizeReleveEnvKey(source.env).toUpperCase();
         return [date, service, country, env].join('|');
+    }
+
+    /**
+     * Service comparable entre libellés : sans préfixes techniques (MYTP, GU2, NET…) ni code pays
+     * en tête ou en fin. Ex. MYTP_GA_PAIEMENTMARCHAND_MOOV et GA_PAIEMENTMARCHAND_MOOV → PAIEMENTMARCHANDMOOV ;
+     * GU2_BF_PAIEMENTMARCHAND_MOBICASH_TP_BF et BF_PAIEMENTMARCHAND_MOBICASH_TP → PAIEMENTMARCHANDMOBICASHTP.
+     */
+    private serviceSouple(service: string, country?: string | null): string {
+        const PREFIXE_TECHNIQUE = /^(MYTP|GU\d*|NET|PMU|PMR|MXX|DFG)$/;
+        const pays = (country || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
+        const codesPays = new Set<string>();
+        if (pays && pays.length <= 5) {
+            codesPays.add(pays);
+            if (pays.length > 2) codesPays.add(pays.slice(0, 2)); // CITCH → CI
+        }
+        const parts = (service || '')
+            .toUpperCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .split(/[^A-Z0-9]+/)
+            .filter(Boolean);
+        while (parts.length > 1 && (PREFIXE_TECHNIQUE.test(parts[0]) || codesPays.has(parts[0]))) {
+            parts.shift();
+        }
+        while (parts.length > 1 && codesPays.has(parts[parts.length - 1])) {
+            parts.pop();
+        }
+        let joint = parts.join('');
+        // Libellé collé (ex. GAPAIEMENTMARCHANDMOOV) : code pays en tête retiré s'il reste un nom significatif.
+        for (const code of codesPays) {
+            if (parts.length === 1 && joint.startsWith(code) && joint.length - code.length >= 6) {
+                joint = joint.slice(code.length);
+                break;
+            }
+        }
+        return joint;
     }
 
     /** Code ISO ou libellé pays → clé pays comparable (GA et Gabon donnent la même clé). */
@@ -12962,6 +13118,22 @@ reportData: ReconciliationReportData[] = [];
     private applySavedCorrespondenceNokControl(): void {
         if (!this.savedCorrespondenceControlLoaded || !this.reportData?.length) {
             return;
+        }
+
+        // Rapprochement souple : clés exactes des lignes Multiagence du rapport et nombre de lignes
+        // par clé souple (un écart n'est rapproché « en souple » que s'il n'a pas de ligne exacte et
+        // qu'une seule ligne du rapport porte cette clé souple).
+        const clesExactesRapport = new Set<string>();
+        const lignesParCleSouple = new Map<string, number>();
+        for (const ligne of this.reportData) {
+            if (!this.isPartnerOnlySpecialLine(ligne)) {
+                continue;
+            }
+            const source = { date: ligne.date, service: ligne.service, country: ligne.country, env: ligne.env };
+            const exacte = this.buildSavedCorrespondenceControlKey(source);
+            if (exacte) clesExactesRapport.add(exacte);
+            const souple = this.buildSavedCorrespondenceControlKey(source, true);
+            if (souple) lignesParCleSouple.set(souple, (lignesParCleSouple.get(souple) || 0) + 1);
         }
 
         const aPersister: ReconciliationReportData[] = [];
@@ -13016,16 +13188,31 @@ reportData: ReconciliationReportData[] = [];
                 country: item.country,
                 env: item.env
             });
-            const savedCount = key ? (this.savedCorrespondenceControlTotals.get(key) || 0) : 0;
-            const reportCount = base.partnerOnly > 0 ? base.partnerOnly : base.totalTransactions;
-
-            if (savedCount <= 0 || reportCount <= 0 || savedCount > reportCount) {
-                if (savedCount > reportCount && reportCount > 0) {
-                    // Plus d'écarts enregistrés que la ligne d'origine : incohérent, pas de déduction.
-                    this.debugLog(
-                        `🔎 Contrôle NOK ${item.agency}/${item.service} : ${savedCount} enregistrés > ${reportCount} (pas de déduction)`
-                    );
+            let savedCount = key ? (this.savedCorrespondenceControlTotals.get(key) || 0) : 0;
+            const cleSouple = this.buildSavedCorrespondenceControlKey({
+                date: item.date,
+                service: item.service,
+                country: item.country,
+                env: item.env
+            }, true);
+            if (cleSouple && lignesParCleSouple.get(cleSouple) === 1) {
+                // Écarts enregistrés sous un autre libellé du même service, sans ligne exacte dans le rapport.
+                for (const [cleExacte, nombre] of this.savedCorrespondenceControlParCleSouple.get(cleSouple) || []) {
+                    if (cleExacte !== key && !clesExactesRapport.has(cleExacte)) {
+                        savedCount += nombre;
+                    }
                 }
+            }
+            const reportCount = base.partnerOnly > 0 ? base.partnerOnly : base.totalTransactions;
+            if (savedCount > reportCount && reportCount > 0) {
+                // Plus d'écarts enregistrés que la ligne d'origine : on retire le maximum possible (ligne à 0).
+                this.debugLog(
+                    `🔎 Contrôle NOK ${item.agency}/${item.service} : ${savedCount} enregistrés > ${reportCount} (déduction plafonnée)`
+                );
+                savedCount = reportCount;
+            }
+
+            if (savedCount <= 0 || reportCount <= 0) {
                 // Aucune déduction : annuler celle appliquée auparavant (en mémoire ou en base).
                 if (item.__savedCorrespondenceControlAdjusted || this.normalizeNumericValue(item.ecartDecalageDeduit) > 0) {
                     this.restoreSavedCorrespondenceControlBase(item, base);

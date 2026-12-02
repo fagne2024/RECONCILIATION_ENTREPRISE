@@ -65,8 +65,8 @@ class OpGu1MailNotifierTest {
 
         SharepointOpGu1ConfigEntity c = new SharepointOpGu1ConfigEntity();
         c.setLibelle("OP GU1");
-        var fichierSn = new SharepointOpGu1Service.FileReport("OPGU1_20261130.xlsx", null, 10, 8, 6, 2, 0, List.of(), null, null);
-        var fichierCm = new SharepointOpGu1Service.FileReport("OPGU1_20261130.xlsx", null, 5, 5, 0, 5, 0, List.of(), null, null);
+        var fichierSn = new SharepointOpGu1Service.FileReport("OPGU1_20261130.xlsx", null, 10, 8, 6, 2, 0, List.of(), null, null, null);
+        var fichierCm = new SharepointOpGu1Service.FileReport("OPGU1_20261130.xlsx", null, 5, 5, 0, 5, 0, List.of(), null, null, null);
         List<SharepointOpGu1Service.CountryReport> rows = List.of(
                 new SharepointOpGu1Service.CountryReport("SN", "SN", "2026-11-30", "OK", List.of(fichierSn), null, List.of()),
                 // Que des doublons : rien de nouveau, pas de mail

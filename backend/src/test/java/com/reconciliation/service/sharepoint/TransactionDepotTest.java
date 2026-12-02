@@ -1,0 +1,71 @@
+package com.reconciliation.service.sharepoint;
+
+import com.reconciliation.entity.AutoProcessingModel;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Synchronisation SharePoint, groupe « Modèles transaction » : noms déposés et modèle reconnu. */
+class TransactionDepotTest {
+
+    private static final LocalDate JOUR = LocalDate.of(2026, 11, 30);
+
+    private static AutoProcessingModel model(String name, String pattern, AutoProcessingModel.FileType type) {
+        AutoProcessingModel m = new AutoProcessingModel();
+        m.setName(name);
+        m.setFilePattern(pattern);
+        m.setFileType(type);
+        return m;
+    }
+
+    @Test
+    void nomsDeposesReconnusParLesModelesDuLanceur() {
+        String bo = SharepointOpGu1Service.boDepositName("TRXGU1", "BET", "SN", JOUR, "export 30-11-2026");
+        assertEquals("TRXGU1_BET_SN_20261130_export-30-11-2026.csv", bo);
+        // Fichier posé directement dans le mois (sans environnement)
+        assertEquals("USSDGU1_SN_20261130_x.csv", SharepointOpGu1Service.boDepositName("USSDGU1", null, "SN", JOUR, "x"));
+
+        String part = SharepointOpGu1Service.partnerDepositName("AIRTELGA", "BET", "GA", JOUR, "releve");
+        assertEquals("AIRTELGA_BET_GA_20261130_releve.csv", part);
+        // Service sans sous-dossier d'environnement
+        assertEquals("MOOVGA_GA_20261130_releve.csv",
+                SharepointOpGu1Service.partnerDepositName("MOOVGA", null, "GA", JOUR, "releve"));
+
+        AutoProcessingModel trx = model("TRXGU1", "*TRXGU1*.csv", AutoProcessingModel.FileType.BO);
+        AutoProcessingModel moov = model("MOOV", "*MOOV*.csv", AutoProcessingModel.FileType.PARTNER);
+        AutoProcessingModel moovGa = model("MOOVGA", "*MOOVGA*.csv", AutoProcessingModel.FileType.PARTNER);
+        assertSame(trx, SharepointOpGu1Service.recognize(List.of(trx), bo));
+        // Le motif le plus précis l'emporte
+        assertSame(moovGa, SharepointOpGu1Service.recognize(List.of(moov, moovGa), "MOOVGA_HT_GA_20261130_x.csv"));
+        assertNull(SharepointOpGu1Service.recognize(List.of(moovGa), part));
+    }
+
+    @Test
+    void dossierDateCompileLesFichiersParNomDeColonne() {
+        String csv = SharepointOpGu1Service.compileCsv(List.of(
+                "Date;Montant;Référence\n30/11/2026;100;A1\n",
+                "\nreference,date,montant,Frais\nB2,30/11/2026,200,5\n"));
+        assertEquals("Date;Montant;Référence;Frais\n30/11/2026;100;A1;\n30/11/2026;200;B2;5\n", csv);
+        assertEquals(2, SharepointOpGu1Service.dataLines(csv));
+    }
+
+    @Test
+    void nomDuFichierRangeSurLeDrive() {
+        assertEquals("TRXGU1_SN_20261130.csv", SharepointOpGu1Service.driveFileName("TRXGU1_SN_20261130.csv", JOUR));
+        assertEquals("resultat_20261130.csv", SharepointOpGu1Service.driveFileName("resultat.csv", JOUR));
+        assertEquals("AIRTEL_GA_20261130.csv", SharepointOpGu1Service.driveFileName("AIRTEL/GA", JOUR));
+    }
+
+    @Test
+    void globEtLignes() {
+        assertTrue(SharepointOpGu1Service.globMatches("*airtelga*.CSV", "AIRTELGA_BET_GA_20261130_x.csv"));
+        assertFalse(SharepointOpGu1Service.globMatches("*AIRTELGA*.csv", "AIRTELGA_x.xlsx"));
+        assertTrue(SharepointOpGu1Service.globMatches("TRX?GU1.csv", "TRX.GU1.csv"));
+        assertFalse(SharepointOpGu1Service.globMatches("TRX.GU1.csv", "TRXAGU1.csv"));
+        assertEquals(2, SharepointOpGu1Service.dataLines("a;b\r\n1;2\n\n3;4\n"));
+        assertEquals(0, SharepointOpGu1Service.dataLines(""));
+    }
+}

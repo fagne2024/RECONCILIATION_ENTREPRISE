@@ -16,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -135,6 +136,12 @@ public class SharepointSyncController {
         return handle(() -> opgu1.duplicate(id, currentUser()), HttpStatus.CREATED);
     }
 
+    /** Crée les onglets par défaut du groupe « Modèles transaction » (TRXGU1, USSDGU1, PARTENAIRE) absents. */
+    @PostMapping("/opgu1/transaction-defauts")
+    public ResponseEntity<?> createTransactionDefaults() {
+        return handle(() -> opgu1.createTransactionDefaults(currentUser()), HttpStatus.CREATED);
+    }
+
     @DeleteMapping("/opgu1/{id}")
     public ResponseEntity<?> deleteOpGu1(@PathVariable Long id) {
         return handle(() -> {
@@ -157,14 +164,16 @@ public class SharepointSyncController {
 
     /** Test à blanc : fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé. */
     @PostMapping("/opgu1/{id}/tester")
-    public ResponseEntity<?> testOpGu1(@PathVariable Long id) {
-        return handle(() -> opgu1.test(id));
+    public ResponseEntity<?> testOpGu1(@PathVariable Long id,
+                                       @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
+        return handle(() -> opgu1.test(id, date));
     }
 
     /** Traite les fichiers du jour des pays pas encore chargés (opérations bancaires ou dossier surveillé). */
     @PostMapping("/opgu1/{id}/executer")
-    public ResponseEntity<?> runOpGu1(@PathVariable Long id) {
-        return handle(() -> opgu1.runNow(id, currentUser()));
+    public ResponseEntity<?> runOpGu1(@PathVariable Long id,
+                                      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
+        return handle(() -> opgu1.runNow(id, currentUser(), date));
     }
 
     @GetMapping("/opgu1/{id}/historique")

@@ -41,7 +41,7 @@ Arborescence attendue : `OPGU1` › un sous-dossier par pays (`SN`, `GA`, `CM`�
    Un modèle qui utilise d'autres étapes (formats, concaténations, calculs, renommages de valeurs ou de colonnes, doublons entre colonnes, règles de colonnes, filtre des colonnes exportées) est **refusé** avec un message, pour ne pas charger un résultat différent de l'écran.
 5. Le résultat est chargé par l'import des opérations bancaires (mêmes en-têtes que le bouton Charger). Les lignes **déjà présentes** sont **écartées** et comptées comme doublons ; les lignes rejetées par l'import (pays inconnu, montant ou date invalides…) sont signalées.
 
-Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé), **Lancer maintenant**, **Dupliquer** (copie désactivée, à adapter : autre modèle, autre dossier), **Supprimer l'onglet**. Chaque onglet a son propre historique.
+Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèle, rien n'est chargé), **Lancer maintenant** (le champ **Date** à côté choisit le jour traité, aujourd'hui par défaut, jamais dans le futur ; le rattrapage remonte avant cette date, et les dates déjà chargées restent passées), **Dupliquer** (copie désactivée, à adapter : autre modèle, autre dossier), **Supprimer l'onglet**. Chaque onglet a son propre historique.
 
 **Pays déjà chargé** : quand les fichiers d'une date ont été traités sans erreur pour un pays, le pays est mémorisé pour cette date (`sharepoint_opgu1_chargement`) et n'est plus retraité pour elle (ni par le job, ni par les relances, ni par « Lancer maintenant »).
 
@@ -56,6 +56,68 @@ Boutons : **Tester** (fichiers du jour par pays et lignes retenues par le modèl
 Les opérations chargées par le job n'ont pas d'utilisateur dans le journal d'audit : elles ne comptent pas dans le classement des utilisateurs.
 
 Droits Microsoft Graph : `Sites.Read.All` couvre les bibliothèques SharePoint. Pour un dossier OneDrive personnel ou un lien de partage, l'application peut avoir besoin de `Files.Read.All`.
+
+## Regroupements : modèles banque et modèles transaction
+
+L'écran range les onglets en deux regroupements :
+
+- **Modèles banque** : Suivi OP, OP GU1 et ses copies (fonctionnement décrit ci-dessus).
+- **Modèles transaction** : les fichiers à réconcilier. Par défaut, les modèles BO **TRXGU1** et **USSDGU1** sont réconciliés avec les modèles **partenaires** (tous les autres). Le bouton **Créer les onglets TRXGU1, USSDGU1 et PARTENAIRE** les crée désactivés, avec le lien du premier onglet configuré.
+
+Les fichiers **restent sur le drive** : rien n'est copié dans le dossier surveillé ni chargé en base. Ils peuvent être bruts ou déjà traités par un modèle.
+
+Arborescence attendue sur le drive :
+
+| Onglet | Arborescence | Nom proposé au Lanceur |
+|---|---|---|
+| TRXGU1, USSDGU1 (fichiers BO) | `TRXGU1 › pays (SN, GA…) › mois › environnement (BET, HT…) › fichier daté` (un fichier posé directement dans le mois est aussi lu) | `TRXGU1_BET_SN_20261130_<fichier>.csv` |
+| PARTENAIRE (fichiers partenaires) | `PARTENAIRE › pays › service (AIRTELGA, MOOVGA…) › environnement (BET, HT…) › mois › fichier daté` | `AIRTELGA_BET_GA_20261130_<fichier>.csv` |
+
+- **Dossier daté (PARTENAIRE)** : dans le mois, un sous-dossier qui porte la date du jour (ex. `30-11-2026`) remplace le fichier daté. Ses fichiers Excel et CSV sont **compilés** à la lecture en un seul CSV, avec les colonnes alignées par nom (casse et accents ignorés).
+- Les fichiers Excel (première feuille) et CSV sont acceptés. Le nom proposé au Lanceur permet de reconnaître le modèle par son motif (`*TRXGU1*.csv`, `*AIRTELGA*.csv`…). Le rapport de test indique le modèle reconnu pour chaque fichier, ou signale qu'aucun motif ne correspond.
+
+### Réconcilier depuis le drive (Lanceur)
+
+Dans **Lanceur › Réconciliation magique**, l'encadré « Sources automatiques » propose le bloc **Drive SharePoint** :
+
+1. Choisir la **date** des fichiers et, si besoin, le **pays** (vide = tous), puis **Rechercher**. Le serveur lit le drive au moment de la recherche.
+2. Pour chaque pays, choisir le **BO** (un par environnement). Les fichiers partenaires du même environnement sont cochés automatiquement, ainsi que ceux qui n'ont pas d'environnement ; on peut ajuster.
+3. **Réconcilier (N partenaires)** télécharge ces fichiers depuis le drive et lance la réconciliation. **Placer dans la fenêtre** les ajoute sans lancer.
+
+Les liens de téléchargement proposés restent valables 12 h ; au-delà, relancer la recherche.
+
+### Automatisation : « réconciliation prête »
+
+Le job d'un onglet BO (TRXGU1, USSDGU1) s'exécute aux heures choisies, avec relances et rattrapage, et ne copie rien :
+
+- pour chaque pays et chaque jour, il vérifie que le **BO** est présent ainsi que des **fichiers partenaires du même pays et du même jour** (onglets PARTENAIRE) ;
+- quand c'est le cas, la réconciliation est **prête**. Le pays et le jour sont mémorisés : plus de relance, et le mail ne part qu'une fois ;
+- si le mail est activé, il est envoyé aux utilisateurs des profils choisis, ou à défaut des profils « réconciliation », qui voient le pays. Il contient un lien `/reconciliation-launcher?drive=<date>&pays=<pays>` qui ouvre le Lanceur sur ces fichiers : **un clic sur « Réconcilier » lance la réconciliation**.
+
+L'onglet PARTENAIRE n'a pas de job propre : ses fichiers sont vérifiés par le job des onglets BO et lus par le Lanceur.
+
+### Enregistrer sur le drive (écran Traitement)
+
+Le fichier final d'un traitement peut être rangé directement sur le drive, avec le bouton **Enregistrer sur le drive** :
+
+- en **traitement manuel**, à côté des boutons d'export (lignes affichées) ou du lot serveur (export CSV complet du lot) ;
+- en **traitement automatique**, dans le bandeau de fin de traitement (un fichier par modèle).
+
+Le pop-up propose la destination, que l'on peut corriger avant d'enregistrer :
+
+- **Onglet** : TRXGU1 ou USSDGU1 si le nom du fichier ou du modèle contient ce mot, sinon PARTENAIRE.
+- **Pays et environnement** : valeur la plus fréquente des colonnes PAYS (ou GRX) et ENV, sinon le nom du fichier.
+- **Service** : nom du modèle (« Modèle basé sur AIRTELGA.csv » donne AIRTELGA).
+- **Date** : date du nom du fichier, sinon la veille.
+
+Le fichier est déposé en CSV `;` dans l'arborescence de l'onglet :
+
+- BO : `pays › mois › environnement` ;
+- partenaire : `pays › service › environnement › mois`.
+
+Les dossiers existants sont réutilisés (`SENEGAL` pour SN, `202611` pour novembre). Les dossiers manquants sont créés, le mois en toutes lettres (« Novembre »). La date est ajoutée au nom du fichier si elle n'y figure pas, pour que la synchronisation le reprenne. Un fichier de même nom est remplacé.
+
+**Permission requise** : l'écriture exige la permission Microsoft Graph **`Sites.ReadWrite.All`** (ou `Sites.Selected` avec le droit `write` sur le site), avec consentement administrateur. Avec `Sites.Read.All` seule, l'enregistrement est refusé avec un message explicite.
 
 ## Prérequis : application Microsoft Entra ID
 

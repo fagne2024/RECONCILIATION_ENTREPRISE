@@ -7,8 +7,76 @@
   </button>
 
   <div class="bq-body" *ngIf="expanded">
+    <!-- Drive SharePoint (Modèles transaction) : fichiers lus directement, bruts ou traités -->
+    <div class="bq-block" *ngIf="driveActif">
+      <span class="lab"><i class="fas fa-cloud"></i> {{ 'LNC.bq.drive' | translate }}</span>
+      <div class="now drive-search">
+        <label>
+          <span>{{ 'LNC.bq.driveDate' | translate }}</span>
+          <input type="date" [(ngModel)]="driveJour" [disabled]="driveLoading">
+        </label>
+        <label>
+          <span>{{ 'LNC.bq.drivePays' | translate }}</span>
+          <input type="text" [(ngModel)]="drivePaysFiltre" maxlength="10" placeholder="SN" [disabled]="driveLoading">
+        </label>
+        <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" (click)="chercherDrive()" [disabled]="driveLoading || !driveJour">
+          <i class="fas" [ngClass]="driveLoading ? 'fa-spinner fa-spin' : 'fa-magnifying-glass'"></i>
+          {{ 'LNC.bq.driveSearch' | translate }}
+        </button>
+      </div>
+      <p class="hint">{{ 'LNC.bq.driveHint' | translate }}</p>
+      <p class="hint err" *ngIf="driveErreur">{{ driveErreur }}</p>
+      <ng-container *ngIf="driveListing && !driveLoading">
+        <p class="hint" *ngIf="!driveGroupes.length">{{ 'LNC.bq.driveEmpty' | translate:{ date: (driveListing.jour | date:'dd/MM/yyyy') } }}</p>
+        <p class="hint err" *ngFor="let e of driveListing.erreurs">{{ e }}</p>
+        <div class="drive-groupe" *ngFor="let g of driveGroupes">
+          <div class="drive-head">
+            <b>{{ g.pays }}</b>
+            <span class="badge">{{ 'LNC.bq.driveCount' | translate:{ bo: g.bo.length, partenaires: g.partenaires.length } }}</span>
+          </div>
+          <p class="hint err" *ngIf="!g.bo.length">{{ 'LNC.bq.driveNoBo' | translate }}</p>
+          <ul class="bq-list" *ngIf="g.bo.length">
+            <li *ngFor="let f of g.bo">
+              <label class="drive-pick">
+                <input type="radio" [name]="'drive-bo-' + g.pays" [checked]="g.boJeton === f.jeton" (change)="selectBo(g, f.jeton)">
+                <span class="info">
+                  <b>{{ f.fichier }}<i class="fas fa-folder" *ngIf="f.dossier" [title]="'LNC.bq.driveFolder' | translate"></i></b>
+                  <span>BO · {{ driveTag(f) }}</span>
+                  <small [class.err]="!f.modele">{{ f.modele ? ('LNC.bq.driveModel' | translate:{ modele: f.modele }) : ('LNC.bq.driveNoModel' | translate) }}</small>
+                </span>
+              </label>
+            </li>
+          </ul>
+          <p class="hint" *ngIf="!g.partenaires.length">{{ 'LNC.bq.driveNoPartner' | translate }}</p>
+          <ul class="bq-list" *ngIf="g.partenaires.length">
+            <li *ngFor="let f of g.partenaires">
+              <label class="drive-pick">
+                <input type="checkbox" [(ngModel)]="f.selected">
+                <span class="info">
+                  <b>{{ f.fichier }}<i class="fas fa-folder" *ngIf="f.dossier" [title]="'LNC.bq.driveFolder' | translate"></i></b>
+                  <span>{{ driveTag(f) }}</span>
+                  <small [class.err]="!f.modele">{{ f.modele ? ('LNC.bq.driveModel' | translate:{ modele: f.modele }) : ('LNC.bq.driveNoModel' | translate) }}</small>
+                </span>
+              </label>
+            </li>
+          </ul>
+          <div class="acts drive-acts">
+            <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" (click)="utiliserDrive(g, false)" [disabled]="loadingFiles || extracting">
+              {{ 'LNC.bq.driveLoad' | translate }}
+            </button>
+            <button type="button" class="ds-btn ds-btn--primary ds-btn--sm" (click)="utiliserDrive(g, true)"
+                    [disabled]="loadingFiles || extracting || !g.boJeton || !partenairesCoches(g)"
+                    [title]="'LNC.bq.driveOneClickHint' | translate">
+              <i class="fas" [ngClass]="loadingFiles ? 'fa-spinner fa-spin' : 'fa-bolt'"></i>
+              {{ 'LNC.bq.oneClick' | translate: { count: partenairesCoches(g) } }}
+            </button>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+
     <!-- Extractions prêtes -->
-    <div class="bq-block">
+    <div class="bq-block" *ngIf="queries.length">
       <span class="lab">{{ 'LNC.bq.ready' | translate }}</span>
       <p class="hint" *ngIf="!extracts.length">{{ 'LNC.bq.noReady' | translate }}</p>
       <ul class="bq-list" *ngIf="extracts.length">
@@ -35,7 +103,7 @@
     </div>
 
     <!-- Extraction à l'instant T -->
-    <div class="bq-block">
+    <div class="bq-block" *ngIf="queries.length">
       <span class="lab">{{ 'LNC.bq.now' | translate }}</span>
       <div class="bq-row">
         <select [(ngModel)]="selectedQueryId" [disabled]="extracting" [attr.aria-label]="'LNC.bq.query' | translate">
