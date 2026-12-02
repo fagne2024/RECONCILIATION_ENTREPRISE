@@ -54,4 +54,22 @@ describe('ModelPreProcessingService — conditions par valeur des filtres de lig
     const plain: ModelRowFilter = { ...filter, valueConditions: undefined };
     expect(service.applyRowFilters(rows, [plain]).map(r => r.ID)).toEqual(['1', '2', '3', '4']);
   });
+
+  it('colonne du filtre absente du fichier : le filtre est ignoré, les autres filtres s\'appliquent', () => {
+    const sansStatut = [
+      { ID: '1', PAYS: 'SN' },
+      { ID: '2', PAYS: 'CI' }
+    ];
+    const pays: ModelRowFilter = { id: 'f2', column: 'PAYS', selectedValues: ['SN'], enabled: true };
+    expect(service.applyRowFilters(sansStatut, [filter, pays]).map(r => r.ID)).toEqual(['1']);
+    expect(service.applyRowFilters(sansStatut, [filter]).map(r => r.ID)).toEqual(['1', '2']);
+  });
+
+  it('colonne présente avec un autre nom de casse : le filtre s\'applique toujours', () => {
+    const minuscules = [
+      { ID: '1', statut: 'sended', actionDone: '' },
+      { ID: '2', statut: 'initiated', actionDone: '' }
+    ];
+    expect(service.applyRowFilters(minuscules, [filter]).map(r => r.ID)).toEqual(['1']);
+  });
 });

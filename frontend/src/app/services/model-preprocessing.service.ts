@@ -1074,6 +1074,10 @@ export class ModelPreProcessingService {
       if (filter.selectedValues.includes('__TOUS__')) {
         continue;
       }
+      // Colonne absente du fichier (ex. pas de statut transaction) : filtre ignoré pour ce fichier.
+      if (this.isRowFilterColumnMissing(filtered, filter)) {
+        continue;
+      }
 
       const countBefore = filtered.length;
       filtered = filtered.filter(row => {
@@ -1088,6 +1092,16 @@ export class ModelPreProcessingService {
     }
 
     return filtered;
+  }
+
+  /**
+   * Le fichier ne contient pas la colonne du filtre (cherchée dans la première ligne non vide,
+   * mêmes règles de nom que pour le filtrage) : le filtre ne s'applique pas à ce fichier, au lieu
+   * d'écarter toutes ses lignes.
+   */
+  isRowFilterColumnMissing(rows: Record<string, string>[], filter: ModelRowFilter): boolean {
+    const sample = rows.find(row => !!row);
+    return !!sample && !resolveColumnKeyInRow(sample, filter.column);
   }
 
   /**
@@ -1158,6 +1172,10 @@ export class ModelPreProcessingService {
         continue;
       }
       if (filter.selectedValues.includes('__TOUS__')) {
+        continue;
+      }
+      // Colonne absente du fichier (ex. pas de statut transaction) : filtre ignoré pour ce fichier.
+      if (this.isRowFilterColumnMissing(filtered, filter)) {
         continue;
       }
 
