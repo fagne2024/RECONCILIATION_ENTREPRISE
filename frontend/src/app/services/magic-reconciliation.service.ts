@@ -4,7 +4,12 @@ import { AutoProcessingService, AutoProcessingModel } from './auto-processing.se
 import { ReconciliationService } from './reconciliation.service';
 import { AppStateService } from './app-state.service';
 import { KeySuggestionService } from './key-suggestion.service';
-import { BoModelHint, PartnerConditionalKeysService } from './partner-conditional-keys.service';
+import {
+  BO_CONDITIONAL_KEY_COLUMN,
+  BoModelHint,
+  PARTNER_CONDITIONAL_KEY_COLUMN,
+  PartnerConditionalKeysService
+} from './partner-conditional-keys.service';
 import { ReconciliationResponse } from '../models/reconciliation-response.model';
 import { bruteForceReconciliationKeyMatch } from '../utils/reconciliation-key.util';
 import { AutoDiscoveryReconciliationService, ReconciliationPlan, ColumnProfile } from './auto-discovery-reconciliation.service';
@@ -30,11 +35,41 @@ export interface MagicServiceSummary {
   totalBoRecords: number;
   totalPartnerRecords: number;
   jobId?: string;
+  /** Modèle partenaire dont la configuration a fourni les clés (absent : clés détectées automatiquement). */
+  modelName?: string;
+  /** Modèle BO reconnu pour le fichier BO. */
+  boModelName?: string;
+  /** Colonnes clés réellement envoyées à la réconciliation. */
+  boKeyColumn?: string;
+  partnerKeyColumn?: string;
+  /** Origine des clés : configuration du modèle ou détection automatique. */
+  keySource?: 'model' | 'discovery';
+  /** Écarts à la configuration (clé non configurée utilisée, clés conditionnelles non appliquées…). */
+  keyWarnings?: string[];
 }
 
 export interface MagicPartnerInput {
   fileName: string;
   data: Record<string, string>[];
+  /** Nom du modèle déjà reconnu pour ce fichier (ex. listing du drive) : prioritaire sur le motif. */
+  modelName?: string | null;
+}
+
+/** Options d'une réconciliation magique pour un fichier partenaire. */
+export interface MagicRunOptions {
+  /** Modèle partenaire reconnu en amont (drive) : prioritaire sur la reconnaissance par motif. */
+  partnerModelName?: string | null;
+  /** Modèle BO reconnu en amont (drive). */
+  boModelName?: string | null;
+}
+
+/** Clés résolues pour un couple BO / partenaire, avec leur origine. */
+interface MagicKeyResolution {
+  boKeyColumn: string;
+  partnerKeyColumn: string;
+  model?: AutoProcessingModel;
+  discoveryPlan?: any;
+  warnings: string[];
 }
 
 export interface MatchedServiceColumns {
@@ -133,7 +168,8 @@ export class MagicReconciliationService {
     boFileName: string,
     boData: Record<string, string>[],
     partners: MagicPartnerInput[],
-    onProgress?: (p: MagicReconciliationProgress) => void
+    onProgress?: (p: MagicReconciliationProgress) => void,
+    boModelName?: string | null
   ): Promise<MagicReconciliationResult> {
     if (!partners.length) {
       throw new Error(I18nService.t('MSG.msg.aucunFichierPartenaireSelectionne'));
@@ -146,7 +182,8 @@ export class MagicReconciliationService {
         boData,
         partners[0].data,
         onProgress,
-        models
+        models,
+        { partnerModelName: partners[0].modelName, boModelName }
       );
       return {
         ...single,
@@ -189,7 +226,8 @@ export class MagicReconciliationService {
               step: `[${partner.fileName}] ${sub.step}`,
               percentage: sub.percentage
             }),
-            models
+            models,
+            { partnerModelName: partner.modelName, boModelName }
           );
           return { partner, result, error: null as string | null };
         } catch (error) {
@@ -215,6 +253,9 @@ export class MagicReconciliationService {
       }
 
       const result = entry.result;
+      if (result.warnings?.length) {
+        warnings.push(...result.warnings.map(w => `${entry.partner.fileName} : ${w}`));
+      }
       if (result.mode === 'pattern') {
         usedPattern = true;
       } else {
@@ -271,26 +312,38 @@ export class MagicReconciliationService {
     boData: Record<string, string>[],
     partnerData: Record<string, string>[],
     onProgress?: (p: MagicReconciliationProgress) => void,
-    preloadedModels?: AutoProcessingModel[]
+    preloadedModels?: AutoProcessingModel[],
+    options?: MagicRunOptions
   ): Promise<MagicReconciliationResult> {
     onProgress?.({ step: I18nService.t('MSG.msg.analyseDe', { p0: partnerFileName }) });
 
     const models = preloadedModels ?? await this.loadTraitementModels();
-    const boModel = this.findModelForFile(models, boFileName, 'bo');
-    const partnerModel = this.findModelForFile(models, partnerFileName, 'partner');
+    // Même choix que le serveur (SharepointOpGu1Service.recognize) : modèle désigné par le drive,
+    // sinon motif le plus précis (*MOOVGA* l'emporte sur *MOOV*), jamais le premier de la liste.
+    const boModel = this.findModelForFile(models, boFileName, 'bo', options?.boModelName);
+    const partnerModel = this.findModelForFile(models, partnerFileName, 'partner', options?.partnerModelName);
 
-    let keyResult: { boKeyColumn: string; partnerKeyColumn: string; modelId?: string; model?: AutoProcessingModel; discoveryPlan?: any } | null = null;
+    let keyResult: MagicKeyResolution | null = null;
     let mode: 'pattern' | 'discovery' = 'discovery';
 
     onProgress?.({ step: I18nService.t('MSG.msg.rechercheDesClesPour', { p0: partnerFileName }) });
-    keyResult = this.resolveKeysFromModels(models, boFileName, partnerFileName, boData, partnerData, boModel);
-    if (keyResult) {
+    if (partnerModel) {
+      // Un modèle reconnaît le fichier : sa configuration fait foi. Pas de détection automatique
+      // de repli, qui choisirait d'autres colonnes que celles configurées.
+      keyResult = this.resolveKeysFromConfiguredModel(partnerModel, boData, partnerData, boModel);
       mode = 'pattern';
-    }
-
-    if (!keyResult) {
+    } else {
       onProgress?.({ step: I18nService.t('MSG.msg.detectionAutomatiqueDesClesPour', { p0: partnerFileName }) });
-      keyResult = this.discoverKeysFromColumns(boData, partnerData);
+      const discovered = this.discoverKeysFromColumns(boData, partnerData);
+      keyResult = discovered
+        ? {
+          ...discovered,
+          warnings: [I18nService.t('MSG.msg.magicAucunModele', {
+            p0: discovered.boKeyColumn,
+            p1: discovered.partnerKeyColumn
+          })]
+        }
+        : null;
       mode = 'discovery';
     }
 
@@ -325,11 +378,12 @@ export class MagicReconciliationService {
 
     let boKeyColumn = keyResult.boKeyColumn;
     let partnerKeyColumn = keyResult.partnerKeyColumn;
-    const foundModel = keyResult.model ?? partnerModel ?? boModel;
+    const foundModel = keyResult.model;
     // Modèle partenaire rattaché à plusieurs modèles BO : configuration du modèle BO utilisé.
     const usedModel = foundModel
       ? this.partnerConditionalKeysService.specializeForBoModel(foundModel, processedBo, boModel)
       : undefined;
+    const keyWarnings = [...keyResult.warnings];
     if (usedModel?.reconciliationKeys?.boTreatments) {
       processedBo = this.applyBoTreatments(processedBo, usedModel.reconciliationKeys.boTreatments);
     }
@@ -346,7 +400,18 @@ export class MagicReconciliationService {
         boKeyColumn = prepared.boKeyColumn;
         partnerKeyColumn = prepared.partnerKeyColumn;
       }
+      keyWarnings.push(...this.checkKeysAgainstConfig(usedModel, boKeyColumn, partnerKeyColumn, processedBo, processedPartner));
     }
+    const uniqueWarnings = [...new Set(keyWarnings)];
+    const keyInfo = {
+      modelName: usedModel?.name,
+      boModelName: boModel?.name,
+      boKeyColumn,
+      partnerKeyColumn,
+      keySource: (usedModel ? 'model' : 'discovery') as 'model' | 'discovery',
+      keyWarnings: uniqueWarnings.length ? uniqueWarnings : undefined
+    };
+    console.log('[MagicReconciliation] Modèle et clés retenus:', { partnerFileName, ...keyInfo });
 
     const serviceColumns =
       this.findServiceColumnsByHeader(processedBo, processedPartner)
@@ -386,11 +451,12 @@ export class MagicReconciliationService {
       return {
         response: merged.response,
         mode,
-        serviceSummaries: merged.summaries.map(s => ({ ...s, partnerFileName })),
+        serviceSummaries: merged.summaries.map(s => ({ ...s, ...keyInfo, partnerFileName })),
         boKeyColumn,
         partnerKeyColumn,
         boModelName: boModel?.name,
-        partnerModelName: partnerModel?.name
+        partnerModelName: partnerModel?.name,
+        warnings: keyInfo.keyWarnings
       };
     }
 
@@ -434,12 +500,14 @@ export class MagicReconciliationService {
         totalBoOnly: response.totalBoOnly,
         totalPartnerOnly: response.totalPartnerOnly,
         totalBoRecords: response.totalBoRecords,
-        totalPartnerRecords: response.totalPartnerRecords
+        totalPartnerRecords: response.totalPartnerRecords,
+        ...keyInfo
       }],
       boKeyColumn,
       partnerKeyColumn,
       boModelName: boModel?.name,
-      partnerModelName: partnerModel?.name
+      partnerModelName: partnerModel?.name,
+      warnings: keyInfo.keyWarnings
     };
   }
 
@@ -585,7 +653,9 @@ export class MagicReconciliationService {
     partnerKeyColumn: string,
     onStep?: (step: string, percentage?: number) => void
   ): Promise<ReconciliationResponse> {
-    const modelId = this.appStateService.getLastEditedModelId();
+    // Pas de modelId : le backend appliquerait les règles de traitement de ce modèle aux données BO.
+    // L'ancien envoi du « dernier modèle modifié » (sans rapport avec les fichiers) retraitait le BO
+    // avec les règles d'un modèle quelconque ; les fichiers du Lanceur sont déjà préparés.
     const request: any = {
       boFileContent: boData,
       partnerFileContent: partnerData,
@@ -594,9 +664,6 @@ export class MagicReconciliationService {
       comparisonColumns: [{ boColumn: boKeyColumn, partnerColumn: partnerKeyColumn }],
       boColumnFilters: []
     };
-    if (modelId) {
-      request.modelId = modelId;
-    }
     const response = await firstValueFrom(
       this.reconciliationService.reconcileWithLiveProgress(request, onStep)
     );
@@ -771,60 +838,53 @@ export class MagicReconciliationService {
     );
   }
 
-  private findModelForFile(
+  /**
+   * Modèle d'un fichier : celui désigné en amont (drive) s'il existe, sinon celui dont le motif
+   * reconnaît le nom de façon la plus précise — même règle que SharepointOpGu1Service.recognize.
+   */
+  findModelForFile(
     models: AutoProcessingModel[],
     fileName: string,
-    side: 'bo' | 'partner'
+    side: 'bo' | 'partner',
+    preferredName?: string | null
   ): AutoProcessingModel | undefined {
-    return models.find(m =>
-      (m.fileType === side || m.fileType === 'both') &&
-      this.matchesFilePattern(fileName, m.filePattern)
-    );
-  }
-
-  private resolveKeysFromModels(
-    models: AutoProcessingModel[],
-    boFileName: string,
-    partnerFileName: string,
-    boData: Record<string, string>[],
-    partnerData: Record<string, string>[],
-    boModelHint?: BoModelHint
-  ): { boKeyColumn: string; partnerKeyColumn: string; modelId?: string; model?: AutoProcessingModel } | null {
-    let candidates = models.filter(m =>
-      (m.fileType === 'partner' || m.fileType === 'both') &&
-      partnerFileName &&
-      this.matchesFilePattern(partnerFileName, m.filePattern)
-    );
-
-    if (!candidates.length && boFileName) {
-      candidates = models.filter(m =>
-        (m.fileType === 'partner' || m.fileType === 'both') &&
-        this.matchesFilePattern(boFileName, m.filePattern)
-      );
-    }
-
-    if (!candidates.length) {
-      candidates = models.filter(m =>
-        (m.fileType === 'partner' || m.fileType === 'both') &&
-        this.modelHasPartnerKeyConfig(m)
-      );
-    }
-
-    for (const model of candidates) {
-      const resolved = this.resolveKeysFromPartnerModel(model, boData, partnerData, boModelHint);
-      if (resolved) {
-        return { ...resolved, model };
+    const sideOk = (m: AutoProcessingModel) => !m.fileType || m.fileType === side || m.fileType === 'both';
+    const wanted = (preferredName || '').trim().toLowerCase();
+    if (wanted) {
+      const named = models.find(m => sideOk(m) && (m.name || '').trim().toLowerCase() === wanted);
+      if (named) {
+        return named;
       }
     }
-    return null;
+    let best: AutoProcessingModel | undefined;
+    for (const m of models) {
+      if (!sideOk(m) || !this.matchesFilePattern(fileName, m.filePattern)) {
+        continue;
+      }
+      if (!best || this.patternSpecificity(m.filePattern) > this.patternSpecificity(best.filePattern)) {
+        best = m;
+      }
+    }
+    return best;
   }
 
-  private resolveKeysFromPartnerModel(
+  private patternSpecificity(pattern: string | undefined | null): number {
+    return (pattern || '').replace(/[*?]/g, '').length;
+  }
+
+  /**
+   * Clés du modèle partenaire reconnu. Le modèle fait foi : si ses clés ne se retrouvent pas dans
+   * les fichiers, on échoue avec un message explicite plutôt que d'en inventer d'autres.
+   */
+  private resolveKeysFromConfiguredModel(
     model: AutoProcessingModel,
     boData: Record<string, string>[],
     partnerData: Record<string, string>[],
     boModelHint?: BoModelHint
-  ): { boKeyColumn: string; partnerKeyColumn: string; modelId?: string } | null {
+  ): MagicKeyResolution {
+    if (!this.modelHasPartnerKeyConfig(model)) {
+      throw new Error(I18nService.t('MSG.msg.magicModeleSansCles', { p0: model.name }));
+    }
     const resolved = this.partnerConditionalKeysService.resolveKeysFromPartnerModel(
       model,
       boData,
@@ -832,12 +892,107 @@ export class MagicReconciliationService {
       boModelHint
     );
     if (!resolved) {
-      return null;
+      const specialized = this.partnerConditionalKeysService.specializeForBoModel(model, boData, boModelHint);
+      const configured = this.configuredKeyColumns(specialized);
+      throw new Error(I18nService.t('MSG.msg.magicClesModeleIntrouvables', {
+        p0: model.name,
+        p1: configured.bo.join(', ') || '—',
+        p2: configured.partner.join(', ') || '—'
+      }));
     }
-    return {
-      ...resolved,
-      modelId: model.modelId || model.id
-    };
+    return { ...resolved, model, warnings: [] };
+  }
+
+  /** Colonnes clés déclarées par la configuration (hors colonnes de condition). */
+  private configuredKeyColumns(model: AutoProcessingModel): { bo: string[]; partner: string[] } {
+    const rk = model.reconciliationKeys;
+    const bo = new Set<string>();
+    const partner = new Set<string>();
+    (rk?.boKeys || []).forEach(c => c && bo.add(c));
+    for (const id of rk?.boModels || []) {
+      (rk?.boModelKeys?.[id] || []).forEach(c => c && bo.add(c));
+    }
+    (rk?.partnerKeys || []).forEach(c => c && partner.add(c));
+    const pc = rk?.partnerConditionalKeys;
+    if (this.partnerConditionalKeysService.isEnabled(pc)) {
+      if (pc?.defaultKeyColumn) partner.add(pc.defaultKeyColumn);
+      for (const r of pc?.rules || []) {
+        if (r.keyColumn) partner.add(r.keyColumn);
+        if (r.boKeyColumn) bo.add(r.boKeyColumn);
+      }
+    }
+    const bc = rk?.boConditionalKeys;
+    if (this.partnerConditionalKeysService.isBoConditionalEnabled(bc)) {
+      if (bc?.defaultKeyColumn) bo.add(bc.defaultKeyColumn);
+      for (const r of bc?.rules || []) {
+        if (r.keyColumn) bo.add(r.keyColumn);
+      }
+    }
+    return { bo: [...bo], partner: [...partner] };
+  }
+
+  /**
+   * Signale tout écart entre les clés envoyées et la configuration du modèle : colonne de repli
+   * (alias générique) au lieu d'une colonne configurée, clés conditionnelles non appliquées.
+   */
+  private checkKeysAgainstConfig(
+    model: AutoProcessingModel,
+    boKeyColumn: string,
+    partnerKeyColumn: string,
+    boData: Record<string, string>[],
+    partnerData: Record<string, string>[]
+  ): string[] {
+    const warnings: string[] = [];
+    const rk = model.reconciliationKeys;
+    const configured = this.configuredKeyColumns(model);
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const isSynthetic = (c: string) => c === PARTNER_CONDITIONAL_KEY_COLUMN || c === BO_CONDITIONAL_KEY_COLUMN;
+
+    const pc = rk?.partnerConditionalKeys;
+    if (this.partnerConditionalKeysService.isEnabled(pc) && partnerKeyColumn !== PARTNER_CONDITIONAL_KEY_COLUMN) {
+      warnings.push(I18nService.t('MSG.msg.magicCondPartenaireNonAppliquee', {
+        p0: model.name,
+        p1: pc?.conditionColumn || '—',
+        p2: partnerKeyColumn
+      }));
+    }
+    const bc = rk?.boConditionalKeys;
+    if (this.partnerConditionalKeysService.isBoConditionalEnabled(bc) && boKeyColumn !== BO_CONDITIONAL_KEY_COLUMN
+      && partnerKeyColumn !== PARTNER_CONDITIONAL_KEY_COLUMN) {
+      warnings.push(I18nService.t('MSG.msg.magicCondBoNonAppliquee', {
+        p0: model.name,
+        p1: bc?.conditionColumn || '—',
+        p2: boKeyColumn
+      }));
+    }
+    if (!isSynthetic(partnerKeyColumn) && configured.partner.length
+      && !configured.partner.some(c => same(c, partnerKeyColumn))) {
+      warnings.push(I18nService.t('MSG.msg.magicClePartenaireHorsConfig', {
+        p0: model.name,
+        p1: partnerKeyColumn,
+        p2: configured.partner.join(', ')
+      }));
+    }
+    if (!isSynthetic(boKeyColumn) && configured.bo.length
+      && !configured.bo.some(c => same(c, boKeyColumn))) {
+      warnings.push(I18nService.t('MSG.msg.magicCleBoHorsConfig', {
+        p0: model.name,
+        p1: boKeyColumn,
+        p2: configured.bo.join(', ')
+      }));
+    }
+    // Clés vides : lignes qui ne pourront jamais être rapprochées.
+    const emptyRate = (rows: Record<string, string>[], col: string) =>
+      rows.length ? rows.filter(r => !(r[col] || '').trim()).length / rows.length : 0;
+    const boEmpty = emptyRate(boData, boKeyColumn);
+    const partnerEmpty = emptyRate(partnerData, partnerKeyColumn);
+    if (boEmpty >= 0.01) {
+      warnings.push(I18nService.t('MSG.msg.magicCleVide', { p0: 'BO', p1: boKeyColumn, p2: Math.round(boEmpty * 100) }));
+    }
+    if (partnerEmpty >= 0.01) {
+      warnings.push(I18nService.t('MSG.msg.magicCleVide', { p0: 'Partenaire', p1: partnerKeyColumn, p2: Math.round(partnerEmpty * 100) }));
+    }
+    return warnings;
   }
 
   private discoverKeysFromColumns(

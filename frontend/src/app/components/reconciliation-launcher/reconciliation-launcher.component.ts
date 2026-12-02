@@ -12,7 +12,7 @@ import { AutoProcessingService } from '../../services/auto-processing.service';
 import { AppStateService } from '../../services/app-state.service';
 import { PopupService } from '../../services/popup.service';
 import { ReconciliationTabsService } from '../../services/reconciliation-tabs.service';
-import { MagicReconciliationService, MagicReconciliationProgress } from '../../services/magic-reconciliation.service';
+import { MagicReconciliationService, MagicReconciliationProgress, MagicPartnerInput } from '../../services/magic-reconciliation.service';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { SharedUiModule } from '../../shared/shared-ui.module';
@@ -87,6 +87,8 @@ mode: 'magic' | 'assisted' | 'manual' = 'magic';
   manualPartnerKey = '';
   
   private magicBoParsed = false;
+  /** Modèle reconnu par le serveur pour un fichier du drive (nom du fichier → nom du modèle). */
+  private magicModelNames: Record<string, string> = {};
   private determinedReconciliationType: string | null = null;
   private subscriptions: Subscription[] = [];
   private destroy$ = new Subject<void>();
@@ -179,6 +181,7 @@ mode: 'magic' | 'assisted' | 'manual' = 'magic';
    * partenaires du dossier surveillé (un fichier de même nom remplace le précédent).
    */
   onBigQueryFiles(event: BigQueryLaunchFiles): void {
+    Object.assign(this.magicModelNames, event.modelNames || {});
     if (event.boFile) {
       this.magicBoFiles = [event.boFile];
     }
@@ -409,11 +412,11 @@ async launchMagicReconciliation(): Promise<void> {
 
     try {
       const boData = await this.readFileContent(boFile);
-      const partners: { fileName: string; data: Record<string, string>[] }[] = [];
+      const partners: MagicPartnerInput[] = [];
 
       for (const pf of partnerFiles) {
         const data = await this.readFileContent(pf);
-        partners.push({ fileName: pf.name, data });
+        partners.push({ fileName: pf.name, data, modelName: this.magicModelNames[pf.name] ?? null });
       }
 
       const progressCallback = (progress: MagicReconciliationProgress) => {
@@ -428,7 +431,8 @@ async launchMagicReconciliation(): Promise<void> {
         boFile.name,
         boData,
         partners,
-        progressCallback
+        progressCallback,
+        this.magicModelNames[boFile.name] ?? null
       );
 
       this.reconciliationTabsService.clearAllData();
@@ -454,6 +458,11 @@ async launchMagicReconciliation(): Promise<void> {
       });
       this.appStateService.setReconciliationEntryPath('/reconciliation-launcher');
       this.router.navigate(['/results']);
+      if (result.warnings?.length) {
+        // Écarts à la configuration (clé de repli, clés conditionnelles non appliquées, partenaire
+        // en échec) : affichés, jamais silencieux.
+        this.popupService.showWarning(this.t('LNC.magicKeyWarnings', { details: result.warnings.join('\n') }));
+      }
 
     } catch (error) {
       this.popupService.showError(this.t('LNC.magicStartError', {

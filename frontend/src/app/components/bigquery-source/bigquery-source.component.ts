@@ -31,6 +31,8 @@ export interface BigQueryLaunchFiles {
   boFile: File | null;
   partnerFiles: File[];
   launch: boolean;
+  /** Modèle reconnu par le serveur pour chaque fichier (nom du fichier → nom du modèle), source drive. */
+  modelNames?: Record<string, string>;
 }
 
 /**
@@ -289,7 +291,12 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
       const boFile = bo ? await firstValueFrom(this.service.driveFile(bo)) : null;
       const partnerFiles: File[] = [];
       for (const p of partenaires) partnerFiles.push(await firstValueFrom(this.service.driveFile(p)));
-      this.filesReady.emit({ boFile, partnerFiles, launch });
+      // Le serveur a déjà reconnu le modèle de chaque fichier : la réconciliation magique s'y tient.
+      const modelNames: Record<string, string> = {};
+      for (const f of [bo, ...partenaires]) {
+        if (f?.modele) modelNames[f.nomLanceur] = f.modele;
+      }
+      this.filesReady.emit({ boFile, partnerFiles, launch, modelNames });
     } catch (err) {
       this.popupService.showError(this.errorMessage(err));
     } finally {

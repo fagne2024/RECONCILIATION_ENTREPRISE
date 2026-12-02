@@ -169,7 +169,7 @@ interface PreviousStepTarget {
                             [class.active]="selectedMagicService === summary.service"
                             [class.report-selected]="isMagicServiceReportSelected(summary.service)"
                             [attr.aria-selected]="selectedMagicService === summary.service"
-                            [title]="summary.service"
+                            [title]="magicSummaryTooltip(summary)"
                             (click)="selectMagicService(summary.service)">
                         <span class="tab-rail">
                             <span
@@ -184,6 +184,10 @@ interface PreviousStepTarget {
                             </span>
                             <span class="tab-index">{{ i + 1 }}</span>
                             <span class="tab-name">{{ summary.service }}</span>
+                            <span class="tab-warning" *ngIf="summary.keyWarnings?.length" aria-hidden="true">⚠</span>
+                        </span>
+                        <span class="tab-keys" *ngIf="summary.boKeyColumn">
+                            {{ 'RES.magicKeysLabel' | translate }} : {{ displayMagicKey(summary.boKeyColumn) }} ↔ {{ displayMagicKey(summary.partnerKeyColumn) }}
                         </span>
                         <span class="tab-metrics">
                             <span class="metric metric-match">
@@ -1253,6 +1257,19 @@ interface PreviousStepTarget {
             font-size: 13px;
             font-weight: 700;
             color: var(--rd-text1);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .magic-service-tab .tab-warning {
+            color: var(--rd-warning, #b45309);
+            font-size: 12px;
+            margin-left: 4px;
+        }
+        .magic-service-tab .tab-keys {
+            display: block;
+            font-size: 11px;
+            color: var(--rd-text2);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -9028,6 +9045,27 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         }
         
         return '';
+    }
+
+    /** Libellé lisible d'une colonne clé (les colonnes synthétiques des clés conditionnelles). */
+    displayMagicKey(column?: string): string {
+        if (column === '__BO_RECON_KEY__' || column === '__PARTNER_RECON_KEY__') {
+            return this.t('RES.magicConditionalKey');
+        }
+        return column || '—';
+    }
+
+    /** Info-bulle d'un onglet de service : modèle, clés utilisées et écarts à la configuration. */
+    magicSummaryTooltip(summary: MagicServiceSummary): string {
+        const lines = [summary.service];
+        lines.push(`${this.t('RES.magicModelLabel')} : ${summary.modelName || this.t('RES.magicKeysDiscovery')}`);
+        if (summary.boKeyColumn) {
+            lines.push(`${this.t('RES.magicKeysLabel')} : ${this.displayMagicKey(summary.boKeyColumn)} ↔ ${this.displayMagicKey(summary.partnerKeyColumn)}`);
+        }
+        for (const w of summary.keyWarnings || []) {
+            lines.push(`⚠ ${w}`);
+        }
+        return lines.join('\n');
     }
 
     get visibleMagicSummaries(): MagicServiceSummary[] {
