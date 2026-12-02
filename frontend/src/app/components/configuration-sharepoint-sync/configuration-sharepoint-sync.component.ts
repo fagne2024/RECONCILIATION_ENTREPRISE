@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { DsPaginationComponent } from '../../shared/ui/pagination/ds-pagination.component';
 import { Subject, finalize, takeUntil } from 'rxjs';
 import {
   SharepointGroupe,
@@ -42,7 +43,7 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
 @Component({
   selector: 'app-configuration-sharepoint-sync',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, DsPaginationComponent],
   templateUrl: './configuration-sharepoint-sync.component.html',
   styleUrls: ['./configuration-sharepoint-sync.component.scss']
 })
@@ -85,6 +86,41 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   sources: SharepointSyncSource[] = [];
   history: SharepointSyncRun[] = [];
+
+  /** Pagination des historiques (le serveur renvoie les 50 dernières exécutions). */
+  readonly historyPageSizes = [10, 20, 50];
+  historyPage = 1;
+  historyPageSize = 10;
+  opgu1HistoryPage = 1;
+  opgu1HistoryPageSize = 10;
+
+  get historyPageCount(): number {
+    return Math.max(1, Math.ceil(this.history.length / this.historyPageSize));
+  }
+
+  get pagedHistory(): SharepointSyncRun[] {
+    const start = (Math.min(this.historyPage, this.historyPageCount) - 1) * this.historyPageSize;
+    return this.history.slice(start, start + this.historyPageSize);
+  }
+
+  onHistoryPageSize(size: number): void {
+    this.historyPageSize = size;
+    this.historyPage = 1;
+  }
+
+  get opgu1HistoryPageCount(): number {
+    return Math.max(1, Math.ceil(this.opgu1History.length / this.opgu1HistoryPageSize));
+  }
+
+  get pagedOpGu1History(): SharepointSyncRun[] {
+    const start = (Math.min(this.opgu1HistoryPage, this.opgu1HistoryPageCount) - 1) * this.opgu1HistoryPageSize;
+    return this.opgu1History.slice(start, start + this.opgu1HistoryPageSize);
+  }
+
+  onOpGu1HistoryPageSize(size: number): void {
+    this.opgu1HistoryPageSize = size;
+    this.opgu1HistoryPage = 1;
+  }
 
   /** Lien en cours d'édition (id null = nouveau lien). */
   editing: (SharepointSyncSourceRequest & { id: number | null }) | null = null;
@@ -208,6 +244,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     this.service.history().pipe(takeUntil(this.destroy$)).subscribe({
       next: list => {
         this.history = list || [];
+        this.historyPage = 1;
         this.cdr.markForCheck();
       },
       error: () => { /* historique facultatif */ }
@@ -476,7 +513,10 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     if (id == null) return;
     this.service.opGu1History(id).pipe(takeUntil(this.destroy$)).subscribe({
       next: list => {
-        if (this.opgu1Config?.id === id) this.opgu1History = list || [];
+        if (this.opgu1Config?.id === id) {
+          this.opgu1History = list || [];
+          this.opgu1HistoryPage = 1;
+        }
         this.cdr.markForCheck();
       },
       error: () => { /* historique facultatif */ }

@@ -8834,6 +8834,7 @@
       "confirmDelete": "Delete the link \"{{libelle}}\"?",
       "confirmReset": "Reset the cursor of \"{{libelle}}\"? The next run will re-read the whole file (rows already loaded will be skipped as duplicates).",
       "historyTitle": "History",
+      "historyItems": "runs",
       "historyHint": "Last 50 runs.",
       "refresh": "Refresh",
       "noHistory": "No run yet.",

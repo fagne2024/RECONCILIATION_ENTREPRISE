@@ -8834,6 +8834,7 @@
       "confirmDelete": "Supprimer le lien « {{libelle}} » ?",
       "confirmReset": "Réinitialiser le curseur de « {{libelle}} » ? Le prochain passage relira tout le fichier (les lignes déjà chargées seront écartées comme doublons).",
       "historyTitle": "Historique",
+      "historyItems": "exécutions",
       "historyHint": "50 dernières exécutions.",
       "refresh": "Actualiser",
       "noHistory": "Aucune exécution pour l'instant.",

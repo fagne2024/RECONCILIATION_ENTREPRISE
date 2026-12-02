@@ -331,7 +331,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let h of history">
+            <tr *ngFor="let h of pagedHistory">
               <td>{{ h.startedAt | date:'dd/MM/yyyy HH:mm' }}</td>
               <td>{{ (h.declencheur === 'AUTO' ? 'CFG.sharepoint.triggerAuto' : 'CFG.sharepoint.triggerManual') | translate }}
                 <div class="muted" *ngIf="h.declencheur !== 'AUTO' && h.utilisateur">{{ h.utilisateur }}</div></td>
@@ -347,6 +347,18 @@
             </tr>
           </tbody>
         </table>
+      </div>
+      <div class="history-pager" *ngIf="history.length > historyPageSizes[0]">
+        <ds-pagination
+          [page]="historyPage"
+          [pageCount]="historyPageCount"
+          [totalItems]="history.length"
+          [pageSize]="historyPageSize"
+          [pageSizes]="historyPageSizes"
+          [itemLabel]="'CFG.sharepoint.historyItems' | translate"
+          (pageChange)="historyPage = $event"
+          (pageSizeChange)="onHistoryPageSize($event)">
+        </ds-pagination>
       </div>
     </section>
   </ng-container>
@@ -690,7 +702,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let h of opgu1History">
+            <tr *ngFor="let h of pagedOpGu1History">
               <td>{{ h.startedAt | date:'dd/MM/yyyy HH:mm' }}</td>
               <td>{{ triggerLabel(h.declencheur) }}
                 <div class="muted" *ngIf="h.declencheur === 'MANUEL' && h.utilisateur">{{ h.utilisateur }}</div></td>
@@ -705,6 +717,18 @@
             </tr>
           </tbody>
         </table>
+      </div>
+      <div class="history-pager" *ngIf="opgu1History.length > historyPageSizes[0]">
+        <ds-pagination
+          [page]="opgu1HistoryPage"
+          [pageCount]="opgu1HistoryPageCount"
+          [totalItems]="opgu1History.length"
+          [pageSize]="opgu1HistoryPageSize"
+          [pageSizes]="historyPageSizes"
+          [itemLabel]="'CFG.sharepoint.historyItems' | translate"
+          (pageChange)="opgu1HistoryPage = $event"
+          (pageSizeChange)="onOpGu1HistoryPageSize($event)">
+        </ds-pagination>
       </div>
     </section>
   </ng-container>
