@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { BehaviorSubject, Observable, firstValueFrom } from 'rxjs';
 
 /** Onglet « Modèles transaction » où un fichier traité peut être rangé (backend TraitementDriveController). */
 export interface DriveDestination {
@@ -30,12 +30,71 @@ export interface DriveSaveRequest {
   fileName: string;
 }
 
+/**
+ * Enregistrement en cours ou terminé. Il vit dans le service (et non dans le pop-up) : le pop-up
+ * peut être masqué ou la page quittée pendant l'envoi, la notification globale prend le relais.
+ */
+export interface DriveSaveTask {
+  id: number;
+  fileName: string;
+  status: 'running' | 'done' | 'error';
+  result: DriveSaveResult | null;
+  error: string | null;
+  /** Pop-up masqué : la notification globale (app-drive-save-tray) affiche l'avancement et l'issue. */
+  background: boolean;
+}
+
 /** Traitement › « Enregistrer sur le drive » : rangement du fichier final dans l'arborescence SharePoint. */
 @Injectable({ providedIn: 'root' })
 export class DriveSaveService {
   private readonly url = '/api/traitement/drive';
+  private seq = 0;
+  private readonly tasksSubject = new BehaviorSubject<DriveSaveTask[]>([]);
+  readonly tasks$ = this.tasksSubject.asObservable();
 
   constructor(private http: HttpClient) {}
+
+  /**
+   * Lance l'enregistrement indépendamment du pop-up : le contenu (export serveur éventuel) puis l'envoi.
+   * La tâche reste listée tant qu'elle n'est pas écartée par {@link dismiss}.
+   */
+  start(req: Omit<DriveSaveRequest, 'file'>, file: () => Promise<Blob> | Blob, defaultError: string): DriveSaveTask {
+    const task: DriveSaveTask = {
+      id: ++this.seq, fileName: req.fileName, status: 'running', result: null, error: null, background: false
+    };
+    this.tasksSubject.next([...this.tasksSubject.value, task]);
+    (async () => {
+      try {
+        const blob = await file();
+        const result = await firstValueFrom(this.save({ ...req, file: blob }));
+        this.patch(task.id, { status: 'done', result });
+      } catch (err: any) {
+        this.patch(task.id, { status: 'error', error: err?.error?.error || err?.message || defaultError });
+      }
+    })();
+    return task;
+  }
+
+  task(id: number): DriveSaveTask | undefined {
+    return this.tasksSubject.value.find(t => t.id === id);
+  }
+
+  /** Masque le pop-up : l'enregistrement continue et sera notifié globalement. */
+  sendToBackground(id: number): void {
+    this.patch(id, { background: true });
+  }
+
+  /** Écarte la tâche (notification fermée, ou issue déjà vue dans le pop-up). Sans effet sur un envoi en cours. */
+  dismiss(id: number): void {
+    const t = this.task(id);
+    if (t && t.status !== 'running') {
+      this.tasksSubject.next(this.tasksSubject.value.filter(x => x.id !== id));
+    }
+  }
+
+  private patch(id: number, changes: Partial<DriveSaveTask>): void {
+    this.tasksSubject.next(this.tasksSubject.value.map(t => (t.id === id ? { ...t, ...changes } : t)));
+  }
 
   destinations(): Observable<DriveDestination[]> {
     return this.http.get<DriveDestination[]>(`${this.url}/destinations`);

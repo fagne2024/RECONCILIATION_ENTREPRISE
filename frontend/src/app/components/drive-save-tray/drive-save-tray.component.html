@@ -1,0 +1,16 @@
+<div class="dst-stack" *ngIf="(tasks$ | async) as tasks">
+  <div class="dst-item" *ngFor="let t of tasks; trackBy: trackById" [ngClass]="'dst-item--' + t.status"
+       [attr.role]="t.status === 'error' ? 'alert' : 'status'" aria-live="polite">
+    <i class="fas" [ngClass]="t.status === 'running' ? 'fa-spinner fa-spin' : t.status === 'done' ? 'fa-circle-check' : 'fa-circle-exclamation'"></i>
+    <div class="dst-text">
+      <strong>{{ ('DRV.tray.' + t.status) | translate }}</strong>
+      <span *ngIf="t.status === 'running'">{{ t.fileName }}</span>
+      <span *ngIf="t.status === 'done' && t.result">{{ t.result.chemin }} › {{ t.result.fichier }}</span>
+      <span *ngIf="t.status === 'error'">{{ t.fileName }} — {{ t.error }}</span>
+    </div>
+    <a *ngIf="t.status === 'done' && t.result?.webUrl" class="dst-link" [href]="t.result!.webUrl" target="_blank" rel="noopener">{{ 'DRV.open' | translate }}</a>
+    <button type="button" class="dst-x" *ngIf="t.status !== 'running'" (click)="dismiss(t)" [attr.aria-label]="'DRV.close' | translate" [title]="'DRV.close' | translate">
+      <i class="fas fa-times"></i>
+    </button>
+  </div>
+</div>

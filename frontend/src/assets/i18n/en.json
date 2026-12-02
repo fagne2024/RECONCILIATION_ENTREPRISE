@@ -9887,7 +9887,15 @@
     "close": "Close",
     "errLoad": "Destinations unavailable.",
     "errSave": "Save failed.",
-    "errExport": "Batch export failed."
+    "errExport": "Batch export failed.",
+    "hide": "Hide",
+    "hideHint": "Hide this window and keep working: a notification will tell you when the save is done.",
+    "backgroundHint": "Saving… You can hide this window and keep working, you will be notified when it is done.",
+    "tray": {
+      "running": "Saving to drive…",
+      "done": "Saved to drive",
+      "error": "Saving to drive failed"
+    }
   },
   "TRASH": {
     "title": "Recycle bin",

@@ -22,7 +22,7 @@
       <ng-container *ngIf="destinations.length">
         <label class="drv-fld" *ngIf="fichiers.length > 1">
           <span>{{ 'DRV.file' | translate }}</span>
-          <select [ngModel]="index" (ngModelChange)="selectFichier($event)">
+          <select [ngModel]="index" (ngModelChange)="selectFichier($event)" [disabled]="saving">
             <option *ngFor="let f of fichiers; let i = index" [ngValue]="i">{{ f.name }}</option>
           </select>
         </label>
@@ -68,6 +68,9 @@
         </div>
       </ng-container>
 
+      <p class="drv-muted drv-bg-hint" *ngIf="saving" role="status">
+        <i class="fas fa-spinner fa-spin"></i> {{ 'DRV.backgroundHint' | translate }}
+      </p>
       <p class="drv-error" *ngIf="error" role="alert"><i class="fas fa-circle-exclamation"></i> {{ error }}</p>
       <p class="drv-ok" *ngIf="result" role="status">
         <i class="fas fa-circle-check"></i>
@@ -78,7 +81,10 @@
   </div>
 
   <footer class="drv-foot">
-    <button type="button" class="ds-btn ds-btn--secondary" (click)="close()">{{ (result ? 'DRV.close' : 'DRV.cancel') | translate }}</button>
+    <button type="button" class="ds-btn ds-btn--secondary" *ngIf="saving" (click)="hide()" [title]="'DRV.hideHint' | translate">
+      <i class="fas fa-window-minimize"></i> {{ 'DRV.hide' | translate }}
+    </button>
+    <button type="button" class="ds-btn ds-btn--secondary" *ngIf="!saving" (click)="close()">{{ (result ? 'DRV.close' : 'DRV.cancel') | translate }}</button>
     <button type="button" class="ds-btn ds-btn--primary" (click)="save()" [disabled]="!canSave" *ngIf="destinations.length">
       <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
       {{ (saving ? 'DRV.saving' : 'DRV.save') | translate }}

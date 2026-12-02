@@ -1,9 +1,9 @@
-import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnInit, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
-import { DriveDestination, DriveSaveResult, DriveSaveService } from '../../services/drive-save.service';
+import { Subscription, firstValueFrom } from 'rxjs';
+import { DriveDestination, DriveSaveResult, DriveSaveService, DriveSaveTask } from '../../services/drive-save.service';
 import { ENV_COLUMN_OPTIONS } from '../../services/auto-processing.service';
 
 /** Fichier final proposé au rangement : lignes (CSV construit ici) ou contenu déjà prêt. */
@@ -24,6 +24,9 @@ export interface DriveSaveFile {
  * SharePoint d'un onglet « Modèles transaction ». La destination est proposée d'après le nom du
  * fichier et le modèle (TRXGU1 → onglet TRXGU1, USSDGU1 → USSDGU1, sinon PARTENAIRE), le pays et
  * l'environnement d'après les colonnes PAYS / ENV, la date d'après le nom.
+ *
+ * L'envoi est porté par {@link DriveSaveService} : pendant l'enregistrement, « Masquer » (ou fermer)
+ * libère l'écran et la notification globale (app-drive-save-tray) annonce l'issue.
  */
 @Component({
   selector: 'app-drive-save-dialog',
@@ -32,7 +35,7 @@ export interface DriveSaveFile {
   templateUrl: './drive-save-dialog.component.html',
   styleUrls: ['./drive-save-dialog.component.scss']
 })
-export class DriveSaveDialogComponent implements OnInit, OnChanges {
+export class DriveSaveDialogComponent implements OnInit, OnChanges, OnDestroy {
 
   @Input() fichiers: DriveSaveFile[] = [];
   @Output() closed = new EventEmitter<DriveSaveResult | null>();
@@ -45,6 +48,10 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges {
   error: string | null = null;
   result: DriveSaveResult | null = null;
 
+  /** Enregistrement suivi par ce pop-up (porté par le service). */
+  private taskId: number | null = null;
+  private tasksSub?: Subscription;
+
   index = 0;
   form = { destination: null as number | null, pays: '', service: '', env: '', date: '', fileName: '' };
 
@@ -55,6 +62,7 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges {
   ) {}
 
   async ngOnInit(): Promise<void> {
+    this.tasksSub = this.service.tasks$.subscribe(() => this.syncTask());
     try {
       this.destinations = await firstValueFrom(this.service.destinations());
     } catch (err: any) {
@@ -63,6 +71,33 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges {
     this.loading = false;
     this.propose();
     this.cdr.markForCheck();
+  }
+
+  ngOnDestroy(): void {
+    this.tasksSub?.unsubscribe();
+    // Pop-up retiré (page quittée…) pendant l'envoi : la notification globale prend le relais.
+    this.releaseTask();
+  }
+
+  /** Reflète l'état de l'enregistrement suivi (en cours, enregistré, en erreur). */
+  private syncTask(): void {
+    const t: DriveSaveTask | undefined = this.taskId != null ? this.service.task(this.taskId) : undefined;
+    if (!t) return;
+    this.saving = t.status === 'running';
+    this.result = t.result;
+    this.error = t.error;
+    this.cdr.markForCheck();
+  }
+
+  /** En cours → passe en arrière-plan ; terminé → déjà vu ici, la tâche est écartée. */
+  private releaseTask(): void {
+    if (this.taskId == null) return;
+    if (this.service.task(this.taskId)?.status === 'running') {
+      this.service.sendToBackground(this.taskId);
+    } else {
+      this.service.dismiss(this.taskId);
+    }
+    this.taskId = null;
   }
 
   ngOnChanges(): void {
@@ -87,6 +122,8 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges {
   }
 
   selectFichier(i: number): void {
+    if (this.saving) return;
+    this.releaseTask();
     this.index = i;
     this.result = null;
     this.error = null;
@@ -192,31 +229,29 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges {
       && (!this.isPartner || !!this.form.service.trim()) && !this.saving;
   }
 
-  async save(): Promise<void> {
+  save(): void {
     const f = this.fichier;
     const d = this.destination;
     if (!f || !d || !this.canSave) return;
-    this.saving = true;
+    this.releaseTask();
     this.error = null;
     this.result = null;
-    this.cdr.markForCheck();
-    try {
-      const blob = f.blob ? await f.blob() : this.buildCsv(f);
-      this.result = await firstValueFrom(this.service.save({
-        destination: d.id,
-        pays: this.form.pays.trim().toUpperCase(),
-        service: this.isPartner ? this.form.service.trim().toUpperCase() : null,
-        env: this.form.env.trim().toUpperCase() || null,
-        date: this.form.date,
-        file: blob,
-        fileName: this.form.fileName.trim() || 'resultat.csv'
-      }));
-    } catch (err: any) {
-      this.error = err?.error?.error || err?.message || this.t('errSave');
-    } finally {
-      this.saving = false;
-      this.cdr.markForCheck();
-    }
+    const task = this.service.start({
+      destination: d.id,
+      pays: this.form.pays.trim().toUpperCase(),
+      service: this.isPartner ? this.form.service.trim().toUpperCase() : null,
+      env: this.form.env.trim().toUpperCase() || null,
+      date: this.form.date,
+      fileName: this.form.fileName.trim() || 'resultat.csv'
+    }, () => (f.blob ? f.blob() : this.buildCsv(f)), this.t('errSave'));
+    this.taskId = task.id;
+    this.syncTask();
+  }
+
+  /** Masque le pop-up pendant l'enregistrement : l'envoi continue, une notification annonce la fin. */
+  hide(): void {
+    this.releaseTask();
+    this.closed.emit(null);
   }
 
   /** CSV « ; » UTF-8, valeurs sans « ; » ni retour à la ligne (lecture par la synchronisation et le Lanceur). */
@@ -230,6 +265,12 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges {
   }
 
   close(): void {
-    this.closed.emit(this.result);
+    if (this.saving) {
+      this.hide();
+      return;
+    }
+    const result = this.result;
+    this.releaseTask();
+    this.closed.emit(result);
   }
 }

@@ -9887,7 +9887,15 @@
     "close": "Fermer",
     "errLoad": "Destinations indisponibles.",
     "errSave": "Enregistrement impossible.",
-    "errExport": "Export du lot impossible."
+    "errExport": "Export du lot impossible.",
+    "hide": "Masquer",
+    "hideHint": "Masquer cette fenêtre et continuer : une notification vous préviendra à la fin de l'enregistrement.",
+    "backgroundHint": "Enregistrement en cours… Vous pouvez masquer cette fenêtre et continuer, vous serez notifié à la fin.",
+    "tray": {
+      "running": "Enregistrement sur le drive…",
+      "done": "Enregistré sur le drive",
+      "error": "Échec de l'enregistrement sur le drive"
+    }
   },
   "TRASH": {
     "title": "Corbeille",
