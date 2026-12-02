@@ -74,6 +74,8 @@ export interface SharepointSourceReport {
   fichierUrl: string | null;
   fichierModifie: string | null;
   mois: string | null;
+  /** Jour antérieur traité (lancement manuel avec date), sinon null. */
+  jour?: string | null;
   fichiersTrouves: number;
   feuilles: SharepointSheetReport[];
   message: string;
@@ -272,16 +274,20 @@ export class SharepointSyncService {
     return this.http.post<SharepointSyncSource>(`${this.apiUrl}/sources/${id}/reset-curseur`, {});
   }
 
-  testSource(id: number): Observable<SharepointSourceReport> {
-    return this.http.post<SharepointSourceReport>(`${this.apiUrl}/sources/${id}/tester`, {});
+  /** {@code date} (aaaa-mm-jj) = jour antérieur traité (classeur du mois, lignes de ce jour) ; sinon curseur normal. */
+  testSource(id: number, date?: string | null): Observable<SharepointSourceReport> {
+    const params = date ? { date } : undefined;
+    return this.http.post<SharepointSourceReport>(`${this.apiUrl}/sources/${id}/tester`, {}, { params });
   }
 
-  runSource(id: number): Observable<SharepointSourceReport[]> {
-    return this.http.post<SharepointSourceReport[]>(`${this.apiUrl}/sources/${id}/executer`, {});
+  runSource(id: number, date?: string | null): Observable<SharepointSourceReport[]> {
+    const params = date ? { date } : undefined;
+    return this.http.post<SharepointSourceReport[]>(`${this.apiUrl}/sources/${id}/executer`, {}, { params });
   }
 
-  runAll(): Observable<SharepointSourceReport[]> {
-    return this.http.post<SharepointSourceReport[]>(`${this.apiUrl}/executer`, {});
+  runAll(date?: string | null): Observable<SharepointSourceReport[]> {
+    const params = date ? { date } : undefined;
+    return this.http.post<SharepointSourceReport[]>(`${this.apiUrl}/executer`, {}, { params });
   }
 
   history(): Observable<SharepointSyncRun[]> {

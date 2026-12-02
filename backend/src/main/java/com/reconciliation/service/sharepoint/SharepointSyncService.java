@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -120,7 +121,7 @@ public class SharepointSyncService {
 
     /** Bilan d'un lien (exécution réelle ou test à blanc). */
     public record SourceReport(Long sourceId, String libelle, String status, String fichier, String fichierUrl,
-                               OffsetDateTime fichierModifie, String mois, int fichiersTrouves,
+                               OffsetDateTime fichierModifie, String mois, LocalDate jour, int fichiersTrouves,
                                List<SheetReport> feuilles, String message, boolean test) {}
 
     // ======================================================== Configuration
@@ -262,19 +263,35 @@ public class SharepointSyncService {
 
     // ============================================================ Exécution
 
-    /** Test à blanc d'un lien : dernier fichier trouvé et lignes qui seraient chargées, sans rien enregistrer. */
-    public SourceReport test(Long sourceId) {
+    /**
+     * Test à blanc d'un lien : dernier fichier trouvé et lignes qui seraient chargées, sans rien enregistrer.
+     *
+     * @param day jour antérieur à traiter (null ou aujourd'hui : fonctionnement normal par curseur)
+     */
+    public SourceReport test(Long sourceId, LocalDate day) {
+        LocalDate jour = pastDay(day);
         SharepointSyncSourceEntity s = sourceRepository.findById(sourceId)
                 .orElseThrow(() -> new java.util.NoSuchElementException("Lien introuvable."));
-        return processSource(s, credentials(), true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null);
+        return processSource(s, credentials(), true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, jour);
+    }
+
+    /** Jour choisi pour un lancement manuel : null s'il est absent ou s'il s'agit d'aujourd'hui ; jamais dans le futur. */
+    static LocalDate pastDay(LocalDate day) {
+        if (day == null) return null;
+        LocalDate today = LocalDate.now();
+        if (day.isAfter(today)) throw new IllegalArgumentException("La date choisie ne peut pas être dans le futur.");
+        return day.equals(today) ? null : day;
     }
 
     /**
      * Lancement manuel (tous les liens actifs, ou un seul lien même désactivé).
      *
+     * @param day jour antérieur à traiter : classeur du mois de ce jour, lignes datées de ce jour,
+     *            curseur inchangé (null ou aujourd'hui : fonctionnement normal par curseur)
      * @throws IllegalStateException si une synchronisation est déjà en cours pour l'entreprise
      */
-    public List<SourceReport> runNow(Long sourceId, String username) {
+    public List<SourceReport> runNow(Long sourceId, String username, LocalDate day) {
+        LocalDate jour = pastDay(day);
         Long entrepriseId = TenantContext.get();
         if (!running.add(entrepriseId)) {
             throw new IllegalStateException("Une synchronisation est déjà en cours, réessayez dans quelques instants.");
@@ -288,7 +305,7 @@ public class SharepointSyncService {
             if (sources.isEmpty()) throw new IllegalArgumentException("Aucun lien actif à synchroniser.");
             List<SourceReport> reports = new ArrayList<>();
             for (SharepointSyncSourceEntity s : sources) {
-                reports.add(processSource(s, creds, false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username));
+                reports.add(processSource(s, creds, false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, jour));
             }
             return reports;
         } finally {
@@ -313,7 +330,7 @@ public class SharepointSyncService {
                 return;
             }
             for (SharepointSyncSourceEntity s : sourceRepository.findByEnabledTrueOrderByIdAsc()) {
-                SourceReport r = processSource(s, creds, false, SharepointSyncRunEntity.DECLENCHEUR_AUTO, "job planifié");
+                SourceReport r = processSource(s, creds, false, SharepointSyncRunEntity.DECLENCHEUR_AUTO, "job planifié", null);
                 log.info("Synchronisation SharePoint (entreprise {}) « {} » : {} — {}", entrepriseId, s.getLibelle(),
                         r.status(), r.message());
             }
@@ -323,7 +340,7 @@ public class SharepointSyncService {
     }
 
     private SourceReport processSource(SharepointSyncSourceEntity s, GraphClient.Credentials creds, boolean dryRun,
-                                       String declencheur, String username) {
+                                       String declencheur, String username, LocalDate day) {
         LocalDateTime start = LocalDateTime.now();
         List<SheetReport> sheets = new ArrayList<>();
         String fileName = null;
@@ -337,28 +354,34 @@ public class SharepointSyncService {
             SharepointLink.Site site = SharepointLink.parseSite(s.getUrl());
             List<SharepointLink.FileItem> files = graph.searchFiles(creds, site, s.getFilePattern());
             found = (int) files.stream().filter(f -> SharepointLink.matches(f.name(), s.getFilePattern())).count();
-            SharepointLink.FileItem latest = SharepointLink.latest(files, s.getFilePattern())
+            SharepointLink.FileItem latest = (day == null
+                    ? SharepointLink.latest(files, s.getFilePattern())
+                    : SharepointLink.latestOfMonth(files, s.getFilePattern(), YearMonth.from(day)))
                     .orElseThrow(() -> new GraphClient.GraphException("Aucun classeur Excel contenant « "
-                            + s.getFilePattern() + " » sur le site " + site.host() + site.sitePath() + "."));
+                            + s.getFilePattern() + " »" + (day == null ? "" : " pour le mois " + YearMonth.from(day))
+                            + " sur le site " + site.host() + site.sitePath() + "."));
             fileName = latest.name();
             fileUrl = latest.webUrl();
             fileModified = latest.lastModified();
-            YearMonth month = SharepointLink.monthFromName(latest.name()).orElse(YearMonth.now());
+            YearMonth month = day != null ? YearMonth.from(day)
+                    : SharepointLink.monthFromName(latest.name()).orElse(YearMonth.now());
             mois = month.toString();
             boolean newFile = !latest.itemId().equals(s.getLastFileId());
 
             byte[] content = graph.download(creds, latest);
             try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(content))) {
-                sheets.add(processSheet(wb, s, true, newFile, month, latest.name(), dryRun));
-                sheets.add(processSheet(wb, s, false, newFile, month, latest.name(), dryRun));
+                sheets.add(processSheet(wb, s, true, newFile, month, day, latest.name(), dryRun));
+                sheets.add(processSheet(wb, s, false, newFile, month, day, latest.name(), dryRun));
             }
-            if (!dryRun) {
+            // Jour antérieur : le curseur du lancement normal (dernier fichier, dernières lignes) est conservé.
+            if (!dryRun && day == null) {
                 s.setLastFileId(latest.itemId());
                 s.setLastFileName(latest.name());
             }
             boolean sheetError = sheets.stream().anyMatch(r -> r.erreur() != null);
             if (sheetError) status = SharepointSyncRunEntity.STATUS_ERREUR;
-            message = summary(sheets, dryRun);
+            message = (day == null ? "" : "Jour du " + day.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + " : ")
+                    + summary(sheets, dryRun, day != null);
         } catch (Exception e) {
             status = SharepointSyncRunEntity.STATUS_ERREUR;
             message = e instanceof GraphClient.GraphException || e instanceof IllegalArgumentException
@@ -392,12 +415,12 @@ public class SharepointSyncService {
             run.setMessage(limit(message, 4000));
             runRepository.save(run);
         }
-        return new SourceReport(s.getId(), s.getLibelle(), status, fileName, fileUrl, fileModified, mois, found,
+        return new SourceReport(s.getId(), s.getLibelle(), status, fileName, fileUrl, fileModified, mois, day, found,
                 sheets, message, dryRun);
     }
 
     private SheetReport processSheet(Workbook wb, SharepointSyncSourceEntity s, boolean client, boolean newFile,
-                                     YearMonth month, String fileName, boolean dryRun) {
+                                     YearMonth month, LocalDate day, String fileName, boolean dryRun) {
         String wanted = client ? defaultIfBlank(s.getSheetClient(), DEFAULT_SHEET_CLIENT)
                 : defaultIfBlank(s.getSheetFournisseur(), DEFAULT_SHEET_FOURNISSEUR);
         Sheet sheet = findSheet(wb, wanted);
@@ -413,7 +436,9 @@ public class SharepointSyncService {
         } catch (IllegalArgumentException e) {
             return new SheetReport(wanted, sheet.getSheetName(), 0, 0, 0, 0, 0, 0, false, e.getMessage());
         }
-        SheetCursor.Selection sel = SheetCursor.select(parse.rows(), cursor, cursorKey, month);
+        SheetCursor.Selection sel = day != null
+                ? SheetCursor.selectDay(parse.rows(), day)
+                : SheetCursor.select(parse.rows(), cursor, cursorKey, month);
         int saved = 0;
         int duplicates = 0;
         if (!dryRun) {
@@ -423,7 +448,9 @@ public class SharepointSyncService {
                 saved = res.saved();
                 duplicates = res.duplicatesIgnored();
             }
-            if (client) {
+            if (day != null) {
+                // Jour antérieur : curseur inchangé.
+            } else if (client) {
                 s.setLastRowClient(sel.newCursor());
                 s.setLastRowKeyClient(sel.newCursorKey());
             } else {
@@ -449,7 +476,7 @@ public class SharepointSyncService {
         return contains;
     }
 
-    private static String summary(List<SheetReport> sheets, boolean dryRun) {
+    private static String summary(List<SheetReport> sheets, boolean dryRun, boolean jourChoisi) {
         List<String> parts = new ArrayList<>();
         for (SheetReport r : sheets) {
             if (r.erreur() != null) {
@@ -463,8 +490,8 @@ public class SharepointSyncService {
                 sb.append(r.chargees()).append(" chargée(s)");
                 if (r.doublons() > 0) sb.append(", ").append(r.doublons()).append(" doublon(s) ignoré(s)");
             }
-            if (r.horsMois() > 0) sb.append(", ").append(r.horsMois()).append(" hors mois");
-            if (r.incompletes() > 0) sb.append(", ").append(r.incompletes()).append(" incomplète(s) en attente");
+            if (r.horsMois() > 0) sb.append(", ").append(r.horsMois()).append(jourChoisi ? " d'un autre jour" : " hors mois");
+            if (r.incompletes() > 0) sb.append(", ").append(r.incompletes()).append(jourChoisi ? " incomplète(s)" : " incomplète(s) en attente");
             if (r.curseurReinitialise()) sb.append(" (dernière ligne déplacée : feuille relue)");
             parts.add(sb.toString());
         }

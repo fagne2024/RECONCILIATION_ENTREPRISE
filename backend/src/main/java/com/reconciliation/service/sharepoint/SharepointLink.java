@@ -280,6 +280,22 @@ public final class SharepointLink {
                 .max(byMonth.thenComparing(byDate));
     }
 
+    /**
+     * Classeur d'un mois donné (lancement manuel sur un jour antérieur) : fichier dont le nom porte ce
+     * mois (AAAAMM), le plus récemment modifié. Pour le mois en cours, un fichier sans mois dans le nom
+     * est accepté en dernier recours (il est alors considéré comme le classeur du mois en cours).
+     */
+    public static Optional<FileItem> latestOfMonth(List<FileItem> files, String pattern, YearMonth month) {
+        Comparator<FileItem> byDate = Comparator.comparing(
+                FileItem::lastModified, Comparator.nullsFirst(Comparator.naturalOrder()));
+        Optional<FileItem> named = files.stream()
+                .filter(f -> matches(f.name(), pattern))
+                .filter(f -> month.equals(monthFromName(f.name()).orElse(null)))
+                .max(byDate);
+        if (named.isPresent() || !month.equals(YearMonth.now())) return named;
+        return latest(files, pattern).filter(f -> monthFromName(f.name()).isEmpty());
+    }
+
     /** Minuscules, sans accents ni ponctuation (comparaison de noms de fichiers et de feuilles). */
     public static String normalize(String s) {
         if (s == null) return "";

@@ -366,10 +366,14 @@ public final class OpModelPipeline {
 
     // ===================================================== Filtres de lignes
 
-    /** Lignes conservées par tous les filtres (valeur exacte, comme l'écran). */
+    /**
+     * Lignes conservées par tous les filtres (valeur exacte, comme l'écran). Un filtre dont la colonne
+     * n'existe pas dans le fichier (ex. pas de statut transaction) est ignoré pour ce fichier.
+     */
     public static List<Map<String, Object>> applyRowFilters(List<Map<String, Object>> rows, List<RowFilter> filters) {
         List<Map<String, Object>> current = rows;
         for (RowFilter f : filters) {
+            if (!current.isEmpty() && resolveColumn(current.get(0), f.column()) == null) continue;
             List<Map<String, Object>> next = new ArrayList<>();
             for (Map<String, Object> row : current) {
                 if (matches(row, f)) next.add(row);

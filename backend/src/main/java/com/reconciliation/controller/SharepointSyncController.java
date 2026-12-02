@@ -92,19 +92,22 @@ public class SharepointSyncController {
 
     /** Test à blanc : dernier fichier trouvé et lignes qui seraient chargées. */
     @PostMapping("/sources/{id}/tester")
-    public ResponseEntity<?> testSource(@PathVariable Long id) {
-        return handle(() -> service.test(id));
+    public ResponseEntity<?> testSource(@PathVariable Long id,
+                                        @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
+        return handle(() -> service.test(id, date));
     }
 
+    /** Lancement manuel d'un lien ; {@code date} (aaaa-mm-jj) = jour antérieur à traiter, sinon curseur normal. */
     @PostMapping("/sources/{id}/executer")
-    public ResponseEntity<?> runSource(@PathVariable Long id) {
-        return handle(() -> service.runNow(id, currentUser()));
+    public ResponseEntity<?> runSource(@PathVariable Long id,
+                                       @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
+        return handle(() -> service.runNow(id, currentUser(), date));
     }
 
-    /** Lance tous les liens actifs. */
+    /** Lance tous les liens actifs (même option {@code date}). */
     @PostMapping("/executer")
-    public ResponseEntity<?> runAll() {
-        return handle(() -> service.runNow(null, currentUser()));
+    public ResponseEntity<?> runAll(@RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
+        return handle(() -> service.runNow(null, currentUser(), date));
     }
 
     @GetMapping("/historique")

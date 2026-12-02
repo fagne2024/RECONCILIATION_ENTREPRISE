@@ -8940,7 +8940,10 @@
         "confirmRun": "Vérifier maintenant, pour chaque pays, si le BO et les fichiers partenaires du jour sont sur le drive (mail « réconciliation prête » si activé) ?",
         "partnerNoJob": "Pas de job pour l'onglet partenaire : ses fichiers sont vérifiés par le job des onglets BO (TRXGU1, USSDGU1) et lus par le Lanceur.",
         "enabledHint": "Aux heures choisies, vérifie si les fichiers du jour sont prêts sur le drive et prévient par mail (une fois par pays et par jour)."
-      }
+      },
+      "suiviRunDateHint": "Jour traité par Tester et Lancer maintenant (aujourd'hui par défaut = suite normale du classeur). Un jour antérieur relit le classeur de son mois et ne charge que les lignes de ce jour ; les doublons sont écartés et le suivi automatique n'est pas modifié.",
+      "confirmSuiviDate": "Charger les lignes du {{date}} depuis le classeur Suivi OP de ce mois ? Les lignes déjà en base sont ignorées et le suivi automatique n'est pas modifié.",
+      "dayOnly": "lignes du {{date}} uniquement"
     },
     "bigquery": {
       "title": "BigQuery",

@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -126,6 +127,54 @@ class SharepointSyncLogicTest {
         assertThat(sel.toLoad()).extracting(SuiviCompenseOpEntity::getReference).containsExactly("R1", "R3");
         assertThat(sel.incompletes()).isEqualTo(1);
         assertThat(sel.newCursor()).isEqualTo(1);
+    }
+
+    @Test
+    void selectDay_relitToutLaFeuilleEtNeGardeQueLeJourChoisi() {
+        List<ParsedRow> rows = List.of(
+                row(1, LocalDate.of(2026, 11, 2), 200.0, "R1"),
+                row(2, LocalDate.of(2026, 11, 3), 300.0, "R2"),
+                row(3, LocalDate.of(2026, 11, 3), null, "R3"),   // incomplète
+                row(4, LocalDate.of(2026, 11, 3), 500.0, "R4"),
+                row(5, LocalDate.of(2026, 11, 4), 400.0, "R5"));
+        SheetCursor.Selection sel = SheetCursor.selectDay(rows, LocalDate.of(2026, 11, 3));
+        assertThat(sel.toLoad()).extracting(SuiviCompenseOpEntity::getReference).containsExactly("R2", "R4");
+        assertThat(sel.examined()).isEqualTo(5);
+        assertThat(sel.horsMois()).isEqualTo(2);
+        assertThat(sel.incompletes()).isEqualTo(1);
+        assertThat(sel.newCursor()).isNull();
+    }
+
+    @Test
+    void latestOfMonth_retientLeClasseurDuMoisDuJourChoisi() {
+        OffsetDateTime t = OffsetDateTime.of(2026, 11, 1, 8, 0, 0, 0, ZoneOffset.UTC);
+        List<SharepointLink.FileItem> files = List.of(
+                file("202610_SN_SUIVI_OPS.xlsx", t),
+                file("202610_SN_SUIVI_OPS (copie).xlsx", t.plusDays(3)),
+                file("202611_SN_SUIVI_OPS.xlsx", t.plusDays(20)));
+        assertThat(SharepointLink.latestOfMonth(files, "SN_SUIVI_OPS", YearMonth.of(2026, 10))).get()
+                .extracting(SharepointLink.FileItem::name).isEqualTo("202610_SN_SUIVI_OPS (copie).xlsx");
+        assertThat(SharepointLink.latestOfMonth(files, "SN_SUIVI_OPS", YearMonth.of(2026, 9))).isEmpty();
+    }
+
+    @Test
+    void pastDay_aujourdhuiEquivautAuLancementNormal_futurRefuse() {
+        assertThat(SharepointSyncService.pastDay(null)).isNull();
+        assertThat(SharepointSyncService.pastDay(LocalDate.now())).isNull();
+        assertThat(SharepointSyncService.pastDay(LocalDate.now().minusDays(3))).isEqualTo(LocalDate.now().minusDays(3));
+        assertThatThrownBy(() -> SharepointSyncService.pastDay(LocalDate.now().plusDays(1)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void applyRowFilters_colonneAbsenteDuFichier_filtreIgnore() {
+        OpModelPipeline.RowFilter statut = new OpModelPipeline.RowFilter("Statut transaction", List.of("SUCCESS"), List.of());
+        List<Map<String, Object>> sansStatut = List.of(Map.of("ID", "1"), Map.of("ID", "2"));
+        assertThat(OpModelPipeline.applyRowFilters(sansStatut, List.of(statut))).hasSize(2);
+        List<Map<String, Object>> avecStatut = List.of(Map.of("ID", "1", "STATUT TRANSACTION", "SUCCESS"),
+                Map.of("ID", "2", "STATUT TRANSACTION", "FAILED"));
+        assertThat(OpModelPipeline.applyRowFilters(avecStatut, List.of(statut)))
+                .extracting(r -> r.get("ID")).containsExactly("1");
     }
 
     // ------------------------------------------------------------ Lecture de feuille

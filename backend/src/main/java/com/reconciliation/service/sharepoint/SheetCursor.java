@@ -4,6 +4,7 @@ import com.reconciliation.entity.SuiviCompenseOpEntity;
 import com.reconciliation.service.SuiviCompenseOpImportService.ParsedRow;
 import com.reconciliation.service.SuiviCompenseOpSaveService;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,5 +77,29 @@ public final class SheetCursor {
             }
         }
         return new Selection(toLoad, examined, horsMois, incompletes, newCursor, newKey, reset);
+    }
+
+    /**
+     * Lancement manuel sur un jour antérieur : toute la feuille est relue (le curseur est ignoré et
+     * n'est pas déplacé) et seules les lignes datées de {@code day} sont retenues ; le contrôle de
+     * doublon écarte ce qui est déjà en base. {@code horsMois} compte alors les lignes d'un autre jour.
+     */
+    public static Selection selectDay(List<ParsedRow> rows, LocalDate day) {
+        List<SuiviCompenseOpEntity> toLoad = new ArrayList<>();
+        int examined = 0;
+        int autres = 0;
+        int incompletes = 0;
+        for (ParsedRow row : rows) {
+            examined++;
+            SuiviCompenseOpEntity e = row.entity();
+            if (e.getDateOperation() == null || e.getMontant() == null) {
+                incompletes++;
+            } else if (e.getDateOperation().equals(day)) {
+                toLoad.add(e);
+            } else {
+                autres++;
+            }
+        }
+        return new Selection(toLoad, examined, autres, incompletes, null, null, false);
     }
 }

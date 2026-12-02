@@ -8940,7 +8940,10 @@
         "confirmRun": "Check now, for each country, whether the day's BO and partner files are on the drive (\"reconciliation ready\" mail if enabled)?",
         "partnerNoJob": "No job for the partner tab: its files are checked by the BO tabs' job (TRXGU1, USSDGU1) and read by the Launcher.",
         "enabledHint": "At the chosen hours, checks whether the day's files are ready on the drive and warns by mail (once per country and day)."
-      }
+      },
+      "suiviRunDateHint": "Day processed by Test and Run now (today by default = normal continuation of the workbook). An earlier day re-reads the workbook of its month and only loads that day's rows; duplicates are skipped and the automatic follow-up is not changed.",
+      "confirmSuiviDate": "Load the rows of {{date}} from that month's OP follow-up workbook? Rows already stored are skipped and the automatic follow-up is not changed.",
+      "dayOnly": "rows of {{date}} only"
     },
     "bigquery": {
       "title": "BigQuery",

@@ -338,7 +338,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   testSource(s: SharepointSyncSource): void {
     this.busy = 'test-' + s.id;
-    this.service.testSource(s.id).pipe(takeUntil(this.destroy$), finalize(() => {
+    this.service.testSource(s.id, this.chosenDate).pipe(takeUntil(this.destroy$), finalize(() => {
       this.busy = null;
       this.cdr.markForCheck();
     })).subscribe({
@@ -347,22 +347,31 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     });
   }
 
-  runSource(s: SharepointSyncSource): void {
+  async runSource(s: SharepointSyncSource): Promise<void> {
+    if (!(await this.confirmSuiviDate())) return;
     this.busy = 'run-' + s.id;
-    this.service.runSource(s.id).pipe(takeUntil(this.destroy$), finalize(() => this.afterRun()))
+    this.service.runSource(s.id, this.chosenDate).pipe(takeUntil(this.destroy$), finalize(() => this.afterRun()))
       .subscribe({
         next: reports => this.reports = reports || [],
         error: err => this.popupService.showError(this.errorMessage(err))
       });
   }
 
-  runAll(): void {
+  async runAll(): Promise<void> {
+    if (!(await this.confirmSuiviDate())) return;
     this.busy = 'all';
-    this.service.runAll().pipe(takeUntil(this.destroy$), finalize(() => this.afterRun()))
+    this.service.runAll(this.chosenDate).pipe(takeUntil(this.destroy$), finalize(() => this.afterRun()))
       .subscribe({
         next: reports => this.reports = reports || [],
         error: err => this.popupService.showError(this.errorMessage(err))
       });
+  }
+
+  /** Suivi OP sur un jour antérieur : confirmation (classeur du mois, lignes de ce jour, curseur inchangé). */
+  private async confirmSuiviDate(): Promise<boolean> {
+    const date = this.chosenDate;
+    if (!date) return true;
+    return this.popupService.showConfirm(this.t('confirmSuiviDate', { date: date.split('-').reverse().join('/') }));
   }
 
   private afterRun(): void {
