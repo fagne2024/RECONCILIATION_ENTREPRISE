@@ -3593,3 +3593,262 @@
 .rr-table tr.rr-row--selected td {
   background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
 }
+
+// =====================================================================
+// Responsivité de la page Banque (tablette / mobile)
+// Placé en fin de fichier pour primer sur les règles desktop ci-dessus.
+// =====================================================================
+
+// Aucune ligne de la page ne doit élargir le viewport : seuls les
+// tableaux défilent horizontalement, dans leur propre conteneur.
+.banque-page,
+.main,
+.banque-container,
+.banque-content,
+.banque-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-container,
+.operations-table-container,
+.check-table-wrap,
+.doublons-popup__table-wrap {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+// ---- Petits écrans de bureau / tablette paysage ----
+@media (max-width: 1200px) {
+  .main { padding: 20px 16px; }
+  .banque-container { padding: 12px 0; }
+  .banque-content { gap: 24px; }
+  .page-header-banque { padding: 18px 20px; }
+}
+
+// ---- Tablette ----
+@media (max-width: 1024px) {
+  .page-header-banque {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ph-banque-right { width: 100%; }
+
+  .hero-kpi-strip {
+    width: 100%;
+    justify-content: space-around;
+    box-sizing: border-box;
+  }
+
+  .hk-strip-item { flex: 1 1 0; min-width: 0; }
+
+  // Barres de filtres : retour à la ligne plutôt qu'un défilement horizontal
+  .filters-bar .filters-row,
+  .operations-table-container .table-filters,
+  .table-container > .table-filters,
+  .reconcile-toolbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+
+    .filter-group { flex: 1 1 180px; min-width: 0; }
+
+    input:not([type="checkbox"]),
+    select { flex: 1 1 160px; min-width: 0; }
+  }
+
+  .check-filters .check-filter .bq-multi-filter { width: 100%; min-width: 0; flex: 1 1 auto; }
+}
+
+// ---- Mobile / tablette portrait ----
+@media (max-width: 768px) {
+  .banque-page { font-size: 14px; }
+
+  .topnav { padding: 0 16px; gap: 12px; }
+  .nav-brand { font-size: 15px; }
+
+  .page-header-banque { padding: 16px; gap: 12px; }
+  .ph-title-banque { font-size: 22px; }
+  .ph-subtitle { font-size: 13px; }
+
+  .hero-kpi-strip { padding: 10px 8px; }
+  .hk-strip-item { padding: 0 6px; }
+  .hk-strip-value { font-size: 17px; }
+  .hk-strip-label { font-size: 10px; text-align: center; }
+
+  .main { padding: 12px; }
+  .banque-container { padding: 0; }
+  .banque-content { gap: 16px; }
+
+  .banque-section {
+    padding: 14px;
+
+    h2 { font-size: 18px; margin-bottom: 12px; }
+  }
+
+  .comptes-banque-section { min-height: 0; }
+
+  // En-têtes de section : titre puis actions en pleine largeur
+  .releve-header,
+  .section-header,
+  .operations-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+
+    h2, h4 { margin: 0; }
+  }
+
+  .releve-header .actions,
+  .section-header .actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+
+    > button,
+    > .ds-btn,
+    > .file-btn { flex: 1 1 auto; justify-content: center; }
+  }
+
+  .section-header h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  .bulk-actions {
+    flex-wrap: wrap;
+
+    > button { flex: 1 1 auto; justify-content: center; }
+  }
+
+  // Filtres : deux colonnes, bouton Effacer en pleine largeur
+  .filters-bar { padding: 12px; }
+
+  .filters-bar .filters-row,
+  .operations-table-container .table-filters,
+  .table-container > .table-filters,
+  .reconcile-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+
+    .filter-group,
+    input:not([type="checkbox"]),
+    select { width: 100% !important; min-width: 0; }
+
+    // Les séparateurs (→) n'ont plus de sens en grille
+    > span { display: none; }
+
+    > button,
+    .btn-clear-filters { grid-column: 1 / -1; width: 100%; justify-content: center; }
+  }
+
+  // Tableaux : défilement horizontal, cellules plus compactes
+  .table-container .operations-table,
+  .operations-table-container .table-container .operations-table {
+    font-size: 12px;
+
+    th, td { padding: 8px 6px; }
+  }
+
+  .table-container.small { max-height: none; }
+
+  // Pagination : retour à la ligne, centrée
+  .pagination,
+  .pagination.small,
+  .pagination-controls,
+  .comptes-pagination,
+  .pagination-enhanced {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  // Pop-ups : marges réduites
+  .modern-popup-overlay { padding: 8px; box-sizing: border-box; }
+
+  .modern-popup,
+  .modern-popup.compte-releve-popup,
+  .modern-popup.recon-result-popup,
+  .create-operation-popup {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100vh - 16px);
+  }
+
+  .popup-content,
+  .popup-body { overflow-y: auto; }
+
+  .check-popup-backdrop,
+  .import-popup-backdrop { padding: 8px; }
+
+  .check-popup {
+    width: 100%;
+    max-height: calc(100vh - 16px);
+    padding: 14px;
+  }
+
+  .check-dates { padding: 8px; }
+  .check-dates__field { flex: 1 1 140px; }
+  .check-dates__field .ds-input { width: 100%; min-width: 0; }
+  .check-filters .check-filter { flex: 1 1 100%; flex-wrap: wrap; }
+  .check-table-wrap { max-height: 45vh; }
+
+  .check-popup__foot > * { flex: 1 1 auto; }
+
+  .releve-missing-popup__actions { flex-direction: column-reverse; }
+  .releve-missing-popup__actions > * { width: 100%; }
+}
+
+// ---- Petits mobiles ----
+@media (max-width: 480px) {
+  .nav-sep,
+  .nav-path { display: none; }
+
+  .ph-eyebrow { display: none; }
+  .ph-title-banque { font-size: 19px; }
+
+  // KPIs empilés : 3 valeurs côte à côte deviennent illisibles
+  .hero-kpi-strip { flex-direction: column; align-items: stretch; gap: 6px; }
+  .hk-strip-sep { display: none; }
+  .hk-strip-item {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0 4px;
+  }
+  .hk-strip-label { text-align: left; }
+
+  .main { padding: 8px; }
+  .banque-section { padding: 12px; border-radius: 10px; }
+
+  .filters-bar .filters-row,
+  .operations-table-container .table-filters,
+  .table-container > .table-filters,
+  .reconcile-toolbar { grid-template-columns: minmax(0, 1fr); }
+
+  .releve-header .actions > button,
+  .releve-header .actions > .ds-btn,
+  .releve-header .actions > .file-btn { flex: 1 1 100%; }
+
+  // Pop-ups en plein écran
+  .modern-popup-overlay,
+  .check-popup-backdrop,
+  .import-popup-backdrop { padding: 0; }
+
+  .modern-popup,
+  .modern-popup.compte-releve-popup,
+  .modern-popup.recon-result-popup,
+  .create-operation-popup,
+  .check-popup,
+  .import-popup.doublons-popup {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .import-popup { max-height: 100dvh; overflow-y: auto; padding: 20px 16px; }
+
+  .rr-stats { grid-template-columns: minmax(0, 1fr); }
+}
