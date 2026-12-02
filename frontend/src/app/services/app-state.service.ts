@@ -10,6 +10,7 @@ import { LogoService } from './logo.service';
 import { countryNamesFromCodes } from '../utils/country-codes.util';
 import { ReconciliationResponse } from '../models/reconciliation-response.model';
 import { MagicServiceSummary } from './magic-reconciliation.service';
+import { MagicScopeEntry } from '../utils/magic-partition.util';
 import { ReconciliationFlowStateService } from './reconciliation-flow-state.service';
 import {
   APP_NAVIGATION_CATALOG,
@@ -103,6 +104,11 @@ export class AppStateService {
 
     private selectedMagicServiceSubject = new BehaviorSubject<string>('');
     selectedMagicService$ = this.selectedMagicServiceSubject.asObservable();
+
+    // Services cochés dans l'écran Résultats : ils cloisonnent Correspondances, Écarts BO et
+    // Écarts partenaire. Vide = repli sur le service actif (onglet).
+    private magicDisplayScopeSubject = new BehaviorSubject<MagicScopeEntry[]>([]);
+    magicDisplayScope$ = this.magicDisplayScopeSubject.asObservable();
 
     // Response complète multi-services (toutes les cards) posée à la fin de la réconciliation
     // magique. Conservée séparément car le lazy-load par card écrase la réponse courante.
@@ -412,6 +418,7 @@ private reconciliationProgressSubject = new BehaviorSubject<boolean>(false);
         this.magicPartnerFileNamesSubject.next([]);
         this.selectedMagicPartnerFileSubject.next('');
         this.selectedMagicServiceSubject.next('');
+        this.magicDisplayScopeSubject.next([]);
         this.magicFullResponseSubject.next(null);
     }
 
@@ -453,6 +460,25 @@ private reconciliationProgressSubject = new BehaviorSubject<boolean>(false);
 
     getSelectedMagicService(): string {
         return this.selectedMagicServiceSubject.value;
+    }
+
+    setMagicDisplayScope(scope: MagicScopeEntry[]) {
+        this.magicDisplayScopeSubject.next(scope || []);
+    }
+
+    getMagicDisplayScope(): MagicScopeEntry[] {
+        return this.magicDisplayScopeSubject.value;
+    }
+
+    /**
+     * Scope à appliquer aux pages Correspondances / Écarts : seulement pour un résultat magique.
+     * Après une réconciliation manuelle ou assistée, l'ancienne sélection ne doit rien masquer.
+     */
+    getEffectiveMagicDisplayScope(): MagicScopeEntry[] {
+        if (this.getReconciliationLaunchMode() !== 'magic' || !this.magicServiceSummariesSubject.value.length) {
+            return [];
+        }
+        return this.magicDisplayScopeSubject.value;
     }
 
     // Gestion de la progression de la réconciliation

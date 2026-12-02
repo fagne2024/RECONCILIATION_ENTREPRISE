@@ -18,7 +18,13 @@ import { ReconciliationService } from '../../services/reconciliation.service';
 import { EcartBoSummaryService } from '../../services/ecart-bo-summary.service';
 import { buildEcartBoPendingLinesFromRecords } from '../../utils/ecart-bo-pending-lines.util';
 import { extractRecordAmount } from '../../utils/record-amount.util';
-import { partitionEcartRecords, resolveMagicPartitionContext } from '../../utils/magic-partition.util';
+import {
+  describeMagicScope,
+  filterRecordsByMagicScope,
+  magicScopeSignature,
+  partitionEcartRecords,
+  resolveMagicPartitionContext
+} from '../../utils/magic-partition.util';
 import { SharedModule } from '../../shared/shared.module';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DsPaginationComponent } from '../../shared/ui';
@@ -143,6 +149,15 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
         }
       })
     );
+
+    // Services cochés dans l'écran Résultats : rechargement cloisonné sur ces services.
+    this.subscription.add(
+      this.appStateService.magicDisplayScope$.pipe(skip(1)).subscribe(() => {
+        if (this.response) {
+          void this.loadBoOnly(true);
+        }
+      })
+    );
     
     // Fermer le menu en cliquant en dehors
     document.addEventListener('click', this.handleDocumentClick.bind(this));
@@ -184,7 +199,8 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
       sessionId,
       this.response?.totalBoOnly ?? 0,
       this.appStateService.getSelectedMagicService(),
-      this.appStateService.getSelectedMagicPartnerFile()
+      this.appStateService.getSelectedMagicPartnerFile(),
+      magicScopeSignature(this.appStateService.getEffectiveMagicDisplayScope())
     ].join('|');
   }
 
@@ -219,6 +235,16 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
       if (cached?.length) {
         boOnly = cached;
       }
+    }
+
+    // Services cochés : les écarts de ces services, et eux seuls. La source est la réponse magique
+    // complète (la liste reçue peut déjà être réduite au seul onglet actif).
+    const scope = this.appStateService.getEffectiveMagicDisplayScope();
+    if (scope.length) {
+      const full = this.appStateService.getMagicFullResponse();
+      const source = full?.boOnly?.length ? full.boOnly : boOnly;
+      this.magicServiceFilterLocked = describeMagicScope(scope);
+      return filterRecordsByMagicScope(source, scope);
     }
 
     const ctx = resolveMagicPartitionContext({

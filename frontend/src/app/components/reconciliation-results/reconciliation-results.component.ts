@@ -9080,13 +9080,23 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     private initializeMagicSelection(): void {
         const visible = this.visibleMagicSummaries;
         if (visible.length > 0) {
-            this.selectedMagicService = visible[0].service;
+            // Retour sur /results (depuis Correspondances, Écarts…) : on retrouve l'onglet actif et
+            // les services cochés au lieu de revenir au premier service.
+            const isVisible = (service: string) => visible.some(v => v.service === service);
+            const savedActive = this.appStateService.getSelectedMagicService();
+            const savedChecked = this.appStateService.getMagicDisplayScope()
+                .map(e => e.service)
+                .filter(isVisible);
+            this.selectedMagicService = isVisible(savedActive) ? savedActive : visible[0].service;
             this.selectedService = this.selectedMagicService;
-            // Par défaut, sélectionner toutes les cards visibles pour le rapport groupé,
-            // afin que le rapport affiche chaque service disponible.
-            if (!this.reportSelectedServices?.length) {
+            // Par défaut, toutes les cards visibles sont cochées : rapport groupé et pages
+            // Correspondances / Écarts affichent alors chaque service disponible.
+            if (savedChecked.length) {
+                this.reportSelectedServices = [...new Set(savedChecked)];
+            } else if (!this.reportSelectedServices?.length) {
                 this.reportSelectedServices = visible.map(s => s.service);
             }
+            this.publishMagicDisplayScope();
             // Propager la sélection par défaut au contexte partagé (appState + onglets) pour que
             // le rapport réconciliation soit cloisonné par service dès la navigation, sans
             // qu'il soit nécessaire de re-cliquer sur l'onglet du service.
@@ -9205,9 +9215,24 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         }
     }
 
+    /**
+     * Services cochés → cloisonnement partagé de Correspondances, Écarts BO et Écarts partenaire.
+     * Chaque card est un service d'un fichier partenaire : le couple est transmis.
+     */
+    private publishMagicDisplayScope(): void {
+        const checked = new Set(this.reportSelectedServices);
+        const scope = this.visibleMagicSummaries
+            .filter(s => checked.has(s.service))
+            .map(s => ({ service: s.service, partnerFile: s.partnerFileName || '' }));
+        this.appStateService.setMagicDisplayScope(scope);
+    }
+
     selectMagicService(service: string): void {
         this.selectedMagicService = service;
         this.selectedService = service;
+        // Cliquer un onglet coche ce seul service ; les cases permettent d'en ajouter d'autres.
+        this.reportSelectedServices = [service];
+        this.publishMagicDisplayScope();
         this.appStateService.setSelectedMagicService(service);
         this.reconciliationTabsService.setMagicViewContext(service, this.selectedMagicPartnerFile || '');
         this.cachedTotalTransactions = null;
@@ -9232,6 +9257,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         } else {
             this.reportSelectedServices = [...this.reportSelectedServices, service];
         }
+        this.publishMagicDisplayScope();
         this.cdr.markForCheck();
     }
 
@@ -9245,6 +9271,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         this.reportSelectedServices = checked
             ? this.visibleMagicSummaries.map(s => s.service)
             : [];
+        this.publishMagicDisplayScope();
         this.cdr.markForCheck();
     }
 

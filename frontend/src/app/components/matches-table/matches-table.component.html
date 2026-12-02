@@ -34,7 +34,7 @@
   <div class="page-header-matches">
     <div class="ph-matches-left">
       <div class="ph-eyebrow"><span></span>{{ 'TBL.matches' | translate }}</div>
-      <h1 class="ph-title-matches">{{ 'LBL.viewOf' | translate }}<em>{{ 'LBL.correspondences' | translate }}</em></h1>
+      <h1 class="ph-title-matches">{{ 'LBL.viewOf' | translate }}<em>{{ 'LBL.correspondences' | translate }}</em><span *ngIf="magicServiceFilterLocked" class="magic-service-badge">{{ magicServiceFilterLocked }}</span></h1>
     </div>
     <div class="ph-matches-right">
       <div class="hero-kpi-strip">

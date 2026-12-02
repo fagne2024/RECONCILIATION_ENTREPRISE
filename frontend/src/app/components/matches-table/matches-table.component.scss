@@ -1059,3 +1059,19 @@ h2 {
   }
 }
 
+
+/* Services magiques affichés (cases cochées dans Résultats) — même badge que les écarts. */
+.magic-service-badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  font-style: normal;
+  color: var(--color-duplicate);
+  background: var(--color-duplicate-bg);
+  border: 1px solid var(--color-duplicate-border);
+  border-radius: 999px;
+  vertical-align: middle;
+}

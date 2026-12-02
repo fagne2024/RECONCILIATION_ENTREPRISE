@@ -17,6 +17,9 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DsPaginationComponent } from '../../shared/ui';
 import {
     filterMatchBoDataByMagicPartition,
+    filterMatchesByMagicScope,
+    describeMagicScope,
+    magicScopeSignature,
     resolveMagicPartitionContext,
     MagicPartitionContext
 } from '../../utils/magic-partition.util';
@@ -155,7 +158,7 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
         }
         this.response = response;
         const matches = response.matches || [];
-        const signature = `${response.totalMatches ?? 0}_${response.totalBoOnly ?? 0}_${response.totalPartnerOnly ?? 0}_${matches.length}`;
+        const signature = `${response.totalMatches ?? 0}_${response.totalBoOnly ?? 0}_${response.totalPartnerOnly ?? 0}_${matches.length}_${magicScopeSignature(this.appStateService.getEffectiveMagicDisplayScope())}`;
         const cached = this.reconciliationTabsService.getFilteredMatches();
         const useCache = cached.length > 0 && (
           cached.length === (response.totalMatches ?? 0) ||
@@ -186,6 +189,16 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
       })
     );
 
+    // Services cochés dans l'écran Résultats : rechargement cloisonné sur ces services.
+    this.subscription.add(
+      this.appStateService.magicDisplayScope$.pipe(skip(1)).subscribe(() => {
+        if (this.response) {
+          this.lastProcessedSignature = '';
+          this.loadMatchesProgressively(this.response.matches || []);
+        }
+      })
+    );
+
     document.addEventListener('click', this.handleDocumentClick.bind(this));
   }
 
@@ -209,6 +222,15 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
   }
 
   private scopeMatchesToMagic(matches: Match[]): Match[] {
+    // Services cochés : toutes les correspondances de ces services, et elles seules. La source est
+    // la réponse magique complète (la liste reçue peut déjà être réduite au seul onglet actif).
+    const scope = this.appStateService.getEffectiveMagicDisplayScope();
+    if (scope.length) {
+      const full = this.appStateService.getMagicFullResponse();
+      const source = full?.matches?.length ? full.matches : matches;
+      this.magicServiceFilterLocked = describeMagicScope(scope);
+      return filterMatchesByMagicScope(source, scope);
+    }
     const ctx = this.getMagicPartitionContext();
     if (!ctx.service && !ctx.partnerFile) {
       return matches;

@@ -195,3 +195,72 @@ export function filterMatchBoDataByMagicPartitionMulti<T extends { boData?: Reco
         recordMatchesAnyMagicService(m.boData, services, partnerFile)
     );
 }
+
+/**
+ * Service magique affiché : un onglet de l'écran Résultats = un service d'un fichier partenaire.
+ * Deux fichiers partenaires peuvent avoir un service de même nom : le couple fait foi.
+ */
+export interface MagicScopeEntry {
+    service: string;
+    partnerFile: string;
+}
+
+function recordInMagicScope(
+    record: Record<string, string>,
+    scope: MagicScopeEntry[],
+    magicTaggedDataset: boolean
+): boolean {
+    const serviceTag = getMagicPartitionServiceTag(record);
+    const partnerTag = getMagicPartitionPartnerFileTag(record);
+    if (!serviceTag && magicTaggedDataset) {
+        return false;
+    }
+    const service = serviceTag || String(record['Service'] || record['service'] || record['SERV'] || '').trim();
+    return scope.some(entry =>
+        servicesMatchPartition(service, entry.service) &&
+        (!entry.partnerFile || !partnerTag || servicesMatchPartition(partnerTag, entry.partnerFile))
+    );
+}
+
+/** Lignes (écarts BO / partenaire) appartenant à l'un des services affichés ; scope vide = tout. */
+export function filterRecordsByMagicScope(
+    records: Record<string, string>[],
+    scope: MagicScopeEntry[]
+): Record<string, string>[] {
+    if (!scope.length) {
+        return records;
+    }
+    const tagged = hasMagicPartitionTags(records);
+    return records.filter(r => recordInMagicScope(r, scope, tagged));
+}
+
+/** Correspondances dont la ligne BO (sinon partenaire) appartient à l'un des services affichés. */
+export function filterMatchesByMagicScope<T extends { boData?: Record<string, string> | null; partnerData?: Record<string, string> | null }>(
+    matches: T[],
+    scope: MagicScopeEntry[]
+): T[] {
+    if (!scope.length) {
+        return matches;
+    }
+    const sample: Record<string, string>[] = [];
+    for (const m of matches) {
+        const row = m.boData || m.partnerData;
+        if (row) sample.push(row);
+        if (sample.length >= 500) break;
+    }
+    const tagged = hasMagicPartitionTags(sample);
+    return matches.filter(m => {
+        const row = m.boData || m.partnerData;
+        return !!row && recordInMagicScope(row, scope, tagged);
+    });
+}
+
+/** Libellé des services affichés (bandeau des pages). */
+export function describeMagicScope(scope: MagicScopeEntry[]): string {
+    return [...new Set(scope.map(e => e.service).filter(Boolean))].join(', ');
+}
+
+/** Signature stable du scope (rechargement des pages quand la sélection change). */
+export function magicScopeSignature(scope: MagicScopeEntry[]): string {
+    return scope.map(e => `${e.partnerFile}::${e.service}`).sort().join('|');
+}

@@ -440,6 +440,7 @@ async launchMagicReconciliation(): Promise<void> {
       // precedent, sinon /results cloisonne les nouvelles lignes sur un ancien service (0 affiche).
       this.appStateService.setSelectedMagicService('');
       this.appStateService.setSelectedMagicPartnerFile('');
+      this.appStateService.setMagicDisplayScope([]);
       this.appStateService.setMagicFullResponse(null);
       // Les syntheses par service et les noms de fichiers partenaires alimentent le
       // panneau « Resultats magiques » de /results. Sans ces deux appels, la vue
