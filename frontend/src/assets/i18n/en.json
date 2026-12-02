@@ -6081,6 +6081,8 @@
     "match": "Match",
     "boGap": "BO gap",
     "magicConditionalKey": "conditional key",
+    "magicPartnerOnlyService": "Not in BO: partner gap",
+    "magicPartnerOnlyServiceHint": "Type found only on the partner side (not in the BO): all its rows are partner gaps.",
     "magicKeysLabel": "Keys",
     "magicModelLabel": "Model",
     "magicKeysDiscovery": "automatic detection (no model)",

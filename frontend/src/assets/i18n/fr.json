@@ -6081,6 +6081,8 @@
     "match": "Correspondance",
     "boGap": "Écart BO",
     "magicConditionalKey": "clé conditionnelle",
+    "magicPartnerOnlyService": "Absent du BO : écart partenaire",
+    "magicPartnerOnlyServiceHint": "Type présent seulement chez le partenaire (absent du BO) : toutes ses lignes sont des écarts partenaire.",
     "magicKeysLabel": "Clés",
     "magicModelLabel": "Modèle",
     "magicKeysDiscovery": "détection automatique (aucun modèle)",

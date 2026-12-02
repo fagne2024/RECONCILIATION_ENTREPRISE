@@ -186,7 +186,10 @@ interface PreviousStepTarget {
                             <span class="tab-name">{{ summary.service }}</span>
                             <span class="tab-warning" *ngIf="summary.keyWarnings?.length" aria-hidden="true">⚠</span>
                         </span>
-                        <span class="tab-keys" *ngIf="summary.boKeyColumn">
+                        <span class="tab-keys tab-partner-only" *ngIf="summary.partnerOnlyService">
+                            {{ 'RES.magicPartnerOnlyService' | translate }}
+                        </span>
+                        <span class="tab-keys" *ngIf="summary.boKeyColumn && !summary.partnerOnlyService">
                             {{ 'RES.magicKeysLabel' | translate }} : {{ displayMagicKey(summary.boKeyColumn) }} ↔ {{ displayMagicKey(summary.partnerKeyColumn) }}
                         </span>
                         <span class="tab-metrics">
@@ -1265,6 +1268,9 @@ interface PreviousStepTarget {
             color: var(--rd-warning, #b45309);
             font-size: 12px;
             margin-left: 4px;
+        }
+        .magic-service-tab .tab-partner-only {
+            color: var(--rd-warning, #b45309);
         }
         .magic-service-tab .tab-keys {
             display: block;
@@ -9058,6 +9064,10 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     /** Info-bulle d'un onglet de service : modèle, clés utilisées et écarts à la configuration. */
     magicSummaryTooltip(summary: MagicServiceSummary): string {
         const lines = [summary.service];
+        if (summary.partnerOnlyService) {
+            lines.push(this.t('RES.magicPartnerOnlyServiceHint'));
+            return lines.join('\n');
+        }
         lines.push(`${this.t('RES.magicModelLabel')} : ${summary.modelName || this.t('RES.magicKeysDiscovery')}`);
         if (summary.boKeyColumn) {
             lines.push(`${this.t('RES.magicKeysLabel')} : ${this.displayMagicKey(summary.boKeyColumn)} ↔ ${this.displayMagicKey(summary.partnerKeyColumn)}`);

@@ -46,7 +46,12 @@ export interface MagicServiceSummary {
   keySource?: 'model' | 'discovery';
   /** Écarts à la configuration (clé non configurée utilisée, clés conditionnelles non appliquées…). */
   keyWarnings?: string[];
+  /** Type de service présent seulement chez le partenaire : toutes ses lignes sont des écarts partenaire. */
+  partnerOnlyService?: boolean;
 }
+
+/** Groupe des lignes partenaire sans valeur de service. */
+export const MAGIC_NO_SERVICE_LABEL = 'SANS SERVICE';
 
 export interface MagicPartnerInput {
   fileName: string;
@@ -598,9 +603,75 @@ export class MagicReconciliationService {
       this.appendReconcileResult(merged, result, service, partnerFileName);
     }
 
+    // Types partenaire sans équivalent BO (ex. ALLOCATE, DELOCATE sur AIRTELGA) : ils étaient
+    // ignorés en silence ; ce sont des écarts partenaire, un onglet par type.
+    this.appendUnmatchedPartnerServices(
+      merged,
+      summaries,
+      partnerData,
+      serviceMatches,
+      boServiceCol,
+      partnerServiceCol,
+      partnerFileName
+    );
+
     serviceProgress.reportFinalization(I18nService.t('DASH.reconciliationCompleted'), 100);
 
     return { response: merged, summaries };
+  }
+
+  /**
+   * Lignes partenaire dont le service ne correspond à aucun service BO (même règle de
+   * rapprochement que le découpage par service) : ajoutées en écarts partenaire, regroupées par
+   * valeur de service. Les lignes sans service forment le groupe « SANS SERVICE ».
+   */
+  appendUnmatchedPartnerServices(
+    merged: ReconciliationResponse,
+    summaries: MagicServiceSummary[],
+    partnerData: Record<string, string>[],
+    serviceMatches: MagicServiceMatch[],
+    boServiceCol: string,
+    partnerServiceCol: string,
+    partnerFileName: string
+  ): void {
+    const groups = new Map<string, Record<string, string>[]>();
+    for (const row of partnerData) {
+      const value = (row[partnerServiceCol] || '').trim();
+      if (value && serviceMatches.some(m => this.serviceValuesMatch(value, m.partnerService))) {
+        continue;
+      }
+      const label = value || MAGIC_NO_SERVICE_LABEL;
+      let bucket = groups.get(label);
+      if (!bucket) {
+        bucket = [];
+        groups.set(label, bucket);
+      }
+      bucket.push(row);
+    }
+
+    const labels = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+    for (const service of labels) {
+      const rows = groups.get(service)!;
+      for (const row of rows) {
+        merged.partnerOnly.push({ ...row, _magicService: service, _magicPartnerFile: partnerFileName });
+      }
+      merged.totalPartnerRecords += rows.length;
+      merged.totalPartnerOnly += rows.length;
+      summaries.push({
+        service,
+        partnerFileName,
+        partnerService: service,
+        boServices: '',
+        boServiceColumn: boServiceCol,
+        partnerServiceColumn: partnerServiceCol,
+        totalMatches: 0,
+        totalBoOnly: 0,
+        totalPartnerOnly: rows.length,
+        totalBoRecords: 0,
+        totalPartnerRecords: rows.length,
+        partnerOnlyService: true
+      });
+    }
   }
 
   /**

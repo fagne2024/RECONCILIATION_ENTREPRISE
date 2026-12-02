@@ -87,6 +87,39 @@ describe('MagicReconciliationService — modèle et clés configurées', () => {
     expect(reconcileRequests.length).toBe(0);
   });
 
+  it('sort en écart partenaire les types absents du BO (ALLOCATE, DELOCATE, sans service)', async () => {
+    const models = [model({
+      name: 'AIRTELGA.csv',
+      filePattern: '*AIRTELGA*.csv',
+      reconciliationKeys: { partnerKeys: ['ID PARTENAIRE'], boKeys: ['ID Partenaire'] } as any
+    })];
+    const bo = [
+      { 'ID Partenaire': 'A1', Service: 'GA CASHIN' },
+      { 'ID Partenaire': 'A2', Service: 'GA PAIEMENT' }
+    ];
+    const partner = [
+      { 'ID PARTENAIRE': 'A1', SERVICE: 'GA CASHIN' },
+      { 'ID PARTENAIRE': 'A2', SERVICE: 'GA PAIEMENT' },
+      { 'ID PARTENAIRE': 'X1', SERVICE: 'ALLOCATE' },
+      { 'ID PARTENAIRE': 'X2', SERVICE: 'ALLOCATE' },
+      { 'ID PARTENAIRE': 'X3', SERVICE: 'DELOCATE' },
+      { 'ID PARTENAIRE': 'X4', SERVICE: '' }
+    ];
+
+    const result = await service.run('TRXGU1_GA.csv', 'AIRTELGA_GA.csv', bo, partner, undefined, models);
+
+    // Les services communs restent réconciliés par service, sans les lignes des autres types.
+    expect(reconcileRequests.map(r => r.partnerFileContent.length)).toEqual([1, 1]);
+    const ids = result.response.partnerOnly.map(r => r['ID PARTENAIRE']).sort();
+    expect(ids).toEqual(['X1', 'X2', 'X3', 'X4']);
+    expect(result.response.totalPartnerOnly).toBe(4);
+    const extra = result.serviceSummaries.filter(s => s.partnerOnlyService);
+    expect(extra.map(s => [s.service, s.totalPartnerOnly])).toEqual([
+      ['ALLOCATE', 2], ['DELOCATE', 1], ['SANS SERVICE', 1]
+    ]);
+    expect(result.response.partnerOnly.find(r => r['ID PARTENAIRE'] === 'X3')?._magicService).toBe('DELOCATE');
+  });
+
   it('signale les clés conditionnelles partenaire non appliquées', async () => {
     const models = [model({
       name: 'MOOVGA.csv',
