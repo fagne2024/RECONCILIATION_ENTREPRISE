@@ -86,6 +86,8 @@ public final class ApiModuleMapping {
         if (apiPath.startsWith("/api/compte-solde-cloture")) return "Comptes";
         if (apiPath.startsWith("/api/certification-solde-resultats")) return "Réconciliation";
         if (apiPath.startsWith("/api/user-profil")) return "Profil";
+        // Corbeille (restauration des données supprimées) : administration, en plus de hasRole('ADMIN')
+        if (apiPath.startsWith("/api/corbeille")) return "Profil";
 
         return null;
     }

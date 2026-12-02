@@ -165,7 +165,9 @@ public class GlobalExceptionHandler {
                 message = "Ce code RECO est déjà utilisé par une autre ligne.";
             }
             if (lower.contains("duplicate") || lower.contains("unique")) {
-                message = "Doublon : une contrainte d'unicité en base a été violée.";
+                // Une ligne supprimée (corbeille, V50) garde sa clé : elle bloque la recréation.
+                message = "Doublon : cette valeur est déjà utilisée, éventuellement par une donnée supprimée. "
+                    + "Un administrateur peut la restaurer depuis Paramètre › Corbeille.";
             }
         }
 

@@ -424,6 +424,11 @@ public class OperationService {
     private CompteEntity createOrGetServiceCompte(String serviceName, String agence, String pays) {
         // Chercher le compte service existant
         Optional<CompteEntity> existingServiceCompte = compteRepository.findByNumeroCompte(serviceName);
+        // Compte supprimé (corbeille) : le restaurer plutôt que d'échouer sur le numéro unique
+        if (existingServiceCompte.isEmpty() && com.reconciliation.tenant.TenantContext.get() != null
+                && compteRepository.restaurerParNumero(com.reconciliation.tenant.TenantContext.get(), serviceName) > 0) {
+            existingServiceCompte = compteRepository.findByNumeroCompte(serviceName);
+        }
         
         if (existingServiceCompte.isPresent()) {
             System.out.println("DEBUG: ✅ Compte service existant trouvé: " + serviceName);

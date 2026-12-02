@@ -69,6 +69,7 @@ export class AppComponent implements OnInit {
     '/platform/comptes': 'ROUTE.comptes',
     '/predictions': 'ROUTE.predictions',
     '/two-factor-auth': 'ROUTE.twoFactorAuth',
+    '/corbeille': 'ROUTE.corbeille',
     '/user-profile': 'ROUTE.userProfile',
     '/aide': 'ROUTE.aide',
     '/sop-operation': 'ROUTE.sopOperation',

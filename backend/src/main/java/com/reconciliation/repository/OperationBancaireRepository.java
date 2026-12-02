@@ -111,6 +111,14 @@ public interface OperationBancaireRepository extends JpaRepository<OperationBanc
 
     List<OperationBancaireEntity> findByDedupKeyIn(java.util.Collection<String> dedupKeys);
 
+    /**
+     * Clés de dédoublonnage déjà connues, lignes supprimées (corbeille, V50)
+     * comprises : un réimport les considère comme des doublons au lieu de les
+     * recréer. Requête native : l'entreprise est explicite.
+     */
+    @Query(value = "SELECT dedup_key FROM operation_bancaire WHERE entreprise_id = :tenantId AND dedup_key IN (:keys)", nativeQuery = true)
+    List<String> findDedupKeysInclusSupprimees(@Param("tenantId") Long tenantId, @Param("keys") java.util.Collection<String> keys);
+
     /** Opérations dont la référence figure dans la liste (contrôle de doublon à l'import). */
     List<OperationBancaireEntity> findByReferenceIn(java.util.Collection<String> references);
 }

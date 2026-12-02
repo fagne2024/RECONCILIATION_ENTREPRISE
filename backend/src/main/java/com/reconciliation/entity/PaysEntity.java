@@ -11,6 +11,9 @@ import java.util.List;
     // Cle UNIQUE metier par entreprise (alignee sur la migration V3 : uk_pays_tenant).
     uniqueConstraints = @UniqueConstraint(name = "uk_pays_tenant", columnNames = {"entreprise_id", "code"})
 )
+// Suppression logique (V50) : la ligne passe à supprime = 1 et reste restaurable depuis la corbeille (CorbeilleType).
+@org.hibernate.annotations.SQLDelete(sql = "UPDATE `pays` SET supprime = 1, supprime_le = NOW() WHERE id = ?")
+@org.hibernate.annotations.SQLRestriction("supprime = 0")
 public class PaysEntity {
     
     @Id

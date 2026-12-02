@@ -12,6 +12,9 @@ import com.fasterxml.jackson.annotation.JsonManagedReference;
 @Entity
 @jakarta.persistence.EntityListeners(com.reconciliation.tenant.TenantGuardEntityListener.class)
 @Table(name = "auto_processing_models")
+// Suppression logique (V50) : la ligne passe à supprime = 1 et reste restaurable depuis la corbeille (CorbeilleType).
+@org.hibernate.annotations.SQLDelete(sql = "UPDATE `auto_processing_models` SET supprime = 1, supprime_le = NOW() WHERE id = ?")
+@org.hibernate.annotations.SQLRestriction("supprime = 0")
 public class AutoProcessingModel {
     
     @Id

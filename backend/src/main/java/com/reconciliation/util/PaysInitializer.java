@@ -41,7 +41,9 @@ public class PaysInitializer implements CommandLineRunner {
 
             int createdCount = 0;
             for (PaysEntity pays : paysToCreate) {
-                if (!paysRepository.findByCode(pays.getCode()).isPresent()) {
+                // Un pays supprimé (corbeille) compte comme existant : il garde son code unique.
+                if (!paysRepository.findByCode(pays.getCode()).isPresent()
+                        && paysRepository.countCodeInclusSupprimes(TenantContext.HISTORIQUE_ENTREPRISE_ID, pays.getCode()) == 0) {
                     paysRepository.save(pays);
                     createdCount++;
                     System.out.println("✅ Pays créé: " + pays.getCode() + " - " + pays.getNom());

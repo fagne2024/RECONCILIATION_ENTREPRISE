@@ -15,4 +15,9 @@ public interface UserPaysRepository extends JpaRepository<UserPaysEntity, Long> 
     @Modifying
     @Transactional
     void deleteByUserId(Long userId);
+
+    /** Retire un pays de tous les utilisateurs (suppression du pays). */
+    @Modifying
+    @Transactional
+    void deleteByPaysId(Long paysId);
 }

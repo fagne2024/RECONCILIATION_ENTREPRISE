@@ -6,6 +6,9 @@ import java.time.LocalDateTime;
 @Entity
 @jakarta.persistence.EntityListeners(com.reconciliation.tenant.TenantGuardEntityListener.class)
 @Table(name = "sop_document")
+// Suppression logique (V50) : la ligne passe à supprime = 1 et reste restaurable depuis la corbeille (CorbeilleType).
+@org.hibernate.annotations.SQLDelete(sql = "UPDATE `sop_document` SET supprime = 1, supprime_le = NOW() WHERE id = ?")
+@org.hibernate.annotations.SQLRestriction("supprime = 0")
 public class SopDocumentEntity {
 
     @Id

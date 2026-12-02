@@ -185,6 +185,8 @@ const routes: Routes = [
   { path: 'profils', component: ProfilComponent, canActivate: [AuthGuard, AdminGuard] },
   { path: 'profils/:id', component: ProfilDetailComponent, canActivate: [AuthGuard, AdminGuard] },
   { path: 'modules', component: ModulesComponent, canActivate: [AuthGuard, AdminGuard] },
+  // Corbeille : données supprimées (suppression logique) restaurables par l'admin
+  { path: 'corbeille', loadComponent: () => import('./components/corbeille/corbeille.component').then(m => m.CorbeilleComponent), canActivate: [AuthGuard, AdminGuard] },
   { path: 'configuration', redirectTo: 'configuration/logo', pathMatch: 'full' },
   { path: 'configuration/niveaux-validation-reco', loadComponent: () => import('./components/niveaux-validation-reco/niveaux-validation-reco.component').then(m => m.NiveauxValidationRecoComponent), canActivate: [AuthGuard, ModuleAccessGuard] },
   { path: 'configuration/renommer', loadComponent: () => import('./components/configuration-renommer/configuration-renommer.component').then(m => m.ConfigurationRenommerComponent), canActivate: [AuthGuard, AdminGuard] },

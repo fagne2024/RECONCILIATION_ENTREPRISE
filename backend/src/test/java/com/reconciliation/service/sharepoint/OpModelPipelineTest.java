@@ -200,7 +200,7 @@ class OpModelPipelineTest {
 
         com.reconciliation.repository.OperationBancaireRepository repo =
                 mock(com.reconciliation.repository.OperationBancaireRepository.class);
-        when(repo.findByDedupKeyIn(anyCollection())).thenReturn(List.of());
+        when(repo.findDedupKeysInclusSupprimees(org.mockito.ArgumentMatchers.any(), anyCollection())).thenReturn(List.of());
         when(repo.findByReferenceIn(anyCollection())).thenReturn(List.of());
         when(repo.saveAll(anyList())).thenAnswer(i -> i.getArgument(0));
         com.reconciliation.service.OperationBancaireImportService service = new com.reconciliation.service.OperationBancaireImportService();

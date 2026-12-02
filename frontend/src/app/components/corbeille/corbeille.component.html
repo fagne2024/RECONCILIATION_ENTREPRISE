@@ -1,0 +1,102 @@
+<div class="corbeille-page">
+  <ds-page-header
+    [title]="'TRASH.title' | translate"
+    [subtitle]="'TRASH.subtitle' | translate">
+    <button dsPageHeaderActions type="button" class="ds-btn ds-btn--secondary"
+            (click)="chargerResume()" [disabled]="chargementResume">
+      <i class="fas" [ngClass]="chargementResume ? 'fa-spinner fa-spin' : 'fa-sync-alt'" aria-hidden="true"></i>
+      {{ 'TRASH.refresh' | translate }}
+    </button>
+  </ds-page-header>
+
+  <ds-state *ngIf="chargementResume && groupes.length === 0" kind="loading" [title]="'TRASH.loading' | translate"></ds-state>
+  <ds-state *ngIf="erreurResume" kind="error" [title]="'TRASH.loadError' | translate"></ds-state>
+
+  <ds-state *ngIf="!chargementResume && !erreurResume && groupes.length > 0 && totalSupprime === 0"
+            kind="empty" icon="fa-trash-alt"
+            [title]="'TRASH.emptyTitle' | translate"
+            [message]="'TRASH.emptyMessage' | translate"></ds-state>
+
+  <div class="layout" *ngIf="!erreurResume && totalSupprime > 0">
+    <nav class="types" [attr.aria-label]="'TRASH.typesLabel' | translate">
+      <section *ngFor="let g of groupes" class="groupe">
+        <h2 class="groupe__titre">
+          <span>{{ libelleGroupe(g.groupe) }}</span>
+          <span class="ds-num">{{ g.total }}</span>
+        </h2>
+        <button *ngFor="let t of g.types" type="button" class="type"
+                [class.type--actif]="typeActif?.code === t.code"
+                [class.type--vide]="t.nombre === 0"
+                [attr.aria-current]="typeActif?.code === t.code ? 'true' : null"
+                (click)="choisirType(t)">
+          <span class="type__nom">{{ libelleType(t.code) }}</span>
+          <span class="type__nombre ds-num">{{ t.nombre }}</span>
+        </button>
+      </section>
+    </nav>
+
+    <section class="contenu" *ngIf="typeActif">
+      <div class="barre">
+        <h2 class="contenu__titre">{{ libelleType(typeActif.code) }}</h2>
+        <input type="search" class="ds-input recherche"
+               [(ngModel)]="recherche" (ngModelChange)="onRecherche($event)"
+               [placeholder]="'TRASH.searchPlaceholder' | translate"
+               [attr.aria-label]="'TRASH.searchPlaceholder' | translate">
+        <button type="button" class="ds-btn ds-btn--primary"
+                [disabled]="selection.size === 0 || restauration"
+                (click)="restaurerSelection()">
+          <i class="fas" [ngClass]="restauration ? 'fa-spinner fa-spin' : 'fa-undo'" aria-hidden="true"></i>
+          {{ 'TRASH.restoreSelection' | translate: { count: selection.size } }}
+        </button>
+      </div>
+
+      <p class="aide">{{ 'TRASH.restoreHint' | translate }}</p>
+
+      <ds-state *ngIf="erreurListe" kind="error" [title]="'TRASH.loadError' | translate"></ds-state>
+      <ds-state *ngIf="!erreurListe && !chargementListe && lignes.length === 0"
+                kind="empty" [title]="'TRASH.noResult' | translate"></ds-state>
+
+      <div class="ds-table-scroll" *ngIf="!erreurListe && lignes.length > 0" [class.charge]="chargementListe">
+        <table class="ds-table">
+          <thead>
+            <tr>
+              <th class="col-check">
+                <input type="checkbox" class="ds-checkbox" [checked]="toutSelectionne" (change)="basculerTout()"
+                       [attr.aria-label]="'TRASH.selectAll' | translate">
+              </th>
+              <th *ngFor="let c of colonnes">{{ libelleColonne(c) }}</th>
+              <th>{{ 'TRASH.deletedAt' | translate }}</th>
+              <th>{{ 'TRASH.deletedBy' | translate }}</th>
+              <th class="col-action"><span class="ds-visually-hidden">{{ 'TRASH.actions' | translate }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let l of lignes; trackBy: trackLigne" [class.selectionnee]="selection.has(l.id)">
+              <td class="col-check">
+                <input type="checkbox" class="ds-checkbox" [checked]="selection.has(l.id)" (change)="basculer(l.id)"
+                       [attr.aria-label]="'TRASH.selectRow' | translate">
+              </td>
+              <td *ngFor="let c of colonnes" [title]="valeur(l, c)">{{ valeur(l, c) }}</td>
+              <td class="ds-num nowrap">{{ dateSuppression(l) }}</td>
+              <td>{{ l.supprimePar || '—' }}</td>
+              <td class="col-action">
+                <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm"
+                        [disabled]="restauration" (click)="restaurer([l.id])">
+                  <i class="fas fa-undo" aria-hidden="true"></i>
+                  {{ 'TRASH.restore' | translate }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ds-pagination *ngIf="total > 0"
+                     [page]="page" [pageCount]="pageCount"
+                     [totalItems]="total" [pageSize]="taille" [pageSizes]="tailles"
+                     [itemLabel]="'TRASH.itemLabel' | translate"
+                     (pageChange)="changerPage($event)"
+                     (pageSizeChange)="changerTaille($event)"></ds-pagination>
+    </section>
+  </div>
+</div>

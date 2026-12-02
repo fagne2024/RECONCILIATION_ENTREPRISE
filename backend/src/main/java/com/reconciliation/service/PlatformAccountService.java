@@ -75,7 +75,7 @@ public class PlatformAccountService {
                     + "FROM `user` u "
                     + "JOIN entreprise e ON e.id = u.entreprise_id "
                     + "LEFT JOIN profil p ON p.id = u.profil_id "
-                    + "WHERE u.entreprise_id IS NOT NULL "
+                    + "WHERE u.entreprise_id IS NOT NULL AND u.supprime = 0 "
                     + "ORDER BY e.code, u.username")
             .getResultList();
         List<AccountRow> result = new ArrayList<>(rows.size());
@@ -386,7 +386,7 @@ public class PlatformAccountService {
     @SuppressWarnings("unchecked")
     private Long resolveOrCreateAdminProfil(Long entrepriseId, String entrepriseNom) {
         List<Object> existing = em.createNativeQuery(
-                "SELECT id FROM profil WHERE entreprise_id = :eid "
+                "SELECT id FROM profil WHERE entreprise_id = :eid AND supprime = 0 "
                     + "AND UPPER(nom) IN ('ADMIN', 'ADMINISTRATEUR') ORDER BY id")
             .setParameter("eid", entrepriseId)
             .getResultList();
@@ -418,7 +418,8 @@ public class PlatformAccountService {
         return ((Number) em.createNativeQuery(
                 "SELECT COUNT(*) FROM `user` u "
                     + "JOIN profil p ON p.id = u.profil_id "
-                    + "WHERE u.entreprise_id = :eid AND UPPER(p.nom) IN ('ADMIN', 'ADMINISTRATEUR')")
+                    + "WHERE u.entreprise_id = :eid AND u.supprime = 0 AND p.supprime = 0 "
+                    + "AND UPPER(p.nom) IN ('ADMIN', 'ADMINISTRATEUR')")
             .setParameter("eid", entrepriseId)
             .getSingleResult()).longValue();
     }

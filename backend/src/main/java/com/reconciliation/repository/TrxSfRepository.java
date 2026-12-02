@@ -86,16 +86,16 @@ public interface TrxSfRepository extends JpaRepository<TrxSfEntity, Long> {
     
     // Requetes natives : le filtre @TenantId de Hibernate ne s'applique pas,
     // la condition d'entreprise doit donc etre explicite (isolation).
-    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND agence = :agence AND DATE(date_transaction) = :date", nativeQuery = true)
+    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND supprime = 0 AND agence = :agence AND DATE(date_transaction) = :date", nativeQuery = true)
     Double sumFraisByAgenceAndDate(@Param("tenantId") Long tenantId, @Param("agence") String agence, @Param("date") String date);
     
-    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND agence = :agence AND DATE(date_transaction) = :date AND statut = 'EN_ATTENTE'", nativeQuery = true)
+    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND supprime = 0 AND agence = :agence AND DATE(date_transaction) = :date AND statut = 'EN_ATTENTE'", nativeQuery = true)
     Double sumFraisByAgenceAndDateAndStatutEnAttente(@Param("tenantId") Long tenantId, @Param("agence") String agence, @Param("date") String date);
 
-    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND agence = :agence AND DATE(date_transaction) = :date AND service = :service", nativeQuery = true)
+    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND supprime = 0 AND agence = :agence AND DATE(date_transaction) = :date AND service = :service", nativeQuery = true)
     Double sumFraisByAgenceAndDateAndService(@Param("tenantId") Long tenantId, @Param("agence") String agence, @Param("date") String date, @Param("service") String service);
 
-    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND agence = :agence AND DATE(date_transaction) = :date AND service = :service AND statut = 'EN_ATTENTE'", nativeQuery = true)
+    @Query(value = "SELECT SUM(frais) FROM trx_sf WHERE entreprise_id = :tenantId AND supprime = 0 AND agence = :agence AND DATE(date_transaction) = :date AND service = :service AND statut = 'EN_ATTENTE'", nativeQuery = true)
     Double sumFraisByAgenceAndDateAndServiceAndStatutEnAttente(@Param("tenantId") Long tenantId, @Param("agence") String agence, @Param("date") String date, @Param("service") String service);
     
     /**
@@ -120,7 +120,8 @@ public interface TrxSfRepository extends JpaRepository<TrxSfEntity, Long> {
             @Param("dateFin") LocalDateTime dateFin);
     
     /**
-     * Vérifier si une transaction existe déjà
+     * Vérifier si une transaction existe déjà. Compte aussi les lignes supprimées
+     * (corbeille, V50) : un réimport les considère comme des doublons.
      */
     @Query(value = "SELECT COUNT(*) FROM trx_sf WHERE entreprise_id = :tenantId AND id_transaction = :idTransaction AND agence = :agence AND DATE(date_transaction) = DATE(:dateTransaction)", nativeQuery = true)
     Long countByTransactionDetails(@Param("tenantId") Long tenantId, @Param("idTransaction") String idTransaction, @Param("agence") String agence, @Param("dateTransaction") String dateTransaction);
@@ -133,13 +134,13 @@ public interface TrxSfRepository extends JpaRepository<TrxSfEntity, Long> {
         INNER JOIN (
             SELECT id_transaction, agence, DATE(date_transaction) as transaction_date, COUNT(*) as count
             FROM trx_sf
-            WHERE entreprise_id = :tenantId
+            WHERE entreprise_id = :tenantId AND supprime = 0
             GROUP BY id_transaction, agence, DATE(date_transaction)
             HAVING COUNT(*) > 1
         ) t2 ON t1.id_transaction = t2.id_transaction 
             AND t1.agence = t2.agence 
             AND DATE(t1.date_transaction) = t2.transaction_date
-        WHERE t1.entreprise_id = :tenantId
+        WHERE t1.entreprise_id = :tenantId AND t1.supprime = 0
         ORDER BY t1.id_transaction, t1.date_transaction
         """, nativeQuery = true)
     List<TrxSfEntity> findDuplicates(@Param("tenantId") Long tenantId);
@@ -155,6 +156,7 @@ public interface TrxSfRepository extends JpaRepository<TrxSfEntity, Long> {
             AND DATE(t1.date_transaction) = DATE(t2.date_transaction)
             AND t1.id < t2.id
         WHERE t1.entreprise_id = :tenantId AND t2.entreprise_id = :tenantId
+            AND t1.supprime = 0 AND t2.supprime = 0
         """, nativeQuery = true)
     int removeDuplicates(@Param("tenantId") Long tenantId);
 }

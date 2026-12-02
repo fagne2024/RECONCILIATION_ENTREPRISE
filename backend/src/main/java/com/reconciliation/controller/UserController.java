@@ -133,7 +133,7 @@ public class UserController {
                 emailService.sendPasswordEmail(user.getEmail(), user.getUsername(), generatedPassword);
             } catch (Exception e) {
                 // Si l'envoi d'email échoue, on supprime l'utilisateur créé et on retourne une erreur
-                userRepository.deleteById(savedUser.getId());
+                userRepository.supprimerDefinitivement(savedUser.getId(), savedUser.getEntrepriseId());
                 return ResponseEntity.status(500).body(Map.of("error", "Erreur lors de l'envoi de l'email. L'utilisateur n'a pas été créé : " + e.getMessage()));
             }
             

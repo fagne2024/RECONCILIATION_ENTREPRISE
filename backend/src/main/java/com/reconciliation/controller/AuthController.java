@@ -176,7 +176,7 @@ public class AuthController {
             body.put("droits", droits);
         } else {
             List<ProfilPermissionEntity> droits = profil != null ? profilPermissionRepository.findAll().stream()
-                .filter(pp -> pp.getProfil().getId().equals(profil.getId()))
+                .filter(pp -> pp.getProfil() != null && pp.getProfil().getId().equals(profil.getId()))
                 .toList() : List.of();
             body.put("profil", profilNom);
             body.put("droits", droits.stream().map(pp -> Map.of(
@@ -334,7 +334,7 @@ public class AuthController {
             } else {
                 ProfilEntity profil = user.getProfil();
                 List<ProfilPermissionEntity> droits = profil != null ? profilPermissionRepository.findAll().stream()
-                    .filter(pp -> pp.getProfil().getId().equals(profil.getId()))
+                    .filter(pp -> pp.getProfil() != null && pp.getProfil().getId().equals(profil.getId()))
                     .toList() : List.of();
                 response.put("profil", profil != null ? profil.getNom() : null);
                 response.put("droits", droits.stream().map(pp -> Map.of(

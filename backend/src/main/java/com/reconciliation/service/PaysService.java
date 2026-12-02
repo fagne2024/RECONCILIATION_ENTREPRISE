@@ -30,6 +30,9 @@ public class PaysService {
     
     @Autowired
     private ProfilRepository profilRepository;
+
+    @Autowired
+    private com.reconciliation.repository.UserPaysRepository userPaysRepository;
     
     // CRUD pour Pays
     public List<PaysEntity> getAllPays() {
@@ -70,7 +73,15 @@ public class PaysService {
         throw new RuntimeException("Pays non trouvé avec l'ID: " + id);
     }
     
+    /**
+     * Suppression logique du pays (V50, restaurable depuis la corbeille). Ses
+     * rattachements aux profils (cascade JPA) et aux utilisateurs sont retirés :
+     * un rattachement vers un pays invisible casserait le cloisonnement par pays.
+     * Après restauration, le pays est à réattribuer.
+     */
+    @Transactional
     public void deletePays(Long id) {
+        userPaysRepository.deleteByPaysId(id);
         paysRepository.deleteById(id);
     }
     
@@ -103,7 +114,10 @@ public class PaysService {
     }
     
     public List<ProfilPaysEntity> getProfilsForPays(Long paysId) {
-        return profilPaysRepository.findByPaysId(paysId);
+        // Les rattachements d'un profil supprimé (corbeille) sont conservés pour sa restauration.
+        return profilPaysRepository.findByPaysId(paysId).stream()
+            .filter(pp -> pp.getProfil() != null)
+            .toList();
     }
     
     @Transactional

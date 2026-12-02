@@ -96,9 +96,8 @@ public class SuiviCompenseOpSaveService {
         if (!candidates.isEmpty()) {
             List<String> keys = new ArrayList<>(candidates.keySet());
             for (int i = 0; i < keys.size(); i += 1000) {
-                for (SuiviCompenseOpEntity ex : repository.findByDedupKeyIn(keys.subList(i, Math.min(i + 1000, keys.size())))) {
-                    known.add(ex.getDedupKey());
-                }
+                known.addAll(repository.findDedupKeysInclusSupprimees(
+                        com.reconciliation.tenant.TenantContext.get(), keys.subList(i, Math.min(i + 1000, keys.size()))));
             }
         }
         // Références déjà enregistrées : une même référence ne doit pas exister deux fois

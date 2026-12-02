@@ -200,18 +200,11 @@ public class AutoProcessingService {
             
             if (model.isPresent()) {
                 System.out.println("🔍 [DEBUG] Modèle trouvé: " + model.get().getName() + " (ID: " + model.get().getModelId() + ")");
-                try {
-                    // Supprimer les règles de traitement des colonnes associées
-                    System.out.println("🔍 [DEBUG] Suppression des règles de traitement...");
-                    columnProcessingRuleService.deleteRulesByModelId(model.get().getModelId());
-                    System.out.println("✅ [DEBUG] Règles de traitement supprimées");
-                } catch (Exception e) {
-                    // Log l'erreur mais continuer avec la suppression du modèle
-                    System.err.println("⚠️ [DEBUG] Erreur lors de la suppression des règles pour le modèle " + id + ": " + e.getMessage());
-                }
-                
-                System.out.println("🔍 [DEBUG] Suppression du modèle...");
-                autoProcessingModelRepository.delete(model.get());
+                // Suppression logique (V50) : les règles de colonnes sont conservées
+                // pour que la restauration depuis la corbeille rende le modèle complet.
+                autoProcessingModelRepository.supprimerLogiquement(model.get().getId(),
+                        com.reconciliation.tenant.TenantContext.get(),
+                        com.reconciliation.corbeille.SuppressionLogiqueListener.auteurCourant());
                 System.out.println("✅ [DEBUG] Modèle supprimé avec succès");
                 return true;
             } else {

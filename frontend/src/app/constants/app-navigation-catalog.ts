@@ -488,7 +488,8 @@ export const APP_NAVIGATION_CATALOG: AppNavigationGroup[] = [
       { key: 'param-modules', label: 'Module', labelKey: 'NAV.modules', route: '/modules', moduleName: 'Module', icon: 'fa-cube' },
       { key: 'param-permissions', label: 'Permission', labelKey: 'NAV.permissions', route: '/permissions', moduleName: 'Permission', icon: 'fa-key' },
       { key: 'param-logs', label: 'Log utilisateur', labelKey: 'NAV.userLog', route: '/log-utilisateur', moduleName: 'Log utilisateur', icon: 'fa-history' },
-      { key: 'param-2fa', label: 'Sécurité (2FA)', labelKey: 'NAV.security2fa', route: '/two-factor-auth', moduleName: 'Sécurité', adminOnly: true, icon: 'fa-shield-alt' }
+      { key: 'param-2fa', label: 'Sécurité (2FA)', labelKey: 'NAV.security2fa', route: '/two-factor-auth', moduleName: 'Sécurité', adminOnly: true, icon: 'fa-shield-alt' },
+      { key: 'param-corbeille', label: 'Corbeille', labelKey: 'NAV.trash', route: '/corbeille', moduleName: 'Profil', adminOnly: true, icon: 'fa-trash-alt' }
     ]
   },
   {

@@ -60,6 +60,9 @@ public class CompteService {
     private OperationRepository operationRepository;
 
     @Autowired
+    private com.reconciliation.repository.CompteRegroupementRepository compteRegroupementRepository;
+
+    @Autowired
     private CompteRegroupementService compteRegroupementService;
     
     @Autowired
@@ -160,6 +163,21 @@ public class CompteService {
     }
     
     /**
+     * Compte supprimé (corbeille) portant ce numéro, restauré : une création
+     * automatique le réutilise au lieu d'échouer sur le numéro unique.
+     */
+    @Transactional
+    public Optional<Compte> restaurerCompteSupprime(String numeroCompte) {
+        Long entrepriseId = com.reconciliation.tenant.TenantContext.get();
+        if (entrepriseId == null || numeroCompte == null
+                || compteRepository.restaurerParNumero(entrepriseId, numeroCompte) == 0) {
+            return Optional.empty();
+        }
+        logger.info("Compte {} restauré depuis la corbeille (création automatique)", numeroCompte);
+        return compteRepository.findByNumeroCompte(numeroCompte).map(this::convertToModel);
+    }
+
+    /**
      * Crée ou récupère un compte pour une combinaison agence+service
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
@@ -167,6 +185,7 @@ public class CompteService {
         String numeroCompte = agency + "_" + service;
         return compteRepository.findByNumeroCompte(numeroCompte)
                 .map(this::convertToModel)
+                .or(() -> restaurerCompteSupprime(numeroCompte))
                 .orElseGet(() -> {
                     // Créer un nouveau compte
                     Compte newCompte = new Compte();
@@ -198,6 +217,7 @@ public class CompteService {
     public Compte getOrCreateCompteByService(String service, String pays) {
         return compteRepository.findByNumeroCompte(service)
                 .map(this::convertToModel)
+                .or(() -> restaurerCompteSupprime(service))
                 .orElseGet(() -> {
                     // Créer un nouveau compte
                     Compte newCompte = new Compte();
@@ -311,6 +331,12 @@ public class CompteService {
                 List<OperationEntity> operationsLiees = operationRepository.findByCompteId(id);
                 if (!operationsLiees.isEmpty()) {
                     logger.warn("Impossible de supprimer le compte ID {} : {} opérations liées trouvées", id, operationsLiees.size());
+                    return false;
+                }
+                // Suppression logique (V50) : la contrainte de clé étrangère ne protège plus
+                // les regroupements ; un compte regroupé reste donc non supprimable.
+                if (compteRegroupementRepository.countByCompte(id) > 0) {
+                    logger.warn("Impossible de supprimer le compte ID {} : il fait partie d'un regroupement", id);
                     return false;
                 }
                 

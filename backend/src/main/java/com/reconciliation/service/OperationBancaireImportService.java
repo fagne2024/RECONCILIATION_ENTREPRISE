@@ -217,7 +217,7 @@ public class OperationBancaireImportService {
         }
         Set<String> knownKeys = new HashSet<>();
         for (List<String> paquet : DoublonImportLigne.paquets(keys, 1000)) {
-            for (OperationBancaireEntity ex : repository.findByDedupKeyIn(paquet)) knownKeys.add(ex.getDedupKey());
+            knownKeys.addAll(repository.findDedupKeysInclusSupprimees(com.reconciliation.tenant.TenantContext.get(), paquet));
         }
         Set<String> knownRefs = new HashSet<>();
         for (List<String> paquet : DoublonImportLigne.paquets(refs, 1000)) {

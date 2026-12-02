@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.*;
 
 /** Relevé : lignes déjà présentes en base proposées à l'utilisateur avant le chargement. */
@@ -34,9 +33,8 @@ class ReleveDoublonDetectionTest {
         ReleveBancaireEntity sansLibelle = ligne(null, 500);
         ReleveBancaireRepository repo = mock(ReleveBancaireRepository.class);
         when(repo.findAllLibelles()).thenReturn(List.of("Virement   reçu 42"));
-        ReleveBancaireEntity existante = new ReleveBancaireEntity();
-        existante.setDedupKey(sansLibelle.getDedupKey());
-        when(repo.findByDedupKeyIn(anySet())).thenReturn(List.of(existante));
+        when(repo.findDedupKeysInclusSupprimees(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(sansLibelle.getDedupKey()));
 
         Map<Integer, String> motifs = ReleveBancaireImportService.detecterDoublons(
                 List.of(ligne("VIREMENT RECU 42", 100), ligne("NOUVEAU", 200), sansLibelle), repo);

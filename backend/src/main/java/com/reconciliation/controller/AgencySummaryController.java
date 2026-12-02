@@ -684,6 +684,7 @@ public class AgencySummaryController {
         // 1. Créer le compte agence
         String agencyAccountNumber = summary.getAgency();
         Compte agencyCompte = compteService.getCompteByNumero(agencyAccountNumber)
+            .or(() -> compteService.restaurerCompteSupprime(agencyAccountNumber))
             .orElseGet(() -> {
                 // Si le compte d'agence n'existe pas, en créer un nouveau
                 Compte newCompte = new Compte();
@@ -698,6 +699,7 @@ public class AgencySummaryController {
         // 2. Créer le compte service
         String serviceAccountNumber = summary.getService();
         Compte serviceCompte = compteService.getCompteByNumero(serviceAccountNumber)
+            .or(() -> compteService.restaurerCompteSupprime(serviceAccountNumber))
             .orElseGet(() -> {
                 // Si le compte service n'existe pas, en créer un nouveau
                 Compte newCompte = new Compte();

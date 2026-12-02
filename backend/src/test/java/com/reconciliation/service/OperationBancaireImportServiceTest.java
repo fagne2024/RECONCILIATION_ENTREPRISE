@@ -234,7 +234,7 @@ class OperationBancaireImportServiceTest {
         when(repo.findByReferenceIn(anyCollection())).thenReturn(List.of(existante("ref-connue", "x")));
         String cleCompense = OperationBancaireImportService.operationDedupKey(null, "ONUF6873", "COMPENSATION_CLIENT",
                 java.time.LocalDate.of(2026, 11, 2).atStartOfDay(), 3000d);
-        when(repo.findByDedupKeyIn(anyCollection())).thenReturn(List.of(existante(null, cleCompense)));
+        when(repo.findDedupKeysInclusSupprimees(org.mockito.ArgumentMatchers.any(), anyCollection())).thenReturn(List.of(cleCompense));
         return repo;
     }
 

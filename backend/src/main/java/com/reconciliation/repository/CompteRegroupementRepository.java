@@ -50,4 +50,8 @@ public interface CompteRegroupementRepository extends JpaRepository<CompteRegrou
      * Trouve les relations de regroupement pour un compte consolidé
      */
     List<CompteRegroupementEntity> findByCompteRegroupeIdAndActifTrue(Long compteRegroupeId);
+
+    /** Nombre de regroupements (actifs ou non) où le compte apparaît, comme original ou comme consolidé. */
+    @Query("SELECT COUNT(cr) FROM CompteRegroupementEntity cr WHERE cr.compteOriginal.id = :compteId OR cr.compteRegroupe.id = :compteId")
+    long countByCompte(@Param("compteId") Long compteId);
 }

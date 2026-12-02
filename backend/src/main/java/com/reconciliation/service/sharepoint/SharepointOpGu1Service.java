@@ -1444,7 +1444,7 @@ public class SharepointOpGu1Service {
         try {
             rows = jdbcTemplate.queryForList(
                     "SELECT id, entreprise_id, heures_execution, last_auto_run_at, relance_minutes, relance_fin, complet_le "
-                            + "FROM sharepoint_opgu1_config WHERE enabled = 1 "
+                            + "FROM sharepoint_opgu1_config WHERE enabled = 1 AND supprime = 0 "
                             // Onglet partenaire du groupe transaction : vérifié par le job des onglets BO
                             + "AND NOT (groupe = 'TRANSACTION' AND COALESCE(role_fichiers, '') = 'PARTENAIRE')");
         } catch (DataAccessException e) {
@@ -1468,7 +1468,7 @@ public class SharepointOpGu1Service {
             int claimed;
             if (slot != null) {
                 claimed = jdbcTemplate.update(
-                        "UPDATE sharepoint_opgu1_config SET last_auto_run_at = ? WHERE id = ? AND enabled = 1 "
+                        "UPDATE sharepoint_opgu1_config SET last_auto_run_at = ? WHERE id = ? AND enabled = 1 AND supprime = 0 "
                                 + "AND (last_auto_run_at IS NULL OR last_auto_run_at < ?)",
                         Timestamp.valueOf(now), id, Timestamp.valueOf(slot));
             } else {
@@ -1481,7 +1481,7 @@ public class SharepointOpGu1Service {
                 relance = true;
                 // Réservation optimiste : personne n'a relancé depuis notre lecture
                 claimed = jdbcTemplate.update(
-                        "UPDATE sharepoint_opgu1_config SET last_auto_run_at = ? WHERE id = ? AND enabled = 1 "
+                        "UPDATE sharepoint_opgu1_config SET last_auto_run_at = ? WHERE id = ? AND enabled = 1 AND supprime = 0 "
                                 + "AND last_auto_run_at = ?",
                         Timestamp.valueOf(now), id, Timestamp.valueOf(last));
             }

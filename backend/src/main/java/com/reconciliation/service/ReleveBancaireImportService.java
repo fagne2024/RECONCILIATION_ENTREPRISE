@@ -247,7 +247,7 @@ public class ReleveBancaireImportService {
         for (var e : entities) if (e.getDedupKey() != null) keys.add(e.getDedupKey());
         Set<String> knownKeys = new HashSet<>();
         for (List<String> paquet : com.reconciliation.dto.DoublonImportLigne.paquets(keys, 1000)) {
-            for (var ex : repository.findByDedupKeyIn(new HashSet<>(paquet))) knownKeys.add(ex.getDedupKey());
+            knownKeys.addAll(repository.findDedupKeysInclusSupprimees(com.reconciliation.tenant.TenantContext.get(), paquet));
         }
         Set<String> knownLibelles = new HashSet<>();
         for (String lib : repository.findAllLibelles()) {

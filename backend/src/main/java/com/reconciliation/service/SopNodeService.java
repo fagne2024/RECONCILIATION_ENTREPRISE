@@ -394,6 +394,11 @@ public class SopNodeService {
         
         SopNodeEntity node = sopNodeRepository.findByNodeId(nodeId)
             .orElseThrow(() -> new IllegalArgumentException("Nœud avec nodeId '" + nodeId + "' non trouvé"));
+        // Suppression logique (V50) : une racine supprimée garderait son node_id et
+        // l'initialisation automatique ne pourrait plus la recréer.
+        if ("root".equals(node.getNodeId()) || TRX_ROOT_ID.equals(node.getNodeId())) {
+            throw new IllegalArgumentException("La racine des SOP ne peut pas être supprimée.");
+        }
         
         // Supprimer récursivement tous les enfants
         deleteNodeRecursive(node);

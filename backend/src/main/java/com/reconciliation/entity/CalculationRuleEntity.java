@@ -11,6 +11,9 @@ import jakarta.persistence.*;
 @jakarta.persistence.EntityListeners(com.reconciliation.tenant.TenantGuardEntityListener.class)
 @Table(name = "calculation_rule",
         uniqueConstraints = @UniqueConstraint(name = "uk_calculation_rule_code", columnNames = "code"))
+// Suppression logique (V50) : la ligne passe à supprime = 1 et reste restaurable depuis la corbeille (CorbeilleType).
+@org.hibernate.annotations.SQLDelete(sql = "UPDATE `calculation_rule` SET supprime = 1, supprime_le = NOW() WHERE id = ?")
+@org.hibernate.annotations.SQLRestriction("supprime = 0")
 public class CalculationRuleEntity {
 
     @Id

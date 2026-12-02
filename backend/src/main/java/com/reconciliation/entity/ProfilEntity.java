@@ -13,6 +13,9 @@ import com.reconciliation.entity.ProfilPermissionEntity;
     // Deux entreprises peuvent donc avoir chacune un profil « ADMINISTRATEUR ».
     uniqueConstraints = @UniqueConstraint(name = "uk_profil_tenant", columnNames = {"entreprise_id", "nom"})
 )
+// Suppression logique (V50) : la ligne passe à supprime = 1 et reste restaurable depuis la corbeille (CorbeilleType).
+@org.hibernate.annotations.SQLDelete(sql = "UPDATE `profil` SET supprime = 1, supprime_le = NOW() WHERE id = ?")
+@org.hibernate.annotations.SQLRestriction("supprime = 0")
 public class ProfilEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

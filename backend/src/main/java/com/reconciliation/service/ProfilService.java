@@ -5,7 +5,6 @@ import com.reconciliation.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import jakarta.persistence.EntityManager;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -30,10 +29,6 @@ public class ProfilService {
     private ModulePermissionRepository modulePermissionRepository;
     @Autowired
     private UserRepository userRepository;
-    @Autowired
-    private ProfilPaysRepository profilPaysRepository;
-    @Autowired
-    private EntityManager entityManager;
 
     // CRUD Profil
     public List<ProfilEntity> getAllProfils() { return profilRepository.findAll(); }
@@ -71,39 +66,10 @@ public class ProfilService {
             throw new RuntimeException(message);
         }
 
-        System.out.println("✅ Profil trouvé, suppression des dépendances associées...");
-
-        profilPermissionRepository.deleteByProfilId(id);
-        System.out.println("🗑️ Permissions du profil supprimées");
-
-        profilPaysRepository.deleteByProfilId(id);
-        System.out.println("🗑️ Associations pays du profil supprimées");
-
-        deleteProfilActionsIfTableExists(id);
-
+        // Suppression logique (V50) : droits, pays et actions du profil sont conservés
+        // pour qu'une restauration depuis la corbeille le rende intact.
         profilRepository.deleteById(id);
         System.out.println("✅ Profil supprimé avec succès: ID " + id);
-    }
-
-    private void deleteProfilActionsIfTableExists(Long profilId) {
-        if (!databaseTableExists("profil_action")) {
-            System.out.println("ℹ️ Table profil_action absente, aucune action à supprimer");
-            return;
-        }
-
-        int deletedActions = entityManager.createNativeQuery("DELETE FROM profil_action WHERE profil_id = :profilId")
-            .setParameter("profilId", profilId)
-            .executeUpdate();
-        System.out.println("🗑️ Suppression de " + deletedActions + " actions associées");
-    }
-
-    private boolean databaseTableExists(String tableName) {
-        Number count = (Number) entityManager.createNativeQuery(
-                "SELECT COUNT(*) FROM information_schema.tables " +
-                "WHERE table_schema = DATABASE() AND table_name = :tableName")
-            .setParameter("tableName", tableName)
-            .getSingleResult();
-        return count.longValue() > 0;
     }
 
     // Modules

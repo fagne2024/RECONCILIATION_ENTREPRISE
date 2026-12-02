@@ -249,6 +249,11 @@ public class GuideNodeService {
     public boolean deleteNode(String nodeId) {
         GuideNodeEntity node = guideNodeRepository.findByNodeId(nodeId)
             .orElseThrow(() -> new IllegalArgumentException("Guide avec nodeId '" + nodeId + "' non trouvé"));
+        // Suppression logique (V50) : une racine supprimée garderait son node_id et
+        // l'initialisation automatique ne pourrait plus la recréer.
+        if ("root".equals(node.getNodeId())) {
+            throw new IllegalArgumentException("La racine du guide ne peut pas être supprimée.");
+        }
         
         deleteNodeRecursive(node);
         return true;

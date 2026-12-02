@@ -217,7 +217,7 @@ public class PlatformEntrepriseService {
         List<Object[]> rows = em.createNativeQuery(
                 "SELECT u.username, u.email, p.nom, u.enabled FROM `user` u "
                     + "LEFT JOIN profil p ON p.id = u.profil_id "
-                    + "WHERE u.entreprise_id = :eid ORDER BY u.username")
+                    + "WHERE u.entreprise_id = :eid AND u.supprime = 0 ORDER BY u.username")
             .setParameter("eid", entrepriseId)
             .getResultList();
         List<EntrepriseUserRow> result = new ArrayList<>(rows.size());
@@ -346,7 +346,7 @@ public class PlatformEntrepriseService {
         List<Object[]> rows = em.createNativeQuery(
                 "SELECT u.username, u.email FROM `user` u "
                     + "JOIN profil p ON p.id = u.profil_id "
-                    + "WHERE u.entreprise_id = :eid "
+                    + "WHERE u.entreprise_id = :eid AND u.supprime = 0 AND p.supprime = 0 "
                     + "AND UPPER(p.nom) IN ('ADMIN', 'ADMINISTRATEUR') ORDER BY u.username")
             .setParameter("eid", entrepriseId)
             .setMaxResults(1)

@@ -101,6 +101,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- H2 (mode MySQL) : tests SQL natifs sans MySQL local, ex. CorbeilleServiceTest -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- AssertJ pour assertions fluides -->
         <dependency>
             <groupId>org.assertj</groupId>

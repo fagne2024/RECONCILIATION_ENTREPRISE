@@ -2,6 +2,7 @@ package com.reconciliation.repository;
 
 import com.reconciliation.entity.CompteEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -14,6 +15,17 @@ import java.util.Optional;
 public interface CompteRepository extends JpaRepository<CompteEntity, Long> {
     
     Optional<CompteEntity> findByNumeroCompte(String numeroCompte);
+
+    /**
+     * Restaure le compte supprimé (corbeille, V50) qui porte ce numéro. Sert aux
+     * créations automatiques de comptes (import d'opérations, résumés agences) :
+     * le numéro reste pris par la ligne supprimée, la recréer échouerait.
+     * Requête native : l'entreprise est explicite.
+     */
+    @Modifying
+    @Query(value = "UPDATE compte SET supprime = 0, supprime_le = NULL, supprime_par = NULL"
+            + " WHERE entreprise_id = :tenantId AND numero_compte = :numeroCompte AND supprime = 1", nativeQuery = true)
+    int restaurerParNumero(@Param("tenantId") Long tenantId, @Param("numeroCompte") String numeroCompte);
 
     /** Comptes de numéros donnés (déduction du pays des lignes du suivi compense OP). */
     List<CompteEntity> findByNumeroCompteIn(Collection<String> numeros);
