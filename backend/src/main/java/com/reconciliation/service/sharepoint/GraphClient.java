@@ -13,6 +13,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -214,8 +216,11 @@ public class GraphClient {
                 item.path("webUrl").asText(null));
     }
 
-    /** Télécharge le contenu d'un fichier. */
-    public byte[] download(Credentials c, SharepointLink.FileItem file) {
+    /**
+     * Télécharge le contenu d'un fichier dans un fichier temporaire, sans le garder en mémoire.
+     * L'appelant supprime le fichier rendu ({@link #deleteQuietly}).
+     */
+    public Path downloadToTemp(Credentials c, SharepointLink.FileItem file) {
         JsonNode item = getJson(c, GRAPH + "/drives/" + file.driveId() + "/items/" + file.itemId());
         long size = item.path("size").asLong(0);
         if (size > maxDownloadBytes) {
@@ -227,14 +232,42 @@ public class GraphClient {
                 ? HttpRequest.newBuilder(URI.create(downloadUrl)).timeout(Duration.ofMinutes(5)).GET().build()
                 : authorized(c, GRAPH + "/drives/" + file.driveId() + "/items/" + file.itemId() + "/content")
                         .timeout(Duration.ofMinutes(5)).GET().build();
-        HttpResponse<byte[]> resp = send(request, HttpResponse.BodyHandlers.ofByteArray());
-        if (resp.statusCode() / 100 != 2) {
-            throw new GraphException("Téléchargement impossible de " + file.name() + " (HTTP " + resp.statusCode() + ")");
+        Path tmp;
+        try {
+            tmp = Files.createTempFile("sharepoint-", suffix(file.name()));
+        } catch (IOException e) {
+            throw new GraphException("Fichier temporaire impossible à créer pour " + file.name() + ".");
         }
-        if (resp.body().length > maxDownloadBytes) {
-            throw new GraphException("Fichier trop volumineux : " + file.name());
+        boolean ok = false;
+        try {
+            HttpResponse<Path> resp = send(request, HttpResponse.BodyHandlers.ofFile(tmp));
+            if (resp.statusCode() / 100 != 2) {
+                throw new GraphException("Téléchargement impossible de " + file.name() + " (HTTP " + resp.statusCode() + ")");
+            }
+            if (Files.size(tmp) > maxDownloadBytes) {
+                throw new GraphException("Fichier trop volumineux : " + file.name());
+            }
+            ok = true;
+            return tmp;
+        } catch (IOException e) {
+            throw new GraphException("Lecture du fichier téléchargé impossible : " + file.name());
+        } finally {
+            if (!ok) deleteQuietly(tmp);
         }
-        return resp.body();
+    }
+
+    /** Supprime un fichier temporaire, sans erreur s'il n'existe plus. */
+    public static void deleteQuietly(Path p) {
+        if (p == null) return;
+        try {
+            Files.deleteIfExists(p);
+        } catch (IOException ignored) { }
+    }
+
+    private static String suffix(String name) {
+        int dot = name == null ? -1 : name.lastIndexOf('.');
+        String ext = dot < 0 ? "" : name.substring(dot).toLowerCase(java.util.Locale.ROOT);
+        return ext.matches("\\.[a-z0-9]{1,5}") ? ext : ".tmp";
     }
 
     // ------------------------------------------------------------------ Écriture (Sites.ReadWrite.All)
@@ -281,17 +314,23 @@ public class GraphClient {
         }
     }
 
-    /** Dépose (ou remplace) le fichier {@code name} dans le dossier {@code folder}. */
-    public DriveChild upload(Credentials c, DriveChild folder, String name, byte[] content) {
-        if (content.length > 240L * 1024 * 1024) {
-            throw new GraphException("Fichier trop volumineux pour le dépôt sur le drive (240 Mo au plus).");
+    /** Dépose (ou remplace) le fichier {@code name} dans le dossier {@code folder}, lu depuis {@code content} (envoi en flux). */
+    public DriveChild upload(Credentials c, DriveChild folder, String name, Path content) {
+        HttpRequest.BodyPublisher body;
+        try {
+            if (Files.size(content) > 240L * 1024 * 1024) {
+                throw new GraphException("Fichier trop volumineux pour le dépôt sur le drive (240 Mo au plus).");
+            }
+            body = HttpRequest.BodyPublishers.ofFile(content);
+        } catch (IOException e) {
+            throw new GraphException("Lecture du fichier à déposer impossible : " + name);
         }
         String url = GRAPH + "/drives/" + folder.driveId() + "/items/" + folder.itemId() + ":" + encodePath(name)
                 + ":/content?@microsoft.graph.conflictBehavior=replace";
         HttpRequest request = authorized(c, url)
                 .timeout(Duration.ofMinutes(10))
                 .header("Content-Type", "application/octet-stream")
-                .PUT(HttpRequest.BodyPublishers.ofByteArray(content))
+                .PUT(body)
                 .build();
         HttpResponse<String> resp = send(request, HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() / 100 != 2) {

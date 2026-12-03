@@ -5,9 +5,9 @@ import com.reconciliation.entity.SharepointSyncSourceEntity;
 import com.reconciliation.service.sharepoint.GraphClient;
 import com.reconciliation.service.sharepoint.SharepointOpGu1Service;
 import com.reconciliation.service.sharepoint.SharepointSyncService;
+import com.reconciliation.service.sharepoint.SharepointTaches;
 import com.reconciliation.service.sharepoint.SharepointSyncService.ConfigRequest;
 import com.reconciliation.service.sharepoint.SharepointSyncService.ConfigView;
-import com.reconciliation.service.sharepoint.SharepointSyncService.SourceReport;
 import com.reconciliation.service.sharepoint.SharepointSyncService.SourceRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +27,9 @@ import java.util.function.Supplier;
  * liens SharePoint scannés, lancement manuel et historique. Les lignes sont chargées dans le
  * suivi des compenses OP (module BANQUE, voir ApiModuleMapping). Réservé aux administrateurs
  * de l'entreprise.
+ *
+ * <p>Tests et lancements manuels s'exécutent en arrière-plan ({@link SharepointTaches}) : la
+ * réponse (202) porte la tâche, suivie par {@code GET /taches/{id}} jusqu'à son bilan.</p>
  */
 @RestController
 @RequestMapping("/api/configuration/sharepoint-sync")
@@ -36,12 +39,15 @@ public class SharepointSyncController {
     private final SharepointSyncService service;
     private final SharepointOpGu1Service opgu1;
     private final com.reconciliation.service.sharepoint.OpGu1MailNotifier mailNotifier;
+    private final SharepointTaches taches;
 
     public SharepointSyncController(SharepointSyncService service, SharepointOpGu1Service opgu1,
-                                    com.reconciliation.service.sharepoint.OpGu1MailNotifier mailNotifier) {
+                                    com.reconciliation.service.sharepoint.OpGu1MailNotifier mailNotifier,
+                                    SharepointTaches taches) {
         this.mailNotifier = mailNotifier;
         this.service = service;
         this.opgu1 = opgu1;
+        this.taches = taches;
     }
 
     @GetMapping
@@ -94,25 +100,37 @@ public class SharepointSyncController {
     @PostMapping("/sources/{id}/tester")
     public ResponseEntity<?> testSource(@PathVariable Long id,
                                         @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
-        return handle(() -> service.test(id, date));
+        return handle(() -> service.lancerTest(id, date, currentUser()), HttpStatus.ACCEPTED);
     }
 
     /** Lancement manuel d'un lien ; {@code date} (aaaa-mm-jj) = jour antérieur à traiter, sinon curseur normal. */
     @PostMapping("/sources/{id}/executer")
     public ResponseEntity<?> runSource(@PathVariable Long id,
                                        @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
-        return handle(() -> service.runNow(id, currentUser(), date));
+        return handle(() -> service.lancerExecution(id, currentUser(), date), HttpStatus.ACCEPTED);
     }
 
     /** Lance tous les liens actifs (même option {@code date}). */
     @PostMapping("/executer")
     public ResponseEntity<?> runAll(@RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
-        return handle(() -> service.runNow(null, currentUser(), date));
+        return handle(() -> service.lancerExecution(null, currentUser(), date), HttpStatus.ACCEPTED);
     }
 
     @GetMapping("/historique")
     public List<SharepointSyncRunEntity> history() {
         return service.history();
+    }
+
+    /** Tâches SharePoint récentes de l'entreprise (en file, en cours, terminées), sans leur bilan. */
+    @GetMapping("/taches")
+    public List<SharepointTaches.Vue> tasks() {
+        return taches.liste();
+    }
+
+    /** État d'une tâche ; une fois terminée, {@code resultat} porte le bilan (ou {@code erreur} l'échec). */
+    @GetMapping("/taches/{id}")
+    public ResponseEntity<?> task(@PathVariable String id) {
+        return handle(() -> taches.vue(id));
     }
 
     // ============================================ Onglets de chargement (OP GU1 et copies)
@@ -169,14 +187,14 @@ public class SharepointSyncController {
     @PostMapping("/opgu1/{id}/tester")
     public ResponseEntity<?> testOpGu1(@PathVariable Long id,
                                        @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
-        return handle(() -> opgu1.test(id, date));
+        return handle(() -> opgu1.lancerTest(id, date, currentUser()), HttpStatus.ACCEPTED);
     }
 
     /** Traite les fichiers du jour des pays pas encore chargés (opérations bancaires ou dossier surveillé). */
     @PostMapping("/opgu1/{id}/executer")
     public ResponseEntity<?> runOpGu1(@PathVariable Long id,
                                       @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
-        return handle(() -> opgu1.runNow(id, currentUser(), date));
+        return handle(() -> opgu1.lancerExecution(id, currentUser(), date), HttpStatus.ACCEPTED);
     }
 
     @GetMapping("/opgu1/{id}/historique")

@@ -10,18 +10,16 @@ import com.reconciliation.service.SuiviCompenseOpImportService;
 import com.reconciliation.service.SuiviCompenseOpSaveService;
 import com.reconciliation.tenant.TenantContext;
 import com.reconciliation.util.HeuresLancement;
-import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,8 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
@@ -48,6 +44,10 @@ import java.util.regex.Pattern;
  * <p>Le job vérifie chaque minute si une heure de lancement configurée est passée ; la
  * colonne {@code last_auto_run_at} est réservée par un UPDATE conditionnel, de sorte qu'une
  * seule instance (dev / prod sur la même base) lance un créneau donné.</p>
+ *
+ * <p>Lancements planifiés et manuels passent par la file {@link SharepointTaches} (un classeur à la
+ * fois, en arrière-plan) ; seules les feuilles client / fournisseur du classeur sont lues, en flux
+ * ({@link ClasseurLeger}).</p>
  */
 @Service
 @Slf4j
@@ -66,16 +66,11 @@ public class SharepointSyncService {
     private final GraphClient graph;
     private final SecretCipher cipher;
     private final JdbcTemplate jdbcTemplate;
+    private final SharepointTaches taches;
     private final boolean schedulerEnabled;
 
-    /** Entreprises dont une synchronisation est en cours sur cette instance. */
+    /** Entreprises dont une synchronisation est en file ou en cours sur cette instance. */
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
-    /** Exécution des lancements planifiés hors du thread du planificateur (partagé avec d'autres tâches). */
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "sharepoint-sync");
-        t.setDaemon(true);
-        return t;
-    });
 
     public SharepointSyncService(SharepointSyncConfigRepository configRepository,
                                  SharepointSyncSourceRepository sourceRepository,
@@ -85,6 +80,7 @@ public class SharepointSyncService {
                                  GraphClient graph,
                                  SecretCipher cipher,
                                  JdbcTemplate jdbcTemplate,
+                                 SharepointTaches taches,
                                  @Value("${sharepoint.sync.scheduler-enabled:true}") boolean schedulerEnabled) {
         this.configRepository = configRepository;
         this.sourceRepository = sourceRepository;
@@ -94,12 +90,8 @@ public class SharepointSyncService {
         this.graph = graph;
         this.cipher = cipher;
         this.jdbcTemplate = jdbcTemplate;
+        this.taches = taches;
         this.schedulerEnabled = schedulerEnabled;
-    }
-
-    @PreDestroy
-    void shutdown() {
-        executor.shutdownNow();
     }
 
     // ================================================================ DTO
@@ -264,15 +256,18 @@ public class SharepointSyncService {
     // ============================================================ Exécution
 
     /**
-     * Test à blanc d'un lien : dernier fichier trouvé et lignes qui seraient chargées, sans rien enregistrer.
+     * Test à blanc d'un lien, en arrière-plan : dernier fichier trouvé et lignes qui seraient
+     * chargées, sans rien enregistrer. Le bilan ({@link SourceReport}) est le résultat de la tâche.
      *
      * @param day jour antérieur à traiter (null ou aujourd'hui : fonctionnement normal par curseur)
      */
-    public SourceReport test(Long sourceId, LocalDate day) {
+    public SharepointTaches.Vue lancerTest(Long sourceId, LocalDate day, String username) {
         LocalDate jour = pastDay(day);
         SharepointSyncSourceEntity s = sourceRepository.findById(sourceId)
                 .orElseThrow(() -> new java.util.NoSuchElementException("Lien introuvable."));
-        return processSource(s, credentials(), true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, jour);
+        GraphClient.Credentials creds = credentials();
+        return taches.soumettre("Test « " + s.getLibelle() + " »", username,
+                () -> processSource(s, creds, true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, jour));
     }
 
     /** Jour choisi pour un lancement manuel : null s'il est absent ou s'il s'agit d'aujourd'hui ; jamais dans le futur. */
@@ -284,13 +279,14 @@ public class SharepointSyncService {
     }
 
     /**
-     * Lancement manuel (tous les liens actifs, ou un seul lien même désactivé).
+     * Lancement manuel en arrière-plan (tous les liens actifs, ou un seul lien même désactivé). Le
+     * résultat de la tâche est la liste des bilans ({@link SourceReport}).
      *
      * @param day jour antérieur à traiter : classeur du mois de ce jour, lignes datées de ce jour,
      *            curseur inchangé (null ou aujourd'hui : fonctionnement normal par curseur)
-     * @throws IllegalStateException si une synchronisation est déjà en cours pour l'entreprise
+     * @throws IllegalStateException si une synchronisation est déjà en file ou en cours pour l'entreprise
      */
-    public List<SourceReport> runNow(Long sourceId, String username, LocalDate day) {
+    public SharepointTaches.Vue lancerExecution(Long sourceId, String username, LocalDate day) {
         LocalDate jour = pastDay(day);
         Long entrepriseId = TenantContext.get();
         if (!running.add(entrepriseId)) {
@@ -303,13 +299,22 @@ public class SharepointSyncService {
                     : List.of(sourceRepository.findById(sourceId)
                             .orElseThrow(() -> new java.util.NoSuchElementException("Lien introuvable.")));
             if (sources.isEmpty()) throw new IllegalArgumentException("Aucun lien actif à synchroniser.");
-            List<SourceReport> reports = new ArrayList<>();
-            for (SharepointSyncSourceEntity s : sources) {
-                reports.add(processSource(s, creds, false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, jour));
-            }
-            return reports;
-        } finally {
+            String libelle = sourceId == null ? "Synchronisation de tous les liens"
+                    : "Synchronisation « " + sources.get(0).getLibelle() + " »";
+            return taches.soumettre(libelle, username, () -> {
+                try {
+                    List<SourceReport> reports = new ArrayList<>();
+                    for (SharepointSyncSourceEntity s : sources) {
+                        reports.add(processSource(s, creds, false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, jour));
+                    }
+                    return reports;
+                } finally {
+                    running.remove(entrepriseId);
+                }
+            });
+        } catch (RuntimeException e) {
             running.remove(entrepriseId);
+            throw e;
         }
     }
 
@@ -368,11 +373,27 @@ public class SharepointSyncService {
             mois = month.toString();
             boolean newFile = !latest.itemId().equals(s.getLastFileId());
 
-            byte[] content = graph.download(creds, latest);
-            try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(content))) {
-                sheets.add(processSheet(wb, s, true, newFile, month, day, latest.name(), dryRun));
-                sheets.add(processSheet(wb, s, false, newFile, month, day, latest.name(), dryRun));
-            }
+            String wantedClient = defaultIfBlank(s.getSheetClient(), DEFAULT_SHEET_CLIENT);
+            String wantedFournisseur = defaultIfBlank(s.getSheetFournisseur(), DEFAULT_SHEET_FOURNISSEUR);
+            String fichier = latest.name();
+            // Un classeur à la fois en mémoire ; seules les deux feuilles utiles sont lues
+            sheets.addAll(taches.garde(null, () -> {
+                Path tmp = graph.downloadToTemp(creds, latest);
+                try (ClasseurLeger classeur = ClasseurLeger.ouvrir(tmp, noms -> {
+                    List<String> voulues = new ArrayList<>();
+                    String c = chooseSheet(noms, wantedClient);
+                    String f = chooseSheet(noms, wantedFournisseur);
+                    if (c != null) voulues.add(c);
+                    if (f != null) voulues.add(f);
+                    return voulues;
+                })) {
+                    Workbook wb = classeur.classeur();
+                    return List.of(processSheet(wb, s, true, newFile, month, day, fichier, dryRun),
+                            processSheet(wb, s, false, newFile, month, day, fichier, dryRun));
+                } finally {
+                    GraphClient.deleteQuietly(tmp);
+                }
+            }));
             // Jour antérieur : le curseur du lancement normal (dernier fichier, dernières lignes) est conservé.
             if (!dryRun && day == null) {
                 s.setLastFileId(latest.itemId());
@@ -460,6 +481,19 @@ public class SharepointSyncService {
         }
         return new SheetReport(wanted, sheet.getSheetName(), sel.examined(), sel.toLoad().size(), saved, duplicates,
                 sel.horsMois(), sel.incompletes(), sel.cursorReset(), null);
+    }
+
+    /** Nom de la feuille retenue parmi {@code names}, selon la même règle que {@link #findSheet}. */
+    static String chooseSheet(List<String> names, String wanted) {
+        String w = SharepointLink.normalize(wanted);
+        if (w.isEmpty()) return null;
+        String contains = null;
+        for (String name : names) {
+            String n = SharepointLink.normalize(name);
+            if (n.equals(w)) return name;
+            if (contains == null && n.contains(w)) contains = name;
+        }
+        return contains;
     }
 
     /** Feuille de même nom (casse, accents et ponctuation ignorés), sinon première feuille qui le contient. */
@@ -552,13 +586,14 @@ public class SharepointSyncService {
                     Timestamp.valueOf(now), entrepriseId, Timestamp.valueOf(slot));
             if (claimed != 1) continue;
             log.info("Synchronisation SharePoint : lancement planifié {} pour l'entreprise {}", slot.toLocalTime(), entrepriseId);
-            executor.submit(() -> {
-                try {
-                    TenantContext.runAs(entrepriseId, this::runScheduled);
-                } catch (Exception e) {
-                    log.error("Synchronisation SharePoint (entreprise {}) : {}", entrepriseId, e.getMessage(), e);
-                }
-            });
+            try {
+                taches.soumettre(entrepriseId, "Synchronisation planifiée " + slot.toLocalTime(), "job planifié", () -> {
+                    runScheduled();
+                    return null;
+                });
+            } catch (IllegalStateException e) {
+                log.warn("Synchronisation SharePoint (entreprise {}) : {}", entrepriseId, e.getMessage());
+            }
         }
     }
 

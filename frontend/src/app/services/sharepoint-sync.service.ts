@@ -1,6 +1,29 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Observable, timer } from 'rxjs';
+import { filter, map, retry, switchMap, take } from 'rxjs/operators';
+
+/**
+ * Tâche SharePoint exécutée en arrière-plan par le serveur (backend SharepointTaches) : les tests
+ * et lancements manuels répondent tout de suite avec la tâche, dont on suit l'état jusqu'au bilan.
+ */
+export interface SharepointTache<T = unknown> {
+  id: string;
+  libelle: string;
+  etat: 'EN_ATTENTE' | 'EN_COURS' | 'TERMINEE' | 'ERREUR';
+  utilisateur: string | null;
+  creeLe: string;
+  debut: string | null;
+  fin: string | null;
+  /** Tâches à passer avant celle-ci (file d'attente). */
+  devant: number;
+  resultat: T | null;
+  erreur: string | null;
+  statutErreur: number;
+}
+
+/** Intervalle de consultation de l'état d'une tâche. */
+const SUIVI_TACHE_MS = 3000;
 
 /** Configuration > Synchronisation SharePoint (backend SharepointSyncController). */
 export interface SharepointSyncConfig {
@@ -277,17 +300,48 @@ export class SharepointSyncService {
   /** {@code date} (aaaa-mm-jj) = jour antérieur traité (classeur du mois, lignes de ce jour) ; sinon curseur normal. */
   testSource(id: number, date?: string | null): Observable<SharepointSourceReport> {
     const params = date ? { date } : undefined;
-    return this.http.post<SharepointSourceReport>(`${this.apiUrl}/sources/${id}/tester`, {}, { params });
+    return this.suivre<SharepointSourceReport>(
+      this.http.post<SharepointTache>(`${this.apiUrl}/sources/${id}/tester`, {}, { params }));
   }
 
   runSource(id: number, date?: string | null): Observable<SharepointSourceReport[]> {
     const params = date ? { date } : undefined;
-    return this.http.post<SharepointSourceReport[]>(`${this.apiUrl}/sources/${id}/executer`, {}, { params });
+    return this.suivre<SharepointSourceReport[]>(
+      this.http.post<SharepointTache>(`${this.apiUrl}/sources/${id}/executer`, {}, { params }));
   }
 
   runAll(date?: string | null): Observable<SharepointSourceReport[]> {
     const params = date ? { date } : undefined;
-    return this.http.post<SharepointSourceReport[]>(`${this.apiUrl}/executer`, {}, { params });
+    return this.suivre<SharepointSourceReport[]>(
+      this.http.post<SharepointTache>(`${this.apiUrl}/executer`, {}, { params }));
+  }
+
+  /** Tâches SharePoint récentes de l'entreprise (sans leur bilan). */
+  tasks(): Observable<SharepointTache[]> {
+    return this.http.get<SharepointTache[]>(`${this.apiUrl}/taches`);
+  }
+
+  task<T>(id: string): Observable<SharepointTache<T>> {
+    return this.http.get<SharepointTache<T>>(`${this.apiUrl}/taches/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * Suit une tâche lancée jusqu'à sa fin et rend son bilan ; un échec est rendu comme une erreur HTTP
+   * ({@code error.error} = message), comme avant le passage en arrière-plan. Quitter l'écran arrête
+   * le suivi, pas la tâche (son bilan arrive dans l'historique).
+   */
+  private suivre<T>(lancement: Observable<SharepointTache>): Observable<T> {
+    return lancement.pipe(
+      switchMap(tache => timer(0, SUIVI_TACHE_MS).pipe(
+        switchMap(() => this.task<T>(tache.id).pipe(retry({ count: 3, delay: SUIVI_TACHE_MS }))),
+        filter(t => t.etat === 'TERMINEE' || t.etat === 'ERREUR'),
+        take(1))),
+      map(t => {
+        if (t.etat === 'ERREUR') {
+          throw new HttpErrorResponse({ status: t.statutErreur || 500, error: { error: t.erreur } });
+        }
+        return t.resultat as T;
+      }));
   }
 
   history(): Observable<SharepointSyncRun[]> {
@@ -332,13 +386,15 @@ export class SharepointSyncService {
   /** Test à blanc ; {@code date} (aaaa-mm-jj) = jour traité, aujourd'hui par défaut. */
   testOpGu1(id: number, date?: string | null): Observable<SharepointOpGu1RunReport> {
     const params = date ? { date } : undefined;
-    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/tester`, {}, { params });
+    return this.suivre<SharepointOpGu1RunReport>(
+      this.http.post<SharepointTache>(`${this.apiUrl}/opgu1/${id}/tester`, {}, { params }));
   }
 
   /** Lancement manuel ; {@code date} (aaaa-mm-jj) = jour traité, aujourd'hui par défaut. */
   runOpGu1(id: number, date?: string | null): Observable<SharepointOpGu1RunReport> {
     const params = date ? { date } : undefined;
-    return this.http.post<SharepointOpGu1RunReport>(`${this.apiUrl}/opgu1/${id}/executer`, {}, { params });
+    return this.suivre<SharepointOpGu1RunReport>(
+      this.http.post<SharepointTache>(`${this.apiUrl}/opgu1/${id}/executer`, {}, { params }));
   }
 
   opGu1History(id: number): Observable<SharepointSyncRun[]> {

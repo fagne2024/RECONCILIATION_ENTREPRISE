@@ -21,17 +21,13 @@ import com.reconciliation.service.bigquery.BigQueryReconciliationService;
 import com.reconciliation.tenant.TenantContext;
 import com.reconciliation.util.CountryNormalizationUtil;
 import com.reconciliation.util.HeuresLancement;
-import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,8 +46,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
@@ -77,6 +71,10 @@ import java.util.regex.Pattern;
  * les fichiers d'une date antérieure pas encore chargée pour un pays sont traités à leur tour. Le job lance chaque onglet aux heures configurées, puis le relance toutes les
  * N minutes jusqu'à l'heure de fin tant qu'un pays manque ({@link RelancePlanning}). Les créneaux sont
  * réservés par un UPDATE conditionnel sur {@code last_auto_run_at} (une seule instance).</p>
+ *
+ * <p>Lancements planifiés et manuels passent par la file {@link SharepointTaches} (arrière-plan, un
+ * classeur à la fois) ; les fichiers sont téléchargés sur disque et seule leur première feuille est
+ * lue, en flux ({@link ClasseurLeger}).</p>
  */
 @Service
 @Slf4j
@@ -139,20 +137,19 @@ public class SharepointOpGu1Service {
     private final OpGu1MailNotifier mailNotifier;
     private final SecretCipher cipher;
     private final JdbcTemplate jdbcTemplate;
+    private final SharepointTaches taches;
     private final boolean schedulerEnabled;
+
+    /** Attente au plus d'une lecture interactive (Lanceur) quand une synchronisation lit un classeur. */
+    private static final java.time.Duration ATTENTE_LECTURE = java.time.Duration.ofMinutes(3);
 
     /** Fichiers du drive proposés au Lanceur (jeton → élément), pour ne servir que des fichiers listés. */
     private final Map<String, Jeton> jetons = new ConcurrentHashMap<>();
 
     private record Jeton(Long entrepriseId, GraphClient.DriveChild item, String nom, java.time.Instant expire) {}
 
-    /** Onglets (id de configuration) en cours de traitement. */
+    /** Onglets (id de configuration) en file ou en cours de traitement. */
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "sharepoint-opgu1");
-        t.setDaemon(true);
-        return t;
-    });
 
     public SharepointOpGu1Service(SharepointOpGu1ConfigRepository configRepository,
                                   SharepointOpGu1ChargementRepository chargementRepository,
@@ -168,6 +165,7 @@ public class SharepointOpGu1Service {
                                   OpGu1MailNotifier mailNotifier,
                                   SecretCipher cipher,
                                   JdbcTemplate jdbcTemplate,
+                                  SharepointTaches taches,
                                   @Value("${sharepoint.sync.scheduler-enabled:true}") boolean schedulerEnabled) {
         this.configRepository = configRepository;
         this.chargementRepository = chargementRepository;
@@ -183,12 +181,8 @@ public class SharepointOpGu1Service {
         this.mailNotifier = mailNotifier;
         this.cipher = cipher;
         this.jdbcTemplate = jdbcTemplate;
+        this.taches = taches;
         this.schedulerEnabled = schedulerEnabled;
-    }
-
-    @PreDestroy
-    void shutdown() {
-        executor.shutdownNow();
     }
 
     // ================================================================ DTO
@@ -464,10 +458,11 @@ public class SharepointOpGu1Service {
      * Range un fichier traité dans l'arborescence de l'onglet (dossiers créés s'ils manquent) :
      * BO : dossier › pays › mois › environnement › fichier ; partenaire : dossier › pays › service ›
      * environnement › mois › fichier. Le nom porte la date (ajoutée sinon), pour être repris par la
-     * synchronisation. Un fichier de même nom est remplacé.
+     * synchronisation. Un fichier de même nom est remplacé. Le contenu est envoyé en flux depuis
+     * {@code content} (fichier temporaire de l'appelant).
      */
     public DriveSaveResult saveToDrive(Long configId, String pays, String service, String env, LocalDate date,
-                                       String fileName, byte[] content) {
+                                       String fileName, Path content) {
         SharepointOpGu1ConfigEntity c = require(configId);
         if (!isTransaction(c)) throw new IllegalArgumentException("Cet onglet n'est pas un onglet « Modèles transaction ».");
         if (c.getFolderUrl() == null) throw new IllegalArgumentException("Lien du site ou du dossier non renseigné pour « " + c.getLibelle() + " ».");
@@ -480,7 +475,7 @@ public class SharepointOpGu1Service {
         if (partenaire && svc == null) throw new IllegalArgumentException("Choisissez le service (ex. AIRTELGA).");
         String environnement = trimToNull(env);
         if (date == null) throw new IllegalArgumentException("Choisissez la date du fichier.");
-        if (content == null || content.length == 0) throw new IllegalArgumentException("Fichier vide.");
+        if (content == null || sizeOf(content) == 0) throw new IllegalArgumentException("Fichier vide.");
         String nom = driveFileName(fileName, date);
         for (String part : new String[]{svc, environnement}) {
             if (part != null && (part.length() > 100 || part.matches(".*[\\\\/:*?\"<>|#%].*"))) {
@@ -522,6 +517,14 @@ public class SharepointOpGu1Service {
         return new DriveSaveResult(String.join(" › ", chemin), nom, depose.webUrl());
     }
 
+    private static long sizeOf(Path p) {
+        try {
+            return Files.size(p);
+        } catch (java.io.IOException e) {
+            return 0;
+        }
+    }
+
     /** Nom du fichier sur le drive : caractères sûrs, date ajoutée ({@code _AAAAMMJJ}) si le nom ne la porte pas. */
     static String driveFileName(String fileName, LocalDate date) {
         String name = trimToNull(fileName) == null ? "fichier.csv" : fileName.trim();
@@ -553,15 +556,17 @@ public class SharepointOpGu1Service {
 
     // ============================================================ Exécution
 
-    /** Test à blanc : fichiers du jour trouvés et lignes retenues par le modèle, sans rien charger. */
-    public RunReport test(Long id) {
-        return test(id, null);
-    }
-
-    /** Test à blanc pour une date choisie (null = aujourd'hui), avec le rattrapage avant cette date. */
-    public RunReport test(Long id, LocalDate date) {
+    /**
+     * Test à blanc en arrière-plan pour une date choisie (null = aujourd'hui), avec le rattrapage
+     * avant cette date : fichiers trouvés et lignes retenues par le modèle, rien n'est chargé. Le
+     * bilan ({@link RunReport}) est le résultat de la tâche.
+     */
+    public SharepointTaches.Vue lancerTest(Long id, LocalDate date, String username) {
+        LocalDate day = jourChoisi(date);
         SharepointOpGu1ConfigEntity c = require(id);
-        return process(c, credentials(), true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, jourChoisi(date));
+        GraphClient.Credentials creds = credentials();
+        return taches.soumettre("Test « " + c.getLibelle() + " »", username,
+                () -> process(c, creds, true, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, null, day));
     }
 
     /** Date choisie à l'écran : aujourd'hui par défaut, jamais dans le futur. */
@@ -573,25 +578,30 @@ public class SharepointOpGu1Service {
     }
 
     /**
-     * Lancement manuel (les pays déjà chargés aujourd'hui sont passés).
+     * Lancement manuel en arrière-plan pour une date choisie (null = aujourd'hui), avec le rattrapage
+     * avant cette date ; les pays déjà chargés sont passés. Le bilan ({@link RunReport}) est le
+     * résultat de la tâche.
      *
-     * @throws IllegalStateException si l'onglet est déjà en cours de traitement
+     * @throws IllegalStateException si l'onglet est déjà en file ou en cours de traitement
      */
-    public RunReport runNow(Long id, String username) {
-        return runNow(id, username, null);
-    }
-
-    /** Lancement manuel pour une date choisie (null = aujourd'hui), avec le rattrapage avant cette date. */
-    public RunReport runNow(Long id, String username, LocalDate date) {
+    public SharepointTaches.Vue lancerExecution(Long id, String username, LocalDate date) {
         LocalDate day = jourChoisi(date);
         SharepointOpGu1ConfigEntity c = require(id);
         if (!running.add(c.getId())) {
             throw new IllegalStateException("Un chargement est déjà en cours pour cet onglet, réessayez dans quelques instants.");
         }
         try {
-            return process(c, credentials(), false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, day);
-        } finally {
+            GraphClient.Credentials creds = credentials();
+            return taches.soumettre("Chargement « " + c.getLibelle() + " »", username, () -> {
+                try {
+                    return process(c, creds, false, SharepointSyncRunEntity.DECLENCHEUR_MANUEL, username, day);
+                } finally {
+                    running.remove(c.getId());
+                }
+            });
+        } catch (RuntimeException e) {
             running.remove(c.getId());
+            throw e;
         }
     }
 
@@ -968,11 +978,15 @@ public class SharepointOpGu1Service {
         int read = 0;
         int kept = 0;
         try {
-            byte[] content = graph.download(ctx.creds(), file.asFile());
-            OpModelPipeline.Table table;
-            try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
-                table = OpModelPipeline.readFirstSheet(wb, ctx.expected());
-            }
+            // Un classeur à la fois en mémoire ; seule la première feuille est lue
+            OpModelPipeline.Table table = taches.garde(null, () -> {
+                java.nio.file.Path tmp = graph.downloadToTemp(ctx.creds(), file.asFile());
+                try (ClasseurLeger classeur = ClasseurLeger.premiereFeuille(tmp)) {
+                    return OpModelPipeline.readFirstSheet(classeur.classeur(), ctx.expected());
+                } finally {
+                    GraphClient.deleteQuietly(tmp);
+                }
+            });
             read = table.rows().size();
             table = OpModelPipeline.normalize(table, ctx.equivalences());
             List<Map<String, Object>> rows = OpModelPipeline.applyRowFilters(table.rows(), ctx.filters());
@@ -1188,15 +1202,31 @@ public class SharepointOpGu1Service {
         jetons.entrySet().removeIf(e -> e.getValue().expire().isBefore(now));
     }
 
-    /** Contenu CSV d'un fichier du drive (classeur : première feuille convertie en CSV « ; »). */
+    /**
+     * Contenu CSV d'un fichier du drive (classeur : première feuille convertie en CSV « ; »). Lecture
+     * interactive (Lanceur) : attend au plus {@link #ATTENTE_LECTURE} qu'une synchronisation libère la
+     * mémoire réservée aux classeurs SharePoint.
+     */
     private String toCsv(GraphClient.Credentials creds, GraphClient.DriveChild file) throws java.io.IOException {
-        byte[] content = graph.download(creds, file.asFile());
-        if (isCsv(file.name())) {
-            String s = new String(content, StandardCharsets.UTF_8);
-            return s.startsWith("\uFEFF") ? s.substring(1) : s;
-        }
-        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
-            return BigQueryReconciliationService.sheetToCsv(wb);
+        try {
+            return taches.garde(ATTENTE_LECTURE, () -> {
+                Path tmp = graph.downloadToTemp(creds, file.asFile());
+                try {
+                    if (isCsv(file.name())) {
+                        String s = new String(Files.readAllBytes(tmp), StandardCharsets.UTF_8);
+                        return s.startsWith("\uFEFF") ? s.substring(1) : s;
+                    }
+                    try (ClasseurLeger classeur = ClasseurLeger.premiereFeuille(tmp)) {
+                        return BigQueryReconciliationService.sheetToCsv(classeur.classeur());
+                    }
+                } finally {
+                    GraphClient.deleteQuietly(tmp);
+                }
+            });
+        } catch (java.io.IOException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new java.io.IOException(e.getMessage(), e);
         }
     }
 
@@ -1489,13 +1519,15 @@ public class SharepointOpGu1Service {
             final boolean isRelance = relance;
             log.info("Chargement SharePoint : {} de l'onglet {} (entreprise {})",
                     isRelance ? "relance" : "lancement planifié " + slot.toLocalTime(), id, entrepriseId);
-            executor.submit(() -> {
-                try {
-                    TenantContext.runAs(entrepriseId, () -> runScheduled(id, isRelance));
-                } catch (Exception e) {
-                    log.error("Chargement SharePoint (onglet {}) : {}", id, e.getMessage(), e);
-                }
-            });
+            try {
+                taches.soumettre(entrepriseId, (isRelance ? "Relance" : "Chargement planifié") + " de l'onglet " + id,
+                        "job planifié", () -> {
+                            runScheduled(id, isRelance);
+                            return null;
+                        });
+            } catch (IllegalStateException e) {
+                log.warn("Chargement SharePoint (onglet {}) : {}", id, e.getMessage());
+            }
         }
     }
 

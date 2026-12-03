@@ -41,15 +41,21 @@ public class TraitementDriveController {
                                   @RequestParam(value = "env", required = false) String env,
                                   @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                                   @RequestParam("file") MultipartFile file) {
+        // Fichier recopié sur disque puis envoyé en flux : il ne passe pas en mémoire
+        java.nio.file.Path tmp = null;
         try {
+            tmp = java.nio.file.Files.createTempFile("drive-depot-", ".tmp");
+            file.transferTo(tmp);
             return ResponseEntity.ok(service.saveToDrive(destination, pays, serviceName, env, date,
-                    file.getOriginalFilename(), file.getBytes()));
+                    file.getOriginalFilename(), tmp));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException | GraphClient.GraphException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IOException e) {
             return ResponseEntity.badRequest().body(Map.of("error", "Lecture du fichier impossible."));
+        } finally {
+            GraphClient.deleteQuietly(tmp);
         }
     }
 }
