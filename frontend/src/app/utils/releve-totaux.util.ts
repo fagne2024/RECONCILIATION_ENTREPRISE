@@ -22,6 +22,36 @@ export function normalizeTypeDecalage(v: string | null | undefined): TypeDecalag
   return (TYPES_DECALAGE as string[]).includes(t) ? (t as TypeDecalage) : undefined;
 }
 
+/** Écart du Résumé écarts BO candidat à la déduction d'une ligne d'écarts du rapport. */
+export interface EcartDeductible {
+  /** Plateforme : BO ou PARTENAIRE. */
+  env?: string | null;
+  typeDecalage?: string | null;
+  token?: string | null;
+  statut?: string | null;
+}
+
+/**
+ * Un écart J+1 / J-1 enregistré se déduit des écarts de la ligne du jour (même date, service,
+ * pays et ENV) seulement s'il est :
+ * - un décalage (J+1 ou J-1) de la plateforme demandée (Partenaire déduit les écarts
+ *   Partenaire, BO les écarts BO), saisi sur cette même plateforme ;
+ * - non résolu : un écart lié (jeton LINK-…, statut OK) est déjà soldé et ne déduit rien.
+ */
+export function estDecalageDeductible(ecart: EcartDeductible, plateforme: 'BO' | 'PARTENAIRE'): boolean {
+  const type = normalizeTypeDecalage(ecart.typeDecalage);
+  if (type !== `JM1_${plateforme}` && type !== `JP1_${plateforme}`) {
+    return false;
+  }
+  if ((ecart.env || '').trim().toUpperCase() !== plateforme) {
+    return false;
+  }
+  if ((ecart.token || '').trim() !== '') {
+    return false;
+  }
+  return (ecart.statut || '').trim().toUpperCase() !== 'OK';
+}
+
 /** Ligne du Résumé écarts BO (ecart_bo_summary) utilisée par le relevé. */
 export interface ReleveEcartLigne {
   id?: number | null;

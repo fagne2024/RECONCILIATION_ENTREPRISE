@@ -1,4 +1,5 @@
 import {
+  estDecalageDeductible,
   releveCorrespondanceDecalage,
   releveMisesAJourCorrespondances,
   releveEcartsBoJm1,
@@ -13,6 +14,23 @@ import {
 
 describe('releve-totaux.util', () => {
   const scope = { date: '2026-11-23', service: 'CM_PAIEMENTMARCHAND_OM_TP', country: 'Cameroun', env: 'BET' };
+
+  it('déduit seulement les décalages non liés de la même plateforme', () => {
+    const p = { env: 'PARTENAIRE', typeDecalage: 'JP1_PARTENAIRE', token: null, statut: 'EN_COURS' };
+    expect(estDecalageDeductible(p, 'PARTENAIRE')).toBe(true);
+    expect(estDecalageDeductible({ ...p, typeDecalage: 'JM1_PARTENAIRE' }, 'PARTENAIRE')).toBe(true);
+    // Écart lié (correspondance faite) : déjà résolu.
+    expect(estDecalageDeductible({ ...p, token: 'LINK-1-2-3', statut: 'OK' }, 'PARTENAIRE')).toBe(false);
+    expect(estDecalageDeductible({ ...p, statut: 'OK' }, 'PARTENAIRE')).toBe(false);
+    // Décalage Partenaire saisi sur la plateforme BO : ne touche pas la ligne Partenaire.
+    expect(estDecalageDeductible({ ...p, env: 'BO', typeDecalage: 'JM1_PARTENAIRE' }, 'PARTENAIRE')).toBe(false);
+    // Écart simple (sans type) : pas de déduction.
+    expect(estDecalageDeductible({ ...p, typeDecalage: null }, 'PARTENAIRE')).toBe(false);
+    expect(estDecalageDeductible({ ...p, typeDecalage: 'JP1_BO' }, 'PARTENAIRE')).toBe(false);
+    const b = { env: 'BO', typeDecalage: 'JM1_BO', token: '', statut: 'EN_COURS' };
+    expect(estDecalageDeductible(b, 'BO')).toBe(true);
+    expect(estDecalageDeductible({ ...b, env: 'PARTENAIRE' }, 'BO')).toBe(false);
+  });
 
   it('normalise les dates et calcule la veille', () => {
     expect(releveYmd('2026-11-23T00:00:00')).toBe('2026-11-23');

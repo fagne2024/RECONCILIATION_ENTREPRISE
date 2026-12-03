@@ -27,8 +27,8 @@ import { fixGarbledCharacters } from '../../utils/encoding-fixer';
 import { countriesMatch, countryNameFromCode } from '../../utils/country-codes.util';
 import {
     CorrespondanceDecalage,
+    estDecalageDeductible,
     releveCorrespondanceDecalage,
-    normalizeTypeDecalage,
     releveMisesAJourCorrespondances,
     TypeDecalage,
     releveEcartsBoJm1,
@@ -12951,10 +12951,6 @@ reportData: ReconciliationReportData[] = [];
         return this.normalizeReleveEnvKey(this.releveEnv);
     }
 
-    private isPartenairePlatformEcart(ecart: EcartBoSummary): boolean {
-        return (ecart.env || '').trim().toUpperCase() === 'PARTENAIRE';
-    }
-
     /** Lit env_code renvoyé par l’API (camelCase) ou variante snake_case si jamais présente. */
     private getEcartEnvCodeRaw(ecart: EcartBoSummary): string {
         const anyE = ecart as EcartBoSummary & { env_code?: string | null };
@@ -12964,18 +12960,14 @@ reportData: ReconciliationReportData[] = [];
 
 
     /**
-     * Écart à soustraire de la ligne Partenaire du jour : écart J-1 / J+1 Partenaire
-     * (quelle que soit la plateforme choisie à l'enregistrement) ou ancienne ligne Partenaire
-     * sans type. Les décalages BO ne touchent pas la ligne Partenaire.
-     * Un J±1 Partenaire saisi sur une agence réduit aussi la ligne Multiagence du même service
-     * (le rapprochement se fait sur date + service + pays + ENV, l'agence est ignorée).
+     * Écart à soustraire de la ligne Partenaire du jour (Multiagence ou agence) : décalage
+     * J-1 / J+1 Partenaire saisi sur la plateforme Partenaire et pas encore lié. Un écart lié
+     * (jeton LINK-…, statut OK) est déjà résolu ; un décalage Partenaire saisi sur la plateforme
+     * BO, un écart simple ou un décalage BO ne touchent pas la ligne Partenaire.
+     * Rapprochement sur date + service + pays + ENV (voir estDecalageDeductible).
      */
     private compteDansControlePartenaire(ecart: EcartBoSummary): boolean {
-        const type = normalizeTypeDecalage(ecart.typeDecalage);
-        if (type) {
-            return type === 'JM1_PARTENAIRE' || type === 'JP1_PARTENAIRE';
-        }
-        return this.isPartenairePlatformEcart(ecart);
+        return estDecalageDeductible(ecart, 'PARTENAIRE');
     }
 
     /**
@@ -13231,6 +13223,10 @@ reportData: ReconciliationReportData[] = [];
                     }
                 }
             }
+            if (item.id) {
+                // Déduction déjà enregistrée en base : jamais annulée (écart lié depuis, ancienne règle).
+                savedCount = Math.max(savedCount, this.normalizeNumericValue(item.__ecartDecalageDeduitPersiste));
+            }
             const reportCount = base.partnerOnly > 0 ? base.partnerOnly : base.totalTransactions;
             if (savedCount > reportCount && reportCount > 0) {
                 // Plus d'écarts enregistrés que la ligne d'origine : on retire le maximum possible (ligne à 0).
@@ -13431,6 +13427,11 @@ reportData: ReconciliationReportData[] = [];
         aPersister: ReconciliationReportData[]
     ): void {
         const dejaDeduit = this.normalizeNumericValue(item.ecartDecalageDeduit);
+        if (item.id) {
+            // Déduction déjà enregistrée en base : jamais annulée (écart lié depuis, ancienne règle).
+            const persiste = this.normalizeNumericValue(item.__ecartDecalageDeduitPersiste);
+            deduit = Math.min(Math.max(deduit, persiste), Math.max(0, base.partnerOnly));
+        }
         if (deduit <= 0) {
             if (item.__savedCorrespondenceControlAdjusted || dejaDeduit > 0) {
                 this.restoreSavedCorrespondenceControlBase(item, base);
