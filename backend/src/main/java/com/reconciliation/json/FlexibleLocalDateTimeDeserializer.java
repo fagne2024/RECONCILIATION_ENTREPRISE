@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.List;
 
 /**
@@ -34,6 +35,8 @@ public class FlexibleLocalDateTimeDeserializer extends JsonDeserializer<LocalDat
     private static final List<DateTimeFormatter> DATE_FORMATTERS = List.of(
             DateTimeFormatter.ISO_LOCAL_DATE,
             DateTimeFormatter.BASIC_ISO_DATE,
+            // jjmmaaaa compact des fichiers partenaires (ex. 30112026) ; essayé après aaaammjj
+            DateTimeFormatter.ofPattern("ddMMuuuu").withResolverStyle(ResolverStyle.STRICT),
             DateTimeFormatter.ofPattern("dd/MM/uuuu"),
             DateTimeFormatter.ofPattern("dd-MM-uuuu"),
             DateTimeFormatter.ofPattern("dd.MM.uuuu")

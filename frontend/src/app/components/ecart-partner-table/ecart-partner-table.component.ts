@@ -38,6 +38,7 @@ import {
 } from '../../utils/partner-fields.util';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { I18nService } from '../../services/i18n/i18n.service';
+import { ecartDateCompacte } from '../../utils/date-compacte.util';
 
 /** Ligne éditable de la table de création OPPART. */
 interface OppartDraftRowUI {
@@ -1800,6 +1801,12 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
     if (m) return `${m[3]}-${m[2]}-${m[1]}`;
     m = s.match(/(\d{4})[\/.](\d{2})[\/.](\d{2})/);
     if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    // Date compacte sur 8 chiffres (ex. 30112026 = jjmmaaaa, ou 20261130 = aaaammjj)
+    m = s.match(/^(\d{8})(?:\D|$)/);
+    if (m) {
+      const compacte = ecartDateCompacte(m[1]);
+      if (compacte) return compacte;
+    }
     const excelNum = parseFloat(s);
     if (!isNaN(excelNum) && excelNum > 10000 && excelNum < 60000) {
       const excelEpoch = new Date(Date.UTC(1899, 11, 30));

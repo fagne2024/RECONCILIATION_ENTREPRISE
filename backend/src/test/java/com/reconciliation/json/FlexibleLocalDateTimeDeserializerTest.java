@@ -39,6 +39,16 @@ class FlexibleLocalDateTimeDeserializerTest {
                 .isEqualTo(LocalDateTime.of(2026, 9, 24, 14, 39));
     }
 
+    /** Date jjmmaaaa des fichiers partenaires (sauvegarde OPPART refusée en prod le 2026-12-03). */
+    @Test
+    void deserializesCompactDayMonthYear() throws Exception {
+        assertThat(readDate("30112026")).isEqualTo(LocalDateTime.of(2026, 11, 30, 0, 0));
+        assertThat(readDate("01122026")).isEqualTo(LocalDateTime.of(2026, 12, 1, 0, 0));
+        assertThat(readDate("20261130")).isEqualTo(LocalDateTime.of(2026, 11, 30, 0, 0)); // aaaammjj prioritaire
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> readDate("31112026"))
+                .hasMessageContaining("Format de date invalide"); // 31 novembre refusé, pas ramené au 30
+    }
+
     private LocalDateTime readDate(String value) throws Exception {
         OPPARTEntity row = objectMapper.readValue(
                 "{\"dateOperation\":\"" + value + "\"}",
