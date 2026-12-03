@@ -124,6 +124,13 @@ export interface ReconciliationReportData {
      * retirée du rapport affiché tant que la déduction s'applique.
      */
     __savedCorrespondenceControlCleared?: boolean;
+    /**
+     * Ligne d'agence : valeurs avant débit des écarts J±1 Partenaire (en mémoire). Champ distinct de
+     * __savedCorrespondenceControlBase, qui fait reconnaître la ligne comme Multiagence.
+     */
+    __ecartDecalageAgenceBase?: SavedCorrespondenceControlBase;
+    /** Ligne d'agence : compteurs tels que laissés par le dernier débit (détecte une modification ultérieure). */
+    __ecartDecalageAgenceApplique?: string;
     /** Ligne Multiagence d'écarts partenaires ramenée à 0 par une retranche manuelle : supprimée du rapport. */
     __ecartPartenaireSoldeManuellement?: boolean;
 }
@@ -3772,6 +3779,11 @@ export class ReconciliationReportComponent implements OnInit, OnDestroy {
      * enregistré sous un autre libellé de service (ex. MYTP_GA_PAIEMENTMARCHAND_MOOV) de la ligne du rapport.
      */
     private savedCorrespondenceControlParCleSouple = new Map<string, Map<string, number>>();
+    /**
+     * Mêmes totaux détaillés par agence saisie sur l'écart : clé exacte → (agence normalisée → nombre).
+     * Agence vide = écart multi-agences. Sert à débiter les lignes d'agence (service sans ligne Multiagence).
+     */
+    private savedCorrespondenceControlParAgence = new Map<string, Map<string, number>>();
     private savedCorrespondenceControlLoaded = false;
     private savedCorrespondenceControlLoading: Promise<void> | null = null;
 
@@ -4731,6 +4743,7 @@ reportData: ReconciliationReportData[] = [];
         this.allowedCountriesResolved = false;
         this.savedCorrespondenceControlTotals = new Map<string, number>();
         this.savedCorrespondenceControlParCleSouple = new Map<string, Map<string, number>>();
+        this.savedCorrespondenceControlParAgence = new Map<string, Map<string, number>>();
         this.savedCorrespondenceControlLoaded = false;
         this.savedCorrespondenceControlLoading = null;
         this.applyMagicContextFromRoute();
@@ -6432,9 +6445,15 @@ reportData: ReconciliationReportData[] = [];
             return this.getSortableDateTime(b.date) - this.getSortableDateTime(a.date);
         });
 
-        // S'assurer que les lignes normales n'absorbent pas les écarts partenaires quand la ligne spéciale existe
+        // Les lignes d'agence d'un service porté par une ligne Multiagence n'absorbent pas ses
+        // écarts partenaires. Les autres services gardent leurs écarts en détail par agence
+        // (même règle que generateReportDataFromSummary).
+        const servicesMultiagence = new Set<string>([
+            ...Array.from(servicesNeedingLine),
+            ...partnerLines.map(line => line.service)
+        ].map(s => String(s || '').trim()));
         this.reportData.forEach(r => {
-            if (!this.isPartnerOnlySpecialLine(r)) {
+            if (!this.isPartnerOnlySpecialLine(r) && servicesMultiagence.has(String(r.service || '').trim())) {
                 r.partnerOnly = 0;
             }
         });
@@ -12982,6 +13001,7 @@ reportData: ReconciliationReportData[] = [];
         ).then(rows => {
             const totals = new Map<string, number>();
             const parCleSouple = new Map<string, Map<string, number>>();
+            const parAgence = new Map<string, Map<string, number>>();
             for (const ecart of rows || []) {
                 if (!this.compteDansControlePartenaire(ecart)) {
                     continue;
@@ -13002,6 +13022,10 @@ reportData: ReconciliationReportData[] = [];
                     continue;
                 }
                 totals.set(key, (totals.get(key) || 0) + count);
+                const agence = this.normalizeAgenceDecalage(ecart.agence);
+                const agences = parAgence.get(key) || new Map<string, number>();
+                agences.set(agence, (agences.get(agence) || 0) + count);
+                parAgence.set(key, agences);
                 const cleSouple = this.buildSavedCorrespondenceControlKey({
                     date,
                     service,
@@ -13017,6 +13041,7 @@ reportData: ReconciliationReportData[] = [];
 
             this.savedCorrespondenceControlTotals = totals;
             this.savedCorrespondenceControlParCleSouple = parCleSouple;
+            this.savedCorrespondenceControlParAgence = parAgence;
             this.savedCorrespondenceControlLoaded = true;
             this.savedCorrespondenceControlLoading = null;
             this.debugLog(`🔎 Contrôle NOK : ${totals.size} périmètre(s) de correspondances enregistrées chargé(s)`);
@@ -13137,6 +13162,8 @@ reportData: ReconciliationReportData[] = [];
         }
 
         const aPersister: ReconciliationReportData[] = [];
+        // Écarts enregistrés rapprochés d'une ligne Multiagence par la clé souple : déjà débités.
+        const clesConsommeesEnSouple = new Set<string>();
         for (const item of this.reportData) {
             if (!this.isPartnerOnlySpecialLine(item)) {
                 continue;
@@ -13200,6 +13227,7 @@ reportData: ReconciliationReportData[] = [];
                 for (const [cleExacte, nombre] of this.savedCorrespondenceControlParCleSouple.get(cleSouple) || []) {
                     if (cleExacte !== key && !clesExactesRapport.has(cleExacte)) {
                         savedCount += nombre;
+                        clesConsommeesEnSouple.add(cleExacte);
                     }
                 }
             }
@@ -13261,8 +13289,183 @@ reportData: ReconciliationReportData[] = [];
                 aPersister.push(item);
             }
         }
+
+        // Services sans ligne Multiagence : les écarts partenaires sont sur les lignes d'agence.
+        this.applyDecalageSurLignesAgence(clesExactesRapport, clesConsommeesEnSouple, aPersister);
+
         if (aPersister.length > 0) {
             void this.persisterControleDecalages(aPersister);
+        }
+    }
+
+    /** Agence d'un écart J±1 comparable à celle du rapport ; vide = multi-agences. */
+    private normalizeAgenceDecalage(agence?: string | null): string {
+        const norm = (agence || '')
+            .normalize('NFD')
+            .replace(/[̀-ͯ]/g, '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '');
+        return norm === 'MULTIAGENCE' || norm === 'MULTIAGENCES' ? '' : norm;
+    }
+
+    /** Ligne d'agence éligible au débit des écarts J±1 Partenaire. */
+    private isLigneAgenceDecalage(item: ReconciliationReportData): boolean {
+        if (!item || this.isPartnerOnlySpecialLine(item)) return false;
+        if ((item as any).__serviceSummaryRow || (item as any).__boGapAggregate) return false;
+        const agency = (item.agency || '').trim();
+        return !!agency && agency.toUpperCase() !== 'MULTIAGENCE' && !!(item.service || '').trim();
+    }
+
+    private signatureDecalageAgence(item: ReconciliationReportData): string {
+        return [item.totalTransactions, item.matches, item.boOnly, item.partnerOnly, item.mismatches]
+            .map(v => this.normalizeNumericValue(v))
+            .join('|');
+    }
+
+    /**
+     * Débite les écarts J-1 / J+1 Partenaire enregistrés des lignes d'agence qui portent des écarts
+     * partenaires (rapport mono-agence, ou service dont les écarts sont attribués aux agences).
+     * Rapprochement exact date + service + pays + ENV, uniquement si aucune ligne Multiagence ne
+     * porte déjà cette clé. Un écart saisi pour une agence débite la ligne de cette agence ; un écart
+     * multi-agences (ou d'une agence absente du rapport) est réparti sur les lignes restantes, par
+     * ordre d'agence, dans la limite de leurs écarts partenaires. Ligne à 0 transaction : masquée.
+     */
+    private applyDecalageSurLignesAgence(
+        clesMultiagence: ReadonlySet<string>,
+        clesConsommeesEnSouple: ReadonlySet<string>,
+        aPersister: ReconciliationReportData[]
+    ): void {
+        type Candidate = { item: ReconciliationReportData; base: SavedCorrespondenceControlBase; key: string };
+        const parCle = new Map<string, Candidate[]>();
+
+        for (const item of this.reportData) {
+            if (!this.isLigneAgenceDecalage(item)) {
+                continue;
+            }
+            let base = item.__ecartDecalageAgenceBase;
+            const deduitActuel = this.normalizeNumericValue(item.ecartDecalageDeduit);
+            if (base && item.__ecartDecalageAgenceApplique !== this.signatureDecalageAgence(item)) {
+                // Ligne modifiée depuis le dernier débit (saisie, recalcul) : repartir des valeurs actuelles.
+                base = undefined;
+            }
+            if (!base) {
+                // Valeurs actuelles + écarts J±1 déjà débités (ligne relue de la base ou modifiée).
+                const matches = this.normalizeNumericValue(item.matches);
+                const boOnly = this.normalizeNumericValue(item.boOnly);
+                const mismatches = this.normalizeNumericValue(item.mismatches);
+                const partnerOnly = this.normalizeNumericValue(item.partnerOnly) + deduitActuel;
+                const total = this.normalizeNumericValue(item.totalTransactions) + deduitActuel;
+                const status = deduitActuel > 0
+                    ? this.computeStatusFromCounts(matches, boOnly, partnerOnly, mismatches, total)
+                    : item.status || '';
+                base = {
+                    totalTransactions: total,
+                    matches,
+                    boOnly,
+                    partnerOnly,
+                    mismatches,
+                    matchRate: total > 0 ? (matches / total) * 100 : 0,
+                    status,
+                    comment: deduitActuel > 0
+                        ? this.buildCommentForCounts(matches, boOnly, partnerOnly, mismatches, total)
+                        : item.comment || '',
+                    traitement: deduitActuel > 0 && (status || '').toUpperCase() === 'NOK'
+                        ? 'Niveau Support'
+                        : item.traitement
+                };
+                item.__ecartDecalageAgenceBase = base;
+            }
+            const key = this.buildSavedCorrespondenceControlKey({
+                date: item.date,
+                service: item.service,
+                country: item.country,
+                env: item.env
+            });
+            if (!key || base.partnerOnly <= 0 || clesMultiagence.has(key) || clesConsommeesEnSouple.has(key)) {
+                this.appliquerDecalageAgence(item, base, 0, aPersister);
+                continue;
+            }
+            const liste = parCle.get(key) || [];
+            liste.push({ item, base, key });
+            parCle.set(key, liste);
+        }
+
+        for (const [key, lignes] of parCle) {
+            const deduits = new Map<ReconciliationReportData, number>();
+            const capacite = (c: Candidate) => c.base.partnerOnly - (deduits.get(c.item) || 0);
+            let nonAttribue = 0;
+            for (const [agence, nombre] of this.savedCorrespondenceControlParAgence.get(key) || []) {
+                const cible = agence
+                    ? lignes.find(c => this.normalizeAgenceDecalage(c.item.agency) === agence)
+                    : undefined;
+                if (!cible) {
+                    nonAttribue += nombre;
+                    continue;
+                }
+                const pris = Math.min(nombre, capacite(cible));
+                deduits.set(cible.item, (deduits.get(cible.item) || 0) + pris);
+                nonAttribue += nombre - pris;
+            }
+            const ordonnees = [...lignes].sort((a, b) => (a.item.agency || '').localeCompare(b.item.agency || ''));
+            for (const c of ordonnees) {
+                if (nonAttribue <= 0) break;
+                const pris = Math.min(nonAttribue, capacite(c));
+                if (pris > 0) {
+                    deduits.set(c.item, (deduits.get(c.item) || 0) + pris);
+                    nonAttribue -= pris;
+                }
+            }
+            if (nonAttribue > 0) {
+                this.debugLog(`🔎 Contrôle J±1 ${key} : ${nonAttribue} écart(s) enregistré(s) au-delà des écarts partenaires des agences`);
+            }
+            for (const c of lignes) {
+                this.appliquerDecalageAgence(c.item, c.base, deduits.get(c.item) || 0, aPersister);
+            }
+        }
+    }
+
+    private appliquerDecalageAgence(
+        item: ReconciliationReportData,
+        base: SavedCorrespondenceControlBase,
+        deduit: number,
+        aPersister: ReconciliationReportData[]
+    ): void {
+        const dejaDeduit = this.normalizeNumericValue(item.ecartDecalageDeduit);
+        if (deduit <= 0) {
+            if (item.__savedCorrespondenceControlAdjusted || dejaDeduit > 0) {
+                this.restoreSavedCorrespondenceControlBase(item, base);
+            }
+            item.__savedCorrespondenceControlAdjusted = false;
+            item.__savedCorrespondenceControlCleared = false;
+            item.ecartDecalageDeduit = 0;
+        } else {
+            const partnerOnly = Math.max(0, base.partnerOnly - deduit);
+            const total = Math.max(0, base.totalTransactions - deduit);
+            item.matches = base.matches;
+            item.boOnly = base.boOnly;
+            item.mismatches = base.mismatches;
+            item.partnerOnly = partnerOnly;
+            item.totalTransactions = total;
+            item.matchRate = total > 0 ? (base.matches / total) * 100 : 0;
+            const ecarts = base.boOnly + partnerOnly + base.mismatches;
+            item.status = total === 0
+                ? 'OK'
+                : this.computeStatusFromCounts(base.matches, base.boOnly, partnerOnly, base.mismatches, total);
+            // Commentaire écrit directement : updateCommentFromCounts ne touche pas une ligne passée à OK.
+            item.comment = this.buildCommentForCounts(base.matches, base.boOnly, partnerOnly, base.mismatches, total);
+            item.traitement = ecarts > 0 ? (base.traitement || 'Niveau Support') : this.defaultOkTraitement;
+            // Plus aucune transaction sur la ligne : elle disparaît du rapport.
+            item.__savedCorrespondenceControlCleared = total === 0;
+            item.__savedCorrespondenceControlAdjusted = true;
+            item.ecartDecalageDeduit = deduit;
+            this.debugLog(
+                `🔎 Contrôle J±1 ${item.agency}/${item.service} (${item.date}) : ` +
+                `écarts partenaires ${base.partnerOnly} - ${deduit} = ${partnerOnly}`
+            );
+        }
+        item.__ecartDecalageAgenceApplique = this.signatureDecalageAgence(item);
+        if (item.id && this.normalizeNumericValue(item.__ecartDecalageDeduitPersiste) !== item.ecartDecalageDeduit) {
+            aPersister.push(item);
         }
     }
 
