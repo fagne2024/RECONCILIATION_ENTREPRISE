@@ -1,75 +1,82 @@
 <div
   *ngIf="job"
-  class="trt-job-banner"
-  [class.is-running]="job.status === 'running'"
-  [class.is-done]="job.status === 'done'"
+  class="trt-job-toast"
+  [class.is-running]="job.status === 'running' && !isDownloading"
+  [class.is-done]="job.status === 'done' && !isDownloading"
   [class.is-error]="job.status === 'error'"
-  [class.is-downloading]="isDownloading">
+  [class.is-downloading]="isDownloading"
+  [attr.role]="job.status === 'error' ? 'alert' : 'status'"
+  aria-live="polite">
 
-  <div class="trt-job-icon">
-    <i *ngIf="job.status === 'running' && !isDownloading" class="fas fa-cogs fa-spin"></i>
-    <i *ngIf="isDownloading" class="fas fa-download fa-spin"></i>
-    <i *ngIf="job.status === 'done' && !isDownloading" class="fas fa-check-circle"></i>
-    <i *ngIf="job.status === 'error'" class="fas fa-exclamation-triangle"></i>
+  <div class="trt-job-icon" aria-hidden="true">
+    <i *ngIf="job.status === 'running' && !isDownloading" class="fas fa-gear fa-spin"></i>
+    <i *ngIf="isDownloading" class="fas fa-download"></i>
+    <i *ngIf="job.status === 'done' && !isDownloading" class="fas fa-check"></i>
+    <i *ngIf="job.status === 'error'" class="fas fa-exclamation"></i>
   </div>
 
-  <div class="trt-job-body">
-    <div class="trt-job-title">
-      <ng-container *ngIf="job.status === 'running' && !isDownloading">
-        {{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.traitementEnCours' | translate: { p0: job.modelName } }}
-      </ng-container>
-      <ng-container *ngIf="isDownloading">
-        {{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.telechargementEnCours' | translate: { p0: job.modelName } }}
-      </ng-container>
-      <ng-container *ngIf="job.status === 'done' && !isDownloading">
-        {{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.traitementTermine' | translate: { p0: job.modelName } }}
-      </ng-container>
-      <ng-container *ngIf="job.status === 'error'">
-        {{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.echecDuTraitement' | translate: { p0: job.modelName } }}
-      </ng-container>
+  <div class="trt-job-content">
+    <p class="trt-job-title">
+      <ng-container *ngIf="job.status === 'running' && !isDownloading">{{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.titreEnCours' | translate }}</ng-container>
+      <ng-container *ngIf="isDownloading">{{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.titreTelechargement' | translate }}</ng-container>
+      <ng-container *ngIf="job.status === 'done' && !isDownloading">{{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.titreTermine' | translate }}</ng-container>
+      <ng-container *ngIf="job.status === 'error'">{{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.titreEchec' | translate }}</ng-container>
+    </p>
+    <p class="trt-job-text" *ngIf="job.modelName" [title]="job.modelName">
+      {{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.modeleBaseSur' | translate: { p0: job.modelName } }}
+    </p>
+
+    <p class="trt-job-text" *ngIf="job.progressMessage && job.status !== 'error'">{{ job.progressMessage }}</p>
+
+    <div class="trt-job-progress" *ngIf="job.status === 'running' || isDownloading" aria-hidden="true">
+      <span></span>
     </div>
 
-    <div class="trt-job-msg" *ngIf="job.progressMessage">
-      {{ job.progressMessage }}
-    </div>
+    <ul class="trt-job-files" *ngIf="job.status === 'done' && job.results.length">
+      <li class="trt-job-file" *ngFor="let r of job.results">
+        <i class="fas fa-file-csv" aria-hidden="true"></i>
+        <span class="trt-job-filename" [title]="r.outputName">{{ r.outputName }}</span>
+        <span class="trt-job-meta">
+          {{ (r.lineCount === 1 ? 'AUTO_TRAITEMENT_JOB_BANNER.ui.uneLigne' : 'AUTO_TRAITEMENT_JOB_BANNER.ui.nLignes')
+             | translate: { p0: r.lineCount.toLocaleString('fr-FR') } }}
+        </span>
+        <span class="trt-job-meta trt-job-meta--dup" *ngIf="r.duplicatesRemoved > 0"
+          [title]="'AUTO_TRAITEMENT_JOB_BANNER.ui.doublonsRetires' | translate: { p0: r.duplicatesRemoved.toLocaleString('fr-FR') }">
+          −{{ r.duplicatesRemoved.toLocaleString('fr-FR') }}
+        </span>
+      </li>
+    </ul>
 
-    <div class="trt-job-msg" *ngIf="job.status === 'done' && !isDownloading && job.results.length && !job.progressMessage">
-      <span *ngFor="let r of job.results; let last = last">
-        {{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.ligneS' | translate: { p0: r.outputName, p1: (r.lineCount.toLocaleString('fr-FR')) } }}<span *ngIf="!last"> · </span>
-      </span>
-    </div>
+    <p class="trt-job-error" *ngIf="job.status === 'error' && job.error">{{ job.error }}</p>
 
-    <div class="trt-job-msg is-error" *ngIf="job.status === 'error' && job.error">
-      {{ job.error }}
+    <div class="trt-job-actions" *ngIf="job.status === 'done' && !isDownloading">
+      <button
+        type="button"
+        class="ds-btn ds-btn--primary ds-btn--sm"
+        (click)="download()"
+        [title]="'AUTO_TRAITEMENT_JOB_BANNER.ui.telechargerLeSFichierSProduit' | translate">
+        <i class="fas fa-download" aria-hidden="true"></i>
+        {{ 'CS.Télécharger' | translate }}
+      </button>
+      <button
+        *ngIf="job.results.length"
+        type="button"
+        class="ds-btn ds-btn--secondary ds-btn--sm"
+        (click)="saveToDrive()"
+        [title]="'DRV.buttonHint' | translate">
+        <i class="fas fa-cloud-arrow-up" aria-hidden="true"></i>
+        {{ 'DRV.button' | translate }}
+      </button>
     </div>
   </div>
 
-  <div class="trt-job-actions">
-    <button
-      *ngIf="job.status === 'done' && !isDownloading"
-      type="button"
-      class="ds-btn ds-btn--primary ds-btn--sm trt-job-btn is-primary"
-      (click)="download()"
-      title="{{ 'AUTO_TRAITEMENT_JOB_BANNER.ui.telechargerLeSFichierSProduit' | translate }}">
-      <i class="fas fa-download"></i>
-      {{ 'CS.Télécharger' | translate }}
-    </button>
-    <button
-      *ngIf="job.status === 'done' && !isDownloading && job.results.length"
-      type="button"
-      class="ds-btn ds-btn--secondary ds-btn--sm trt-job-btn"
-      (click)="saveToDrive()"
-      [title]="'DRV.buttonHint' | translate">
-      <i class="fas fa-cloud-arrow-up"></i>
-      {{ 'DRV.button' | translate }}
-    </button>
-    <button
-      type="button"
-      class="ds-btn ds-btn--ghost ds-btn--sm trt-job-btn is-ghost"
-      (click)="clear()"
-      title="{{ 'ACT.hide' | translate }}">
-      <i class="fas fa-times"></i>
-    </button>
-  </div>
+  <button
+    type="button"
+    class="trt-job-close"
+    (click)="clear()"
+    [attr.aria-label]="'ACT.hide' | translate"
+    [title]="'ACT.hide' | translate">
+    <i class="fas fa-xmark" aria-hidden="true"></i>
+  </button>
 </div>
 <app-drive-save-dialog *ngIf="driveSaveFichiers" [fichiers]="driveSaveFichiers" (closed)="driveSaveFichiers = null"></app-drive-save-dialog>

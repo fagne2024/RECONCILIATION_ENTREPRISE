@@ -9555,12 +9555,15 @@
   },
   "AUTO_TRAITEMENT_JOB_BANNER": {
     "ui": {
-      "traitementEnCours": "Traitement en cours — {{p0}}",
-      "telechargementEnCours": "Téléchargement en cours — {{p0}}",
-      "traitementTermine": "Traitement terminé — {{p0}}",
-      "echecDuTraitement": "Échec du traitement — {{p0}}",
-      "ligneS": "{{p0}} ({{p1}} ligne(s))",
-      "telechargerLeSFichierSProduit": "Télécharger le(s) fichier(s) produit(s)"
+      "telechargerLeSFichierSProduit": "Télécharger le(s) fichier(s) produit(s)",
+      "titreEnCours": "Traitement en cours",
+      "titreTelechargement": "Téléchargement en cours",
+      "titreTermine": "Traitement terminé",
+      "titreEchec": "Échec du traitement",
+      "modeleBaseSur": "Modèle basé sur {{p0}}",
+      "uneLigne": "{{p0}} ligne",
+      "nLignes": "{{p0}} lignes",
+      "doublonsRetires": "{{p0}} doublon(s) retiré(s)"
     }
   },
   "AUTO_RESET_PASSWORD": {

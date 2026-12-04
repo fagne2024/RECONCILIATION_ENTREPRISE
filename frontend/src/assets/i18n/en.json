@@ -9555,12 +9555,15 @@
   },
   "AUTO_TRAITEMENT_JOB_BANNER": {
     "ui": {
-      "traitementEnCours": "Processing — {{p0}}",
-      "telechargementEnCours": "Downloading — {{p0}}",
-      "traitementTermine": "Processing complete — {{p0}}",
-      "echecDuTraitement": "Processing failed — {{p0}}",
-      "ligneS": "{{p0}} ({{p1}} row(s))",
-      "telechargerLeSFichierSProduit": "Download the generated file(s)"
+      "telechargerLeSFichierSProduit": "Download the generated file(s)",
+      "titreEnCours": "Processing",
+      "titreTelechargement": "Downloading",
+      "titreTermine": "Processing complete",
+      "titreEchec": "Processing failed",
+      "modeleBaseSur": "Based on model {{p0}}",
+      "uneLigne": "{{p0}} row",
+      "nLignes": "{{p0}} rows",
+      "doublonsRetires": "{{p0}} duplicate(s) removed"
     }
   },
   "AUTO_RESET_PASSWORD": {
