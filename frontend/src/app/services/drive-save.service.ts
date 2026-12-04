@@ -11,6 +11,8 @@ export interface DriveDestination {
   /** Dossier racine sur le drive (ex. TRXGU1, PARTENAIRE). */
   dossier: string;
   lienRenseigne: boolean;
+  /** Niveaux avant le mois, dans l'ordre de l'onglet (ex. PAYS, ENV). */
+  niveaux?: ('PAYS' | 'SERVICE' | 'ENV')[];
 }
 
 export interface DriveSaveResult {

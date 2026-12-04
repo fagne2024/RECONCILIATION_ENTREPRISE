@@ -710,6 +710,93 @@
   }
 }
 
+/* Arborescence des dossiers de l'onglet */
+.arbo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arbo-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+
+  &--fixe {
+    padding-right: 10px;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 500;
+    gap: 6px;
+  }
+
+  & + & {
+    position: relative;
+    margin-left: 14px;
+  }
+
+  & + &::before {
+    content: '›';
+    position: absolute;
+    left: -14px;
+    width: 14px;
+    text-align: center;
+    color: var(--muted);
+    font-weight: 400;
+  }
+}
+
+.arbo-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--line);
+    color: var(--ink);
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+}
+
+.arbo-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.fld small.arbo-err {
+  color: var(--warn);
+}
+
 /* Pagination des historiques */
 .history-pager {
   margin-top: 12px;

@@ -40,6 +40,10 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
  * (TRXGU1, USSDGU1 : fichiers BO ; PARTENAIRE : fichiers des services par pays et environnement),
  * copiés dans le dossier surveillé pour la réconciliation du Lanceur.</p>
  */
+/** Niveau de dossier configurable sous la racine d'un onglet (le mois est toujours le dernier). */
+type ArboNiveau = 'PAYS' | 'SERVICE' | 'ENV';
+const ARBO_NIVEAUX: ArboNiveau[] = ['PAYS', 'SERVICE', 'ENV'];
+
 @Component({
   selector: 'app-configuration-sharepoint-sync',
   standalone: true,
@@ -452,7 +456,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   private emptyOpGu1Form(libelle = 'OP GU1') {
     return {
-      libelle, roleFichiers: 'BO' as SharepointRoleFichiers, donnees: '' as '' | 'RELEVES', enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
+      libelle, roleFichiers: 'BO' as SharepointRoleFichiers, donnees: '' as '' | 'RELEVES',
+      arboAuto: true, arboNiveaux: [] as ArboNiveau[], enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
       mailActif: true, mailProfils: [] as number[],
       folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: ''
     };
@@ -532,6 +537,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       libelle: cfg.libelle || 'OP GU1',
       roleFichiers: cfg.roleFichiers || 'BO',
       donnees: (cfg.donnees === 'RELEVES' ? 'RELEVES' : '') as '' | 'RELEVES',
+      arboAuto: !cfg.arborescence,
+      arboNiveaux: (cfg.arborescence || '').split('/').filter((n): n is ArboNiveau => ARBO_NIVEAUX.includes(n as ArboNiveau)),
       enabled: cfg.enabled,
       heuresExecution: cfg.heuresExecution || '08:00',
       relanceMinutes: cfg.relanceMinutes ?? null,
@@ -566,6 +573,48 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     return id ? this.opgu1Models.find(m => m.modelId === id) : this.opgu1DefaultModel;
   }
 
+  // ------------------------------------------------ Arborescence des dossiers
+
+  readonly arboTous = ARBO_NIVEAUX;
+
+  /** Passe en arborescence configurée : part du rangement par défaut du type d'onglet. */
+  toggleArboAuto(auto: boolean): void {
+    this.opgu1Form.arboAuto = auto;
+    if (!auto && !this.opgu1Form.arboNiveaux.length) this.opgu1Form.arboNiveaux = this.arboParDefaut();
+  }
+
+  arboParDefaut(): ArboNiveau[] {
+    if (this.isTransaction) return this.opgu1Form.roleFichiers === 'PARTENAIRE' ? ['PAYS', 'SERVICE', 'ENV'] : ['PAYS', 'ENV'];
+    return this.opgu1Form.donnees === 'RELEVES' ? ['PAYS'] : ['ENV', 'PAYS'];
+  }
+
+  get arboAbsents(): ArboNiveau[] {
+    return ARBO_NIVEAUX.filter(n => !this.opgu1Form.arboNiveaux.includes(n));
+  }
+
+  ajouterNiveau(n: ArboNiveau): void {
+    this.opgu1Form.arboNiveaux = [...this.opgu1Form.arboNiveaux, n];
+  }
+
+  retirerNiveau(i: number): void {
+    this.opgu1Form.arboNiveaux = this.opgu1Form.arboNiveaux.filter((_, k) => k !== i);
+  }
+
+  deplacerNiveau(i: number, sens: -1 | 1): void {
+    const l = [...this.opgu1Form.arboNiveaux];
+    const j = i + sens;
+    if (j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+    this.opgu1Form.arboNiveaux = l;
+  }
+
+  /** Onglet partenaire : pays et service obligatoires dans l'arborescence. */
+  get arboInvalide(): boolean {
+    const f = this.opgu1Form;
+    return !f.arboAuto && this.isTransaction && f.roleFichiers === 'PARTENAIRE'
+      && !(f.arboNiveaux.includes('PAYS') && f.arboNiveaux.includes('SERVICE'));
+  }
+
   saveOpGu1(): void {
     const f = this.opgu1Form;
     const transaction = this.isTransaction;
@@ -574,6 +623,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       groupe: this.groupe,
       roleFichiers: transaction ? f.roleFichiers : null,
       donnees: transaction || !f.donnees ? null : f.donnees,
+      arborescence: f.arboAuto ? null : [...f.arboNiveaux, 'MOIS'].join('/'),
       enabled: f.enabled,
       heuresExecution: f.heuresExecution,
       relanceMinutes: f.relanceMinutes,

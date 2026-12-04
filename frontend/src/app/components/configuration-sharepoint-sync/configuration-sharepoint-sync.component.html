@@ -536,6 +536,45 @@
                  [placeholder]="isTransaction ? (opgu1Form.roleFichiers === 'PARTENAIRE' ? 'PARTENAIRE' : 'TRXGU1') : 'OPGU1'">
           <small>{{ (isTransaction ? 'CFG.sharepoint.transaction.folderNameHint' : 'CFG.sharepoint.opgu1.folderNameHint') | translate }}</small>
         </label>
+        <div class="fld">
+          <span>{{ 'CFG.sharepoint.opgu1.arbo' | translate }}</span>
+          <label class="check">
+            <input type="checkbox" [ngModel]="opgu1Form.arboAuto" (ngModelChange)="toggleArboAuto($event)">
+            <span>{{ 'CFG.sharepoint.opgu1.arboAuto' | translate }}</span>
+          </label>
+          <ng-container *ngIf="!opgu1Form.arboAuto">
+            <ol class="arbo" [attr.aria-label]="'CFG.sharepoint.opgu1.arbo' | translate">
+              <li class="arbo-node arbo-node--fixe">
+                <i class="fas fa-folder" aria-hidden="true"></i>
+                {{ opgu1Form.folderName.trim() || (isTransaction ? (opgu1Form.roleFichiers === 'PARTENAIRE' ? 'PARTENAIRE' : 'TRXGU1') : 'OPGU1') }}
+              </li>
+              <li class="arbo-node" *ngFor="let n of opgu1Form.arboNiveaux; let i = index; let last = last">
+                <button type="button" class="arbo-btn" (click)="deplacerNiveau(i, -1)" [disabled]="i === 0"
+                        [attr.aria-label]="'CFG.sharepoint.opgu1.arboLeft' | translate" [title]="'CFG.sharepoint.opgu1.arboLeft' | translate">
+                  <i class="fas fa-chevron-left" aria-hidden="true"></i>
+                </button>
+                <span>{{ ('CFG.sharepoint.opgu1.arboNiveau.' + n) | translate }}</span>
+                <button type="button" class="arbo-btn" (click)="deplacerNiveau(i, 1)" [disabled]="last"
+                        [attr.aria-label]="'CFG.sharepoint.opgu1.arboRight' | translate" [title]="'CFG.sharepoint.opgu1.arboRight' | translate">
+                  <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="arbo-btn" (click)="retirerNiveau(i)"
+                        [attr.aria-label]="'CFG.sharepoint.opgu1.arboRemove' | translate" [title]="'CFG.sharepoint.opgu1.arboRemove' | translate">
+                  <i class="fas fa-xmark" aria-hidden="true"></i>
+                </button>
+              </li>
+              <li class="arbo-node arbo-node--fixe">{{ 'CFG.sharepoint.opgu1.arboNiveau.MOIS' | translate }}</li>
+              <li class="arbo-node arbo-node--fixe"><i class="fas fa-file-excel" aria-hidden="true"></i> {{ 'CFG.sharepoint.opgu1.arboFichier' | translate }}</li>
+            </ol>
+            <div class="arbo-add" *ngIf="arboAbsents.length">
+              <button type="button" class="btn sm" *ngFor="let n of arboAbsents" (click)="ajouterNiveau(n)">
+                <i class="fas fa-plus" aria-hidden="true"></i> {{ ('CFG.sharepoint.opgu1.arboNiveau.' + n) | translate }}
+              </button>
+            </div>
+            <small class="arbo-err" *ngIf="arboInvalide">{{ 'CFG.sharepoint.opgu1.arboPartnerRequired' | translate }}</small>
+          </ng-container>
+          <small>{{ (opgu1Form.arboAuto ? 'CFG.sharepoint.opgu1.arboAutoHint' : 'CFG.sharepoint.opgu1.arboHint') | translate }}</small>
+        </div>
         <label class="fld">
           <span>{{ 'CFG.sharepoint.opgu1.filePattern' | translate }}</span>
           <input type="text" [(ngModel)]="opgu1Form.filePattern" placeholder="OPGU1" maxlength="200">
@@ -659,7 +698,7 @@
           <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.sharepoint.schedulerOff' | translate }}
         </p>
         <div class="acts">
-          <button type="button" class="btn p" (click)="saveOpGu1()" [disabled]="opgu1Saving">
+          <button type="button" class="btn p" (click)="saveOpGu1()" [disabled]="opgu1Saving || arboInvalide">
             <i class="fas" [ngClass]="opgu1Saving ? 'fa-spinner fa-spin' : 'fa-save'"></i>
             {{ 'CFG.sharepoint.save' | translate }}
           </button>

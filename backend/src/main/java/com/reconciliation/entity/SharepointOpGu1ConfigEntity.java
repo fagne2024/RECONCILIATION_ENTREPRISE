@@ -45,6 +45,13 @@ public class SharepointOpGu1ConfigEntity {
     private String donnees;
 
     /**
+     * Arborescence des dossiers sous la racine, niveaux séparés par « / » et mois en dernier
+     * (ex. {@code PAYS/ENV/MOIS}, {@code ENV/PAYS/MOIS}). Null : détection automatique.
+     */
+    @Column(name = "arborescence", length = 100)
+    private String arborescence;
+
+    /**
      * Groupe TRANSACTION : {@code BO} (dossier › pays › mois › fichier, déposé dans le sous-dossier bo)
      * ou {@code PARTENAIRE} (dossier › pays › service › environnement › mois › fichier, déposé dans le
      * sous-dossier des fichiers partenaires). Null pour le groupe BANQUE.

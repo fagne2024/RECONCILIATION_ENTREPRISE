@@ -231,13 +231,21 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges, OnDestroy {
     const d = this.destination;
     if (!d) return '';
     const env = this.form.env.trim().toUpperCase();
-    if (this.isPartner) {
-      const pays = (this.form.pays.trim() || '…').toUpperCase();
-      return [d.dossier, pays, this.form.service || '…', ...(env ? [env] : []), this.moisLabel].join(' › ');
-    }
-    // BO : pays › environnement › mois ; sans pays = fichier global (environnement › mois)
     const pays = this.form.pays.trim().toUpperCase();
-    const parts = [d.dossier, ...(pays ? [pays] : []), ...(env ? [env] : pays ? [] : ['…']), this.moisLabel];
+    const service = this.form.service.trim();
+    // Niveaux dans l'ordre de l'onglet ; un niveau sans valeur est sauté (BO sans pays = fichier global)
+    const niveaux = d.niveaux?.length ? d.niveaux : this.isPartner ? ['PAYS', 'SERVICE', 'ENV'] : ['PAYS', 'ENV'];
+    const parts = [d.dossier];
+    for (const n of niveaux) {
+      if (n === 'PAYS') {
+        if (pays) parts.push(pays); else if (this.isPartner) parts.push('…');
+      } else if (n === 'SERVICE' && this.isPartner) {
+        parts.push(service || '…');
+      } else if (n === 'ENV') {
+        if (env) parts.push(env); else if (!this.isPartner && !pays) parts.push('…');
+      }
+    }
+    parts.push(this.moisLabel);
     return parts.join(' › ');
   }
 

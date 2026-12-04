@@ -138,6 +138,8 @@ export interface SharepointOpGu1Config {
   roleFichiers: SharepointRoleFichiers | null;
   /** Groupe banque : RELEVES = relevés bancaires ; null = opérations bancaires. */
   donnees: 'RELEVES' | null;
+  /** Arborescence sous la racine (ex. PAYS/ENV/MOIS) ; null = détection automatique. */
+  arborescence: string | null;
   enabled: boolean;
   heuresExecution: string;
   /** Intervalle des relances (pays manquants) en minutes ; null = pas de relance. */
@@ -180,6 +182,7 @@ export interface SharepointOpGu1ConfigRequest {
   groupe?: SharepointGroupe;
   roleFichiers?: SharepointRoleFichiers | null;
   donnees?: 'RELEVES' | null;
+  arborescence?: string | null;
   enabled: boolean;
   heuresExecution: string;
   relanceMinutes: number | null;

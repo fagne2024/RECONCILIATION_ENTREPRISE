@@ -8922,8 +8922,8 @@
         "donnees": "Données chargées",
         "donneesOperations": "Opérations bancaires",
         "donneesReleves": "Relevés bancaires",
-        "donneesOperationsHint": "Rangement : OPGU1 › BET › GA › mois › fichier ; sans pays (OPGU1 › BET › mois), le pays vient du fichier.",
-        "donneesRelevesHint": "Rangement : OPBANK › GA › mois › fichier nommé avec le numéro du compte, qui complète pays, nom du compte et banque (dernier relevé du compte).",
+        "donneesOperationsHint": "Rangement par défaut : OPGU1 › BET › GA › mois › fichier ; sans pays (OPGU1 › BET › mois), le pays vient du fichier.",
+        "donneesRelevesHint": "Rangement par défaut : OPBANK › GA › mois › fichier nommé avec le numéro du compte, qui complète pays, nom du compte et banque (dernier relevé du compte).",
         "modelNone": "Aucun (fichier lu tel quel)",
         "destBank": "Chargement dans les opérations bancaires",
         "destFolder": "Dépôt dans le dossier surveillé (réconciliation)",
@@ -8953,7 +8953,22 @@
         "recipients": "{{n}} destinataire(s)",
         "runDate": "Date",
         "runDateHint": "Jour traité par Tester et Lancer maintenant (aujourd'hui par défaut) ; les jours de rattrapage sont comptés avant cette date.",
-        "confirmDate": "Date traitée : {{date}} (et les jours de rattrapage avant)."
+        "confirmDate": "Date traitée : {{date}} (et les jours de rattrapage avant).",
+        "arbo": "Arborescence des dossiers",
+        "arboAuto": "Détection automatique",
+        "arboAutoHint": "Les dossiers pays, environnement et mois sont reconnus d'après leur nom. Décochez pour fixer l'ordre des dossiers (ex. OPGU1 › Pays › Environnement › Mois › Fichier).",
+        "arboHint": "Ordre des dossiers sous la racine, lu par la synchronisation et utilisé pour ranger les fichiers. Sans dossier pays (ex. OPGU1 › BET › Décembre), le fichier est global : les pays viennent du fichier.",
+        "arboLeft": "Monter d'un niveau",
+        "arboRight": "Descendre d'un niveau",
+        "arboRemove": "Retirer ce niveau",
+        "arboFichier": "Fichier",
+        "arboPartnerRequired": "Onglet partenaire : les niveaux Pays et Service sont obligatoires.",
+        "arboNiveau": {
+          "PAYS": "Pays",
+          "SERVICE": "Service",
+          "ENV": "Environnement",
+          "MOIS": "Mois"
+        }
       },
       "groups": {
         "label": "Regroupement des modèles",

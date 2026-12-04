@@ -90,4 +90,31 @@ class TransactionDepotTest {
             assertFalse(SharepointOpGu1Service.estDossierMois(p), p);
         }
     }
+
+    @Test
+    void arborescenceNormalisee() {
+        assertNull(SharepointOpGu1Service.normaliserArborescence("  ", false));
+        assertEquals("PAYS/ENV/MOIS", SharepointOpGu1Service.normaliserArborescence("Pays › Environnement › Mois › Fichier", false));
+        assertEquals("ENV/PAYS/MOIS", SharepointOpGu1Service.normaliserArborescence("env/pays", false));
+        assertEquals("MOIS", SharepointOpGu1Service.normaliserArborescence("Mois", false));
+        assertEquals("PAYS/SERVICE/ENV/MOIS", SharepointOpGu1Service.normaliserArborescence("PAYS/SERVICE/ENV/MOIS", true));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("PAYS/PAYS", false));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("MOIS/PAYS", false));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("PAYS/AGENCE", false));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("PAYS/ENV", true));
+    }
+
+    @Test
+    void niveauxDeRangement() {
+        com.reconciliation.entity.SharepointOpGu1ConfigEntity c = new com.reconciliation.entity.SharepointOpGu1ConfigEntity();
+        c.setGroupe("TRANSACTION");
+        c.setRoleFichiers("BO");
+        assertEquals(List.of("PAYS", "ENV"), SharepointOpGu1Service.niveauxRangement(c));
+        assertNull(SharepointOpGu1Service.niveauxConfigures(c));
+        c.setArborescence("ENV/PAYS/MOIS");
+        assertEquals(List.of("ENV", "PAYS"), SharepointOpGu1Service.niveauxRangement(c));
+        c.setRoleFichiers("PARTENAIRE");
+        c.setArborescence(null);
+        assertEquals(List.of("PAYS", "SERVICE", "ENV"), SharepointOpGu1Service.niveauxRangement(c));
+    }
 }
