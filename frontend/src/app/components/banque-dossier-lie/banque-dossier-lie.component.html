@@ -236,13 +236,13 @@
     <div class="ds-kpi-strip__item">
       <span class="ds-kpi-strip__label">{{ 'BQDL.roles.APPRO' | translate }}</span>
       <span class="ds-kpi-strip__value">{{ s.appro | number:'1.0-2':'fr' }}</span>
-      <span class="dl-kpi-sub" [class.dl-kpi-sub--ko]="s.ecartAppro !== 0">{{ 'BQDL.contrepartie' | translate }} {{ s.approContrepartie | number:'1.0-2':'fr' }}<ng-container *ngIf="s.ecartAppro !== 0"> · {{ 'BQDL.ecart' | translate }} {{ s.ecartAppro | number:'1.0-2':'fr' }}</ng-container></span>
+      <span class="dl-kpi-sub" [class.dl-kpi-sub--ko]="s.ecartApproApresFrais !== 0" [class.dl-kpi-sub--ok]="s.ecartAppro !== 0 && s.ecartApproApresFrais === 0">{{ 'BQDL.contrepartie' | translate }} {{ s.approContrepartie | number:'1.0-2':'fr' }}<ng-container *ngIf="s.ecartAppro !== 0"> · {{ 'BQDL.ecart' | translate }} {{ s.ecartAppro | number:'1.0-2':'fr' }}<ng-container *ngIf="s.ecartApproApresFrais === 0"> {{ 'BQDL.ecartCouvertParFrais' | translate }}</ng-container><ng-container *ngIf="s.ecartApproApresFrais !== 0 && s.ecartApproApresFrais !== s.ecartAppro"> · {{ 'BQDL.ecartApresFrais' | translate }} {{ s.ecartApproApresFrais | number:'1.0-2':'fr' }}</ng-container></ng-container></span>
     </div>
     <span class="ds-kpi-strip__sep"></span>
     <div class="ds-kpi-strip__item">
       <span class="ds-kpi-strip__label">{{ 'BQDL.roles.REMBOURSEMENT' | translate }}</span>
       <span class="ds-kpi-strip__value">{{ s.remboursement | number:'1.0-2':'fr' }}</span>
-      <span class="dl-kpi-sub" [class.dl-kpi-sub--ko]="s.ecartRemboursement !== 0">{{ 'BQDL.contrepartie' | translate }} {{ s.remboursementContrepartie | number:'1.0-2':'fr' }}<ng-container *ngIf="s.ecartRemboursement !== 0"> · {{ 'BQDL.ecart' | translate }} {{ s.ecartRemboursement | number:'1.0-2':'fr' }}</ng-container></span>
+      <span class="dl-kpi-sub" [class.dl-kpi-sub--ko]="s.ecartRemboursementApresFrais !== 0" [class.dl-kpi-sub--ok]="s.ecartRemboursement !== 0 && s.ecartRemboursementApresFrais === 0">{{ 'BQDL.contrepartie' | translate }} {{ s.remboursementContrepartie | number:'1.0-2':'fr' }}<ng-container *ngIf="s.ecartRemboursement !== 0"> · {{ 'BQDL.ecart' | translate }} {{ s.ecartRemboursement | number:'1.0-2':'fr' }}<ng-container *ngIf="s.ecartRemboursementApresFrais === 0"> {{ 'BQDL.ecartCouvertParFrais' | translate }}</ng-container><ng-container *ngIf="s.ecartRemboursementApresFrais !== 0 && s.ecartRemboursementApresFrais !== s.ecartRemboursement"> · {{ 'BQDL.ecartApresFrais' | translate }} {{ s.ecartRemboursementApresFrais | number:'1.0-2':'fr' }}</ng-container></ng-container></span>
     </div>
     <span class="ds-kpi-strip__sep"></span>
     <div class="ds-kpi-strip__item">

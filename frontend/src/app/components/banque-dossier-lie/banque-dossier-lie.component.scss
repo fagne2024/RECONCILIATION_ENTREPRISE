@@ -201,6 +201,7 @@
   color: var(--color-text-muted);
 
   &--ko { color: var(--color-error-text); font-weight: var(--weight-medium); }
+  &--ok { color: var(--color-success-text); }
 }
 
 /* Frais retenus (frais sur le montant utilisé) */

@@ -47,6 +47,12 @@ export interface DossierSynthese {
   ecartFrais: number;
   montantUtilise: number;
   autres: number;
+  /**
+   * Écart restant une fois les frais de la phase pris en compte : contrepartie nette (montant − frais)
+   * ou brute (montant + frais), frais d'un côté ou des deux ; 0 = équilibré avec les frais.
+   */
+  ecartApproApresFrais: number;
+  ecartRemboursementApresFrais: number;
 }
 
 export interface DossierLigneDetail extends DossierLigneRef {
@@ -120,6 +126,13 @@ export function devinerRoles(candidats: DossierCandidat[]): DossierRole[] {
     return 'AUTRE';
   });
 
+  // Montants de frais (lignes de frais, et leur total) pour reconnaître une contrepartie nette ou brute des frais
+  const fraisUnitaires = candidats
+    .filter((c, i) => roles[i] === 'FRAIS' || (c.typeLigne === 'RELEVE' && RE_FRAIS.test(norm(c.rev?.libelle))))
+    .map(montantCandidat).filter(v => v > 0);
+  const frais = fraisUnitaires.length > 1
+    ? [...fraisUnitaires, fraisUnitaires.reduce((a, b) => a + b, 0)] : fraisUnitaires;
+
   const contrepartie = (r: Brut): Brut | null =>
     r === 'APPRO' ? 'APPRO_CONTREPARTIE' : r === 'REMBOURSEMENT' ? 'REMBOURSEMENT_CONTREPARTIE' : r === 'FRAIS' ? 'FRAIS' : null;
 
@@ -132,10 +145,15 @@ export function devinerRoles(candidats: DossierCandidat[]): DossierRole[] {
       if (cp) { roles[i] = cp; return; }
     }
     if (RE_FRAIS.test(norm(c.rev?.libelle))) { roles[i] = 'FRAIS'; return; }
-    // Sinon : opération de même montant
+    // Sinon : opération de même montant, ou montant ± frais (contrepartie nette ou brute des frais)
     const m = montantCandidat(c);
-    const j = candidats.findIndex((o, k) => o.typeLigne === 'OPERATION' && (roles[k] === 'APPRO' || roles[k] === 'REMBOURSEMENT')
-      && Math.abs(montantCandidat(o) - m) < 0.01);
+    const estPrincipale = (o: DossierCandidat, k: number) =>
+      o.typeLigne === 'OPERATION' && (roles[k] === 'APPRO' || roles[k] === 'REMBOURSEMENT');
+    let j = candidats.findIndex((o, k) => estPrincipale(o, k) && Math.abs(montantCandidat(o) - m) < 0.01);
+    if (j < 0 && frais.length) {
+      j = candidats.findIndex((o, k) => estPrincipale(o, k)
+        && frais.some(f => Math.abs(Math.abs(montantCandidat(o) - m) - f) < 0.01));
+    }
     if (j >= 0) roles[i] = contrepartie(roles[j]) as Brut;
   });
 
@@ -149,11 +167,19 @@ export function devinerRoles(candidats: DossierCandidat[]): DossierRole[] {
 }
 
 /** Synthèse d'un dossier (même calcul que BanqueDossierLieService#synthese), pour l'aperçu en direct. */
-export function syntheseDossier(lignes: Array<{ role: DossierRole; montant: number }>): DossierSynthese {
+export function syntheseDossier(lignes: Array<{ role: DossierRole; montant: number; typeLigne?: DossierTypeLigne }>): DossierSynthese {
   const t: Record<string, number> = {};
   DOSSIER_ROLES.forEach(r => (t[r] = 0));
   lignes.forEach(l => (t[l.role] = (t[l.role] || 0) + (l.montant || 0)));
   const r2 = (v: number) => Math.round(v * 100) / 100;
+  const fraisParCote = (role: DossierRole): [number, number] => {
+    let op = 0, rel = 0;
+    lignes.forEach(l => {
+      if (l.role !== role) return;
+      if (l.typeLigne === 'RELEVE') rel += l.montant || 0; else op += l.montant || 0;
+    });
+    return [op, rel];
+  };
   return {
     appro: r2(t['APPRO']),
     approContrepartie: r2(t['APPRO_CONTREPARTIE']),
@@ -166,6 +192,26 @@ export function syntheseDossier(lignes: Array<{ role: DossierRole; montant: numb
     totalFrais: r2(t['FRAIS_REMBOURSEMENT']),
     ecartFrais: r2(t['FRAIS_APPRO'] - t['FRAIS_REMBOURSEMENT']),
     montantUtilise: r2(t['APPRO'] - t['REMBOURSEMENT']),
-    autres: r2(t['AUTRE'])
+    autres: r2(t['AUTRE']),
+    ecartApproApresFrais: ecartApresFrais(r2(t['APPRO'] - t['APPRO_CONTREPARTIE']), fraisParCote('FRAIS_APPRO')),
+    ecartRemboursementApresFrais: ecartApresFrais(r2(t['REMBOURSEMENT'] - t['REMBOURSEMENT_CONTREPARTIE']),
+      fraisParCote('FRAIS_REMBOURSEMENT'))
   };
+}
+
+/**
+ * Écart restant d'une phase une fois les frais pris en compte (même calcul que
+ * BanqueDossierLieService#ecartApresFrais) : frais en ligne à part avec une contrepartie nette
+ * (montant − frais), contrepartie brute (montant + frais), ou frais des deux côtés.
+ * On retient l'explication qui laisse le plus petit écart.
+ */
+export function ecartApresFrais(ecart: number, [fOp, fRel]: [number, number]): number {
+  let meilleur = ecart;
+  for (const x of [fOp, fRel, fOp + fRel, fOp - fRel]) {
+    if (Math.abs(x) < 0.005) continue;
+    for (const r of [ecart - x, ecart + x]) {
+      if (Math.abs(r) < Math.abs(meilleur) - 0.005) meilleur = r;
+    }
+  }
+  return Math.round(meilleur * 100) / 100 || 0; // pas de -0
 }

@@ -47,6 +47,45 @@ describe('banque-dossier-lie.util', () => {
     expect(s.ecartRemboursement).toBe(1_000);
   });
 
+  it('équilibre avec les frais : opération au nominal + frais face à la contrepartie nette', () => {
+    const s = syntheseDossier([
+      { role: 'APPRO', montant: 1_000_000, typeLigne: 'OPERATION' },
+      { role: 'FRAIS_APPRO', montant: 5_000, typeLigne: 'OPERATION' },
+      { role: 'APPRO_CONTREPARTIE', montant: 995_000, typeLigne: 'RELEVE' }
+    ]);
+    expect(s.ecartAppro).toBe(5_000);
+    expect(s.ecartApproApresFrais).toBe(0);
+  });
+
+  it('équilibre avec les frais : montant + frais face au nominal ; écart non couvert conservé', () => {
+    const s = syntheseDossier([
+      { role: 'REMBOURSEMENT', montant: 300_000, typeLigne: 'OPERATION' },
+      { role: 'REMBOURSEMENT_CONTREPARTIE', montant: 301_500, typeLigne: 'RELEVE' },
+      { role: 'FRAIS_REMBOURSEMENT', montant: 1_500, typeLigne: 'RELEVE' }
+    ]);
+    expect(s.ecartRemboursement).toBe(-1_500);
+    expect(s.ecartRemboursementApresFrais).toBe(0);
+    const partiel = syntheseDossier([
+      { role: 'APPRO', montant: 1_000, typeLigne: 'OPERATION' },
+      { role: 'FRAIS_APPRO', montant: 10, typeLigne: 'OPERATION' },
+      { role: 'APPRO_CONTREPARTIE', montant: 950, typeLigne: 'RELEVE' }
+    ]);
+    expect(partiel.ecartApproApresFrais).toBe(40);
+  });
+
+  it('reconnaît la contrepartie nette ou brute des frais', () => {
+    expect(devinerRoles([
+      op(1, 'Appro', 1_000_000, '2026-11-02'),
+      op(2, 'Frais', 5_000, '2026-11-02'),
+      rev(10, 'VIR RECU', 995_000, '2026-11-02')
+    ])).toEqual(['APPRO', 'FRAIS_APPRO', 'APPRO_CONTREPARTIE']);
+    expect(devinerRoles([
+      op(1, 'Appro', 1_000_000, '2026-11-02'),
+      rev(10, 'VIR EMIS', 1_005_000, '2026-11-02'),
+      rev(11, 'COMMISSION VIREMENT', 5_000, '2026-11-02')
+    ])).toEqual(['APPRO', 'APPRO_CONTREPARTIE', 'FRAIS_APPRO']);
+  });
+
   it('prend le montant du relevé en valeur absolue (débit, crédit puis montant)', () => {
     expect(montantReleveAbs({ debit: -50 })).toBe(50);
     expect(montantReleveAbs({ debit: 0, credit: 20 })).toBe(20);

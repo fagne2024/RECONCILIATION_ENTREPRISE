@@ -38,5 +38,8 @@ public final class BanqueDossierLieDto {
     public record Synthese(double appro, double approContrepartie, double ecartAppro,
                            double fraisAppro, double remboursement, double remboursementContrepartie,
                            double ecartRemboursement, double fraisRemboursement, double totalFrais,
-                           double ecartFrais, double montantUtilise, double autres) {}
+                           double ecartFrais, double montantUtilise, double autres,
+                           // Écart restant une fois les frais de la phase pris en compte : contrepartie nette
+                           // (montant − frais) ou brute (montant + frais) ; 0 = équilibré avec les frais.
+                           double ecartApproApresFrais, double ecartRemboursementApresFrais) {}
 }

@@ -99,7 +99,7 @@ public class BanqueDossierLieService {
         Map<String, Double> totaux = totauxParRole(details);
         return new BanqueDossierLieDto.Detail(
                 toResume(dossier, lignes.stream().map(BanqueDossierLieService::toLigne).toList()),
-                details, totaux, synthese(totaux));
+                details, totaux, synthese(totaux, details));
     }
 
     /**
@@ -218,15 +218,58 @@ public class BanqueDossierLieService {
      * montant utilisé ; les frais de l'appro (prévus sur tout le préfinancement) restent indiqués, avec la différence.
      */
     static BanqueDossierLieDto.Synthese synthese(Map<String, Double> t) {
+        return synthese(t, List.of());
+    }
+
+    /**
+     * Synthèse avec l'écart après frais de chaque phase. Les lignes servent à savoir de quel côté (opération
+     * ou relevé) sont les frais ; sans lignes, le total des frais de la phase est utilisé tel quel.
+     */
+    static BanqueDossierLieDto.Synthese synthese(Map<String, Double> t, List<LigneDetail> lignes) {
         double appro = t.getOrDefault(APPRO, 0d);
         double approCp = t.getOrDefault(APPRO_CONTREPARTIE, 0d);
         double fraisAppro = t.getOrDefault(FRAIS_APPRO, 0d);
         double remb = t.getOrDefault(REMBOURSEMENT, 0d);
         double rembCp = t.getOrDefault(REMBOURSEMENT_CONTREPARTIE, 0d);
         double fraisRemb = t.getOrDefault(FRAIS_REMBOURSEMENT, 0d);
-        return new BanqueDossierLieDto.Synthese(appro, approCp, arrondi(appro - approCp), fraisAppro, remb, rembCp,
-                arrondi(remb - rembCp), fraisRemb, fraisRemb, arrondi(fraisAppro - fraisRemb), arrondi(appro - remb),
-                t.getOrDefault(AUTRE, 0d));
+        double ecartAppro = arrondi(appro - approCp);
+        double ecartRemb = arrondi(remb - rembCp);
+        return new BanqueDossierLieDto.Synthese(appro, approCp, ecartAppro, fraisAppro, remb, rembCp,
+                ecartRemb, fraisRemb, fraisRemb, arrondi(fraisAppro - fraisRemb), arrondi(appro - remb),
+                t.getOrDefault(AUTRE, 0d),
+                ecartApresFrais(ecartAppro, fraisParCote(lignes, FRAIS_APPRO, fraisAppro)),
+                ecartApresFrais(ecartRemb, fraisParCote(lignes, FRAIS_REMBOURSEMENT, fraisRemb)));
+    }
+
+    /** Frais d'un rôle : [côté opération, côté relevé] ; sans lignes, tout le total d'un seul côté. */
+    private static double[] fraisParCote(List<LigneDetail> lignes, String role, double total) {
+        if (lignes == null || lignes.isEmpty()) return new double[]{total, 0d};
+        double op = 0, rel = 0;
+        for (LigneDetail l : lignes) {
+            if (l.montant() == null || !role.equals(l.role())) continue;
+            if (BanqueDossierLieLigneEntity.TYPE_OPERATION.equals(l.typeLigne())) op += l.montant();
+            else rel += l.montant();
+        }
+        return new double[]{op, rel};
+    }
+
+    /**
+     * Écart restant d'une phase une fois les frais pris en compte. Les frais peuvent être une ligne à part
+     * côté opération (montant nominal + frais, contrepartie = montant − frais), inclus dans la contrepartie
+     * (contrepartie = montant + frais) ou présents des deux côtés : on retient l'explication qui laisse le
+     * plus petit écart, l'écart brut s'il est déjà nul.
+     */
+    static double ecartApresFrais(double ecart, double[] frais) {
+        double fOp = frais[0], fRel = frais[1];
+        double[] explications = {fOp, fRel, fOp + fRel, fOp - fRel};
+        double meilleur = ecart;
+        for (double x : explications) {
+            if (Math.abs(x) < 0.005) continue;
+            for (double r : new double[]{ecart - x, ecart + x}) {
+                if (Math.abs(r) < Math.abs(meilleur) - 0.005) meilleur = r;
+            }
+        }
+        return arrondi(meilleur);
     }
 
     // ----- Utilitaires -----
