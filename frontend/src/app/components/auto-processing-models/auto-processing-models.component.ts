@@ -302,7 +302,8 @@ export class AutoProcessingModelsComponent implements OnInit {
     { type: 'removeZeroDecimals', labelKey: 'APM.actionRemoveZeroDecimals' },
     { type: 'compactDate', labelKey: 'APM.actionCompactDate' },
     { type: 'removeSpaces', labelKey: 'APM.actionRemoveSpaces' },
-    { type: 'timezoneShift', labelKey: 'APM.actionTimezoneShift' }
+    { type: 'timezoneShift', labelKey: 'APM.actionTimezoneShift' },
+    { type: 'swapHeaders', labelKey: 'APM.actionSwapHeaders' }
   ];
   /** Pays proposés pour l'action « Décalage horaire ». */
   readonly timezoneCountries = TIMEZONE_SHIFT_COUNTRIES;
@@ -5085,7 +5086,27 @@ export class AutoProcessingModelsComponent implements OnInit {
   }
 
   actionNeedsPerColumnSettings(type: ModelFormatActionType): boolean {
-    return type !== 'removeNumbers' && type !== 'removeZeroDecimals' && type !== 'compactDate';
+    return type !== 'removeNumbers' && type !== 'removeZeroDecimals' && type !== 'compactDate' && type !== 'swapHeaders';
+  }
+
+  /** « Intervertir deux en-têtes » : columns[0] = en-tête A, columns[1] = en-tête B. */
+  setSwapHeaderColumn(action: ModelFormatAction, index: 0 | 1, column: string): void {
+    const columns = [action.columns?.[0] ?? '', action.columns?.[1] ?? ''];
+    columns[index] = (column || '').trim();
+    if (columns[0] && columns[0] === columns[1]) {
+      columns[1 - index] = '';
+    }
+    // Deux en-têtes exactement ; un emplacement vide reste vide pour garder A et B à leur place.
+    action.columns = columns[0] || columns[1] ? columns : [];
+    action.columnSettings = undefined;
+    action.applyConditionEnabled = false;
+    action.conditions = undefined;
+    this.cdr.markForCheck();
+  }
+
+  isSwapHeadersComplete(action: ModelFormatAction): boolean {
+    const [a, b] = action.columns ?? [];
+    return !!a && !!b && a !== b;
   }
 
   private normalizeLeadingZeroMode(mode?: string | null): 'none' | 'keep' | 'strip' {

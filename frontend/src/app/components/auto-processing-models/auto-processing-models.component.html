@@ -1456,7 +1456,7 @@
                     </div>
                   </div>
 
-                  <div *ngIf="action.enabled" class="format-action-body">
+                  <div *ngIf="action.enabled && action.type !== 'swapHeaders'" class="format-action-body">
                     <div class="form-group">
                       <label>{{ 'APM.Colonnesconcernéesplusieurscolonnespossibles' | translate }}</label>
                       <div class="format-columns-toolbar" *ngIf="getPreProcessingColumns().length > 0">
@@ -1869,6 +1869,45 @@
                         </div>
                       </div>
                     </details>
+                  </div>
+
+                  <!-- Intervertir deux en-têtes : les libellés échangent leur place, les données restent dans leurs colonnes -->
+                  <div *ngIf="action.enabled && action.type === 'swapHeaders'" class="format-action-body">
+                    <p class="section-description">{{ 'APM.swapHeadersHint' | translate }}</p>
+                    <div *ngIf="getPreProcessingColumns().length === 0" class="format-columns-empty-hint">
+                      {{ 'APM.Chargezdabordunfichiermodèlepourlisterlescolonnes' | translate }}
+                    </div>
+                    <div class="form-row swap-headers-row" *ngIf="getPreProcessingColumns().length > 0">
+                      <div class="form-group col-md-5">
+                        <label>{{ 'APM.swapHeadersColumnA' | translate }}</label>
+                        <select class="ds-select form-control"
+                                [ngModel]="action.columns?.[0] || ''"
+                                (ngModelChange)="setSwapHeaderColumn(action, 0, $event)"
+                                [ngModelOptions]="{standalone: true}">
+                          <option value="">{{ 'APM.Choisirunecolonne' | translate }}</option>
+                          <option *ngFor="let col of getPreProcessingColumns()" [value]="col" [disabled]="col === action.columns?.[1]">{{ col }}</option>
+                        </select>
+                      </div>
+                      <div class="form-group col-md-2 swap-headers-icon" aria-hidden="true">
+                        <i class="fas fa-right-left"></i>
+                      </div>
+                      <div class="form-group col-md-5">
+                        <label>{{ 'APM.swapHeadersColumnB' | translate }}</label>
+                        <select class="ds-select form-control"
+                                [ngModel]="action.columns?.[1] || ''"
+                                (ngModelChange)="setSwapHeaderColumn(action, 1, $event)"
+                                [ngModelOptions]="{standalone: true}">
+                          <option value="">{{ 'APM.Choisirunecolonne' | translate }}</option>
+                          <option *ngFor="let col of getPreProcessingColumns()" [value]="col" [disabled]="col === action.columns?.[0]">{{ col }}</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="format-columns-empty-hint" *ngIf="getPreProcessingColumns().length > 0 && !isSwapHeadersComplete(action)">
+                      {{ 'APM.swapHeadersIncomplete' | translate }}
+                    </div>
+                    <div class="swap-headers-preview" *ngIf="isSwapHeadersComplete(action)">
+                      {{ 'APM.swapHeadersPreview' | translate: { a: action.columns[0], b: action.columns[1] } }}
+                    </div>
                   </div>
                 </div>
               </div>

@@ -3133,3 +3133,27 @@ textarea.form-control {
 .row-filter-condition__values {
   max-width: 200px;
 }
+
+/* Formatage « Intervertir deux en-têtes » */
+.swap-headers-row {
+  align-items: flex-end;
+}
+
+.swap-headers-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  color: var(--color-accent);
+  font-size: 18px;
+}
+
+.swap-headers-preview {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-primary);
+  font-size: 13px;
+}

@@ -50,7 +50,9 @@ export type ModelFormatActionType =
   | 'removeZeroDecimals'
   | 'compactDate'
   | 'removeSpaces'
-  | 'timezoneShift';
+  | 'timezoneShift'
+  /** Intervertit deux en-têtes (columns[0] ⇄ columns[1]) : les données restent dans leurs colonnes. */
+  | 'swapHeaders';
 
 export interface ModelFormatColumnSettings {
   specialStringToRemove?: string;

@@ -43,6 +43,7 @@ import {
   createColumnKeyResolver,
   normalizeColumnKey,
   renameKeyPreservingOrder,
+  swapKeysPreservingPositions,
   resolveColumnKeyInRow,
   resolveCanonicalColumnKeysInRow
 } from '../utils/row-column.util';
@@ -90,6 +91,10 @@ interface PrecomputedFormatTarget {
   expectedValues: ReadonlySet<string> | null;
   /** Conditions multiples de l'action et de la colonne (toutes remplies). */
   extraConditions: ModelCondition[];
+  /** « Intervertir deux en-têtes » : clés des colonnes A et B dans les lignes. */
+  swap?: readonly [string, string];
+  /** Autres écritures de A et de B (ex. copie au nom du modèle) : reçoivent les valeurs échangées. */
+  swapVariants?: readonly [readonly string[], readonly string[]];
 }
 
 interface ResolvedColumnRenameRule {
@@ -564,6 +569,30 @@ export class ModelPreProcessingService {
     const targets: PrecomputedFormatTarget[] = [];
 
     for (const action of orderedActions) {
+      if (action.type === 'swapHeaders') {
+        // En-têtes A et B échangés sur toutes les lignes (pas de condition : toutes les lignes
+        // doivent garder les mêmes colonnes). Les clés ne changent pas d'ensemble : les actions
+        // suivantes se résolvent toujours sur la ligne échantillon.
+        const [columnA, columnB] = action.columns;
+        const keysA = columnA?.trim() ? this.resolveFormatActionColumnKeys(sampleRow, columnA.trim()) : [];
+        const keysB = columnB?.trim() ? this.resolveFormatActionColumnKeys(sampleRow, columnB.trim()) : [];
+        const [keyA, keyB] = [keysA[0], keysB[0]];
+        if (keyA && keyB && !keysA.includes(keyB) && !keysB.includes(keyA)) {
+          targets.push({
+            conditionFallback,
+            keys: [keyA, keyB],
+            action,
+            source: action,
+            column: columnA,
+            conditionColumnKey: null,
+            expectedValues: null,
+            extraConditions: [],
+            swap: [keyA, keyB],
+            swapVariants: [keysA.slice(1), keysB.slice(1)]
+          });
+        }
+        continue;
+      }
       for (const column of action.columns) {
         const keys = this.resolveFormatActionColumnKeys(sampleRow, column);
         if (!keys.length) {
@@ -619,11 +648,25 @@ export class ModelPreProcessingService {
     usage?: PreProcessingUsage
   ): void {
     for (let i = start; i < end; i++) {
-      const row = rows[i];
+      let row = rows[i];
       if (!row) {
         continue;
       }
       for (const target of plan) {
+        if (target.swap) {
+          const swapped = swapKeysPreservingPositions(row, target.swap[0], target.swap[1]);
+          if (swapped !== row) {
+            // Les autres écritures suivent leur en-tête : A (désormais les données de B) et B.
+            target.swapVariants?.[0].forEach(key => { swapped[key] = swapped[target.swap![0]]; });
+            target.swapVariants?.[1].forEach(key => { swapped[key] = swapped[target.swap![1]]; });
+            row = swapped;
+            rows[i] = row;
+            if (usage) {
+              target.source.columns.forEach(column => this.markFormatColumnUsed(usage, target.source, column));
+            }
+          }
+          continue;
+        }
         if (target.conditionColumnKey && target.expectedValues?.size) {
           const conditionValue = String(row[target.conditionColumnKey] ?? '').trim();
           if (!target.expectedValues.has(conditionValue)) {
@@ -2693,6 +2736,10 @@ export class ModelPreProcessingService {
           return I18nService.t('MSG.msg.decalageHorairePaysColonne', { p0: columns, p1: action.timezoneCountryColumn ?? '', p2: conditionSuffix });
         }
         return I18nService.t('MSG.msg.decalageHoraire', { p0: columns, p1: `${hours > 0 ? '+' : ''}${hours}`, p2: conditionSuffix });
+      }
+      case 'swapHeaders': {
+        const [columnA, columnB] = onlyColumns?.length === 2 ? onlyColumns : action.columns;
+        return I18nService.t('MSG.msg.intervertirEnTetes', { p0: columnA ?? '', p1: columnB ?? '' });
       }
       default:
         return `${columns}${conditionSuffix}`;

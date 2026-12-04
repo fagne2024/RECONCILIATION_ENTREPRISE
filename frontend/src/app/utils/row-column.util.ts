@@ -446,3 +446,31 @@ export function filterRealDataRows(
     return filled >= minFilled;
   });
 }
+
+/**
+ * Intervertit deux en-têtes : la colonne `columnA` prend le libellé `columnB` et inversement, à la
+ * même position ; les valeurs ne bougent pas (la valeur de A est désormais lue sous B). Renvoie la
+ * ligne d'origine si l'une des deux colonnes est absente.
+ */
+export function swapKeysPreservingPositions<T extends Record<string, unknown>>(
+  row: T,
+  columnA: string,
+  columnB: string
+): T {
+  if (!row || !columnA || !columnB || columnA === columnB
+    || !Object.prototype.hasOwnProperty.call(row, columnA)
+    || !Object.prototype.hasOwnProperty.call(row, columnB)) {
+    return row;
+  }
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(row)) {
+    if (key === columnA) {
+      result[columnB] = row[columnA];
+    } else if (key === columnB) {
+      result[columnA] = row[columnB];
+    } else {
+      result[key] = row[key];
+    }
+  }
+  return result as T;
+}
