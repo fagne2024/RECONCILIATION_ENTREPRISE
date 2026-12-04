@@ -2685,6 +2685,36 @@
         <div *ngIf="successMsg.timezone" class="success-msg">{{ successMsg.timezone }}</div>
         <div *ngIf="errorMsg.timezone" class="error-msg">{{ errorMsg.timezone }}</div>
       </div>
+
+      <!-- Option : Intervertir deux en-têtes (les données restent dans leurs colonnes) -->
+      <label>
+        <input type="checkbox" [(ngModel)]="formatOptions['swapHeaders']" class="ds-checkbox">{{ 'APM.actionSwapHeaders' | translate }}</label>
+      <div *ngIf="formatOptions['swapHeaders']" class="format-columns">
+        <small class="help-text">{{ 'TRT.swapHeadersHint' | translate }}</small>
+        <div class="swap-headers-options">
+          <div class="option-group">
+            <label>{{ 'APM.swapHeadersColumnA' | translate }}</label>
+            <select [(ngModel)]="swapHeaderA" class="ds-select">
+              <option value="">{{ 'APM.Choisirunecolonne' | translate }}</option>
+              <option *ngFor="let col of columns" [value]="col" [disabled]="col === swapHeaderB">{{ col }}</option>
+            </select>
+          </div>
+          <i class="fas fa-right-left swap-headers-icon" aria-hidden="true"></i>
+          <div class="option-group">
+            <label>{{ 'APM.swapHeadersColumnB' | translate }}</label>
+            <select [(ngModel)]="swapHeaderB" class="ds-select">
+              <option value="">{{ 'APM.Choisirunecolonne' | translate }}</option>
+              <option *ngFor="let col of columns" [value]="col" [disabled]="col === swapHeaderA">{{ col }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="remove-spaces-help" *ngIf="swapHeaderA && swapHeaderB && swapHeaderA !== swapHeaderB">
+          <small class="help-text">{{ 'APM.swapHeadersPreview' | translate: { a: swapHeaderA, b: swapHeaderB } }}</small>
+        </div>
+        <button type="button" (click)="applySwapHeaders()" [disabled]="!swapHeaderA || !swapHeaderB || swapHeaderA === swapHeaderB" class="ds-btn ds-btn--secondary">{{ 'ACT.apply' | translate }}</button>
+        <div *ngIf="successMsg.swapHeaders" class="success-msg">{{ successMsg.swapHeaders }}</div>
+        <div *ngIf="errorMsg.swapHeaders" class="error-msg">{{ errorMsg.swapHeaders }}</div>
+      </div>
     </div>
   <div *ngIf="successMsg.format" class="success-msg">{{ successMsg.format }}</div>
   <div *ngIf="errorMsg.format" class="error-msg">{{ errorMsg.format }}</div>

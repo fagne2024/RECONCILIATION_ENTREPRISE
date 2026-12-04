@@ -4984,3 +4984,23 @@ button:disabled:hover {
 .trt-tool-foot--end {
   justify-content: flex-end;
 }
+
+/* Formatage « Intervertir deux en-têtes » */
+.swap-headers-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 8px 0;
+
+  .option-group {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .swap-headers-icon {
+    padding-bottom: 10px;
+    color: var(--color-accent);
+    font-size: 16px;
+  }
+}

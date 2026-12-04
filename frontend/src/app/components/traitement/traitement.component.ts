@@ -36,7 +36,7 @@ import {
   isMsisdnPreserveColumn,
   isLeadingZeroNumericString
 } from '../../utils/text-cell.util';
-import { renameKeyPreservingOrder, normalizeColumnKey } from '../../utils/row-column.util';
+import { renameKeyPreservingOrder, normalizeColumnKey, swapKeysPreservingPositions } from '../../utils/row-column.util';
 import { resolveCanonicalColumnId } from '../../utils/bilingual-column.util';
 import { ModelNormalizationService } from '../../services/model-normalization.service';
 import {
@@ -160,8 +160,12 @@ export class TraitementComponent implements OnInit, AfterViewInit, OnDestroy {
     keepLastDigits: false,
     removeZeroDecimals: false,
     compactDate: false,
-    removeSpaces: false
+    removeSpaces: false,
+    swapHeaders: false
   };
+  /** « Intervertir deux en-têtes » : en-têtes A et B choisis. */
+  swapHeaderA = '';
+  swapHeaderB = '';
   extractCol: string = '';
   extractType: string = '';
   extractCount: number = 1;
@@ -3160,8 +3164,51 @@ End Sub`;
     }
   }
 
+  /**
+   * « Intervertir deux en-têtes » : l'en-tête A prend la place de B et inversement, les données
+   * restent dans leurs colonnes. Les colonnes choisies dans les autres sections suivent leurs
+   * données, comme pour un renommage.
+   */
+  applySwapHeaders(): void {
+    if (this.bloqueSiServeur('swapHeaders')) return;
+    const columnA = this.swapHeaderA?.trim();
+    const columnB = this.swapHeaderB?.trim();
+    if (!columnA || !columnB || columnA === columnB) {
+      this.showError('swapHeaders', this.t('APM.swapHeadersIncomplete'));
+      return;
+    }
+    const missing = [columnA, columnB].find(col => !this.columns.includes(col));
+    if (missing) {
+      this.showError('swapHeaders', I18nService.t('TRT.msg.laColonneEstIntrouvable', { p0: missing }));
+      return;
+    }
+    try {
+      this.remapColumnsInDataset(
+        row => swapKeysPreservingPositions(row, columnA, columnB),
+        col => col === columnA ? columnB : col === columnB ? columnA : col
+      );
+      this.swapHeaderA = '';
+      this.swapHeaderB = '';
+      this.updateDisplayedRows();
+      this.showSuccess('swapHeaders', I18nService.t('MSG.msg.intervertirEnTetes', { p0: columnA, p1: columnB }));
+    } catch (e) {
+      this.showError('swapHeaders', this.t('TRT.msg.renameError'));
+    }
+  }
+
   private renameColumnInDataset(sourceColumn: string, newName: string): void {
-    const renameRows = (rows: any[]) => rows.map(row => this.renameRowColumnKey(row, sourceColumn, newName));
+    this.remapColumnsInDataset(
+      row => this.renameRowColumnKey(row, sourceColumn, newName),
+      col => col === sourceColumn ? newName : col
+    );
+  }
+
+  /** Applique un changement d'en-têtes aux lignes et à toutes les colonnes référencées par la page. */
+  private remapColumnsInDataset(
+    mapRow: (row: Record<string, any>) => Record<string, any>,
+    mapName: (column: string) => string
+  ): void {
+    const renameRows = (rows: any[]) => rows.map(row => mapRow(row));
 
     this.originalRows = renameRows(this.originalRows.toArray());
     this.allRows = renameRows(this.allRows.toArray());
@@ -3170,36 +3217,22 @@ End Sub`;
       this.filteredRows = renameRows(this.filteredRows);
     }
 
-    const renameInList = (cols: string[]) => cols.map(col => col === sourceColumn ? newName : col);
+    const renameInList = (cols: string[]) => cols.map(mapName);
     this.allColumns = renameInList(this.allColumns);
     this.columns = renameInList(this.columns);
     this.dedupCols = renameInList(this.dedupCols);
-    if (this.crossDedupColA === sourceColumn) {
-      this.crossDedupColA = newName;
-    }
-    if (this.crossDedupColB === sourceColumn) {
-      this.crossDedupColB = newName;
-    }
+    this.crossDedupColA = this.crossDedupColA ? mapName(this.crossDedupColA) : this.crossDedupColA;
+    this.crossDedupColB = this.crossDedupColB ? mapName(this.crossDedupColB) : this.crossDedupColB;
     this.selectedCols = renameInList(this.selectedCols);
     this.concatCols = renameInList(this.concatCols);
 
-    if (this.extractCol === sourceColumn) {
-      this.extractCol = newName;
-    }
-    if (this.exportTypeCol === sourceColumn) {
-      this.exportTypeCol = newName;
-    }
-    if (this.exportDateCol === sourceColumn) {
-      this.exportDateCol = newName;
-    }
-    if (this.selectedFilterColumn === sourceColumn) {
-      this.selectedFilterColumn = newName;
-    }
+    this.extractCol = this.extractCol ? mapName(this.extractCol) : this.extractCol;
+    this.exportTypeCol = this.exportTypeCol ? mapName(this.exportTypeCol) : this.exportTypeCol;
+    this.exportDateCol = this.exportDateCol ? mapName(this.exportDateCol) : this.exportDateCol;
+    this.selectedFilterColumn = this.selectedFilterColumn ? mapName(this.selectedFilterColumn) : this.selectedFilterColumn;
 
     this.multipleFilters.forEach(filter => {
-      if (filter.column === sourceColumn) {
-        filter.column = newName;
-      }
+      filter.column = filter.column ? mapName(filter.column) : filter.column;
     });
 
     Object.keys(this.formatSelections).forEach(key => {

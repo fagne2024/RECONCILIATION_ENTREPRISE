@@ -5628,6 +5628,7 @@
     "DecalageHoraireHeures": "Shift in hours (negative = backwards)",
     "DecalageHoraireApplique": "Applied shift:",
     "DecalageHoraireAide": "Each date keeps its format; the day changes when the time crosses midnight. Values without a time are left unchanged.",
+    "swapHeadersHint": "Header A takes the place of header B and vice versa; the data stays in its columns. Columns chosen in other sections follow their data.",
     "DecalageHoraireExemple": "Senegal → Cameroon (+1 h): \"15/11/2026 23:30:00\" → \"16/11/2026 00:30:00\"",
     "DecalageHoraireDejaApplique": "Warning: a shift was already applied to {{columns}}. Applying again will add up the shifts.",
     "DecalageHoraireNul": "Choose a country or enter a non-zero shift",

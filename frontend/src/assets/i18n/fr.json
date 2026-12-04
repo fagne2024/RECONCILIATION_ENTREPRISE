@@ -5628,6 +5628,7 @@
     "DecalageHoraireHeures": "Décalage en heures (négatif = recul)",
     "DecalageHoraireApplique": "Décalage appliqué :",
     "DecalageHoraireAide": "Le format de chaque date est conservé ; le jour change si l'heure passe minuit. Les valeurs sans heure ne sont pas modifiées.",
+    "swapHeadersHint": "L'en-tête A prend la place de l'en-tête B et inversement ; les données restent dans leurs colonnes. Les colonnes choisies dans les autres sections suivent leurs données.",
     "DecalageHoraireExemple": "Sénégal → Cameroun (+1 h) : \"15/11/2026 23:30:00\" → \"16/11/2026 00:30:00\"",
     "DecalageHoraireDejaApplique": "Attention : décalage déjà appliqué sur {{columns}}. Appliquer à nouveau cumulera les décalages.",
     "DecalageHoraireNul": "Choisissez un pays ou saisissez un décalage non nul",
