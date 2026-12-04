@@ -18,6 +18,7 @@ import {
   OppartValidationResult
 } from '../../models/oppart.model';
 import { OppartService } from '../../services/oppart.service';
+import { OperationBancaire } from '../../models/operation-bancaire.model';
 import { PopupService } from '../../services/popup.service';
 import * as XLSX from 'xlsx';
 import { TranslateModule } from '@ngx-translate/core';
@@ -102,7 +103,8 @@ const OPPART_BANQUE_EXPORT_HEADERS: SheetHeaderMap = {
   'Référence': 'OPL.lienBanque.hReference',
   'Bénéficiaire': 'OPL.lienBanque.hBeneficiaire',
   'Environnement': 'OPL.lienBanque.hEnvironnement',
-  'Statut banque': 'OPL.lienBanque.hStatut'
+  'Statut banque': 'OPL.lienBanque.hStatut',
+  'Liée': 'OPL.lienBanque.hLiee'
 };
 
 @Component({
@@ -1185,6 +1187,113 @@ export class OppartListComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** true pendant un enregistrement de liaison / déliaison bancaire. */
+  isLiantBanque = false;
+
+  estOperationLiee(c: OppartOperationsBancaires, op: OperationBancaire): boolean {
+    return !!op.id && (c.idsLiees || []).includes(op.id);
+  }
+
+  /** Opérations trouvées pas encore liées à la ligne. */
+  operationsALier(c: OppartOperationsBancaires): OperationBancaire[] {
+    return c.operations.filter(op => !!op.id && !this.estOperationLiee(c, op));
+  }
+
+  get correspondancesALier(): OppartOperationsBancaires[] {
+    return this.operationsBancairesLiees.filter(c => this.operationsALier(c).length > 0);
+  }
+
+  /** Lie une opération (bouton de la ligne d'opération) ou toutes celles trouvées pour la ligne OPPART. */
+  async lierOperationsLigne(c: OppartOperationsBancaires, op?: OperationBancaire): Promise<void> {
+    const operations = op ? [op] : this.operationsALier(c);
+    if (!operations.length || !c.oppart.id) {
+      return;
+    }
+    if (operations.length > 1) {
+      const ok = await this.popupService.showConfirm(
+        I18nService.t('OPL.lienBanque.confirmerPlusieurs', { count: operations.length, id: c.oppart.id }),
+        I18nService.t('OPL.lienBanque.lierTitre')
+      );
+      if (!ok) {
+        return;
+      }
+    }
+    await this.enregistrerLiensBanque([{ oppartId: c.oppart.id, operationIds: operations.map(o => o.id!) }]);
+  }
+
+  /** Lie, pour chaque ligne de la pop-up, toutes les opérations trouvées non encore liées. */
+  async lierToutesOperations(): Promise<void> {
+    const aLier = this.correspondancesALier.filter(c => !!c.oppart.id);
+    if (!aLier.length) {
+      return;
+    }
+    const multiples = aLier.filter(c => this.operationsALier(c).length > 1).length;
+    const message = I18nService.t('OPL.lienBanque.confirmerTout', { count: aLier.length })
+      + (multiples ? '\n\n' + I18nService.t('OPL.lienBanque.alerteMultiples', { count: multiples }) : '');
+    const ok = await this.popupService.showConfirm(message, I18nService.t('OPL.lienBanque.lierTitre'));
+    if (!ok) {
+      return;
+    }
+    await this.enregistrerLiensBanque(aLier.map(c => ({
+      oppartId: c.oppart.id!,
+      operationIds: this.operationsALier(c).map(o => o.id!)
+    })));
+  }
+
+  private async enregistrerLiensBanque(liens: { oppartId: number; operationIds: number[] }[]): Promise<void> {
+    this.isLiantBanque = true;
+    try {
+      // Lots de 200 lignes (limite serveur : 500 par requête)
+      const modifiees: Oppart[] = [];
+      for (let i = 0; i < liens.length; i += 200) {
+        modifiees.push(...await firstValueFrom(this.oppartService.lierOperationsBancaires(liens.slice(i, i + 200))));
+      }
+      modifiees.forEach(o => this.appliquerLigneBanque(o));
+      this.popupService.showSuccess(I18nService.t('OPL.lienBanque.lieesSucces', { count: modifiees.length }));
+    } catch (error: any) {
+      console.error('Erreur lors de la liaison bancaire:', error);
+      this.popupService.showError(error?.error?.message || I18nService.t('OPL.lienBanque.erreurLiaison'));
+    } finally {
+      this.isLiantBanque = false;
+    }
+  }
+
+  async delierOperationsLigne(c: OppartOperationsBancaires): Promise<void> {
+    if (!c.oppart.id) {
+      return;
+    }
+    const ok = await this.popupService.showConfirm(
+      I18nService.t('OPL.lienBanque.confirmerDelier', { id: c.oppart.id }),
+      I18nService.t('OPL.lienBanque.delierTitre')
+    );
+    if (!ok) {
+      return;
+    }
+    this.isLiantBanque = true;
+    try {
+      this.appliquerLigneBanque(await firstValueFrom(this.oppartService.delierOperationsBancaires(c.oppart.id)));
+    } catch (error: any) {
+      console.error('Erreur lors de la déliaison bancaire:', error);
+      this.popupService.showError(error?.error?.message || I18nService.t('OPL.lienBanque.erreurLiaison'));
+    } finally {
+      this.isLiantBanque = false;
+    }
+  }
+
+  /** Reporte la ligne renvoyée par le serveur dans le tableau et dans la pop-up. */
+  private appliquerLigneBanque(o: Oppart): void {
+    if (!o?.id) {
+      return;
+    }
+    this.patchLocalOppart(o.id, o);
+    const c = this.operationsBancairesLiees.find(x => x.oppart.id === o.id);
+    if (c) {
+      c.oppart = { ...c.oppart, ...o };
+      c.idsLiees = (o.operationsBancairesLiees || '')
+        .split(',').map(v => Number(v.trim())).filter(v => Number.isFinite(v) && v > 0);
+    }
+  }
+
   closeOperationsBancairesModal(): void {
     this.showOperationsBancairesModal = false;
     this.operationsBancairesLiees = [];
@@ -1230,7 +1339,8 @@ export class OppartListComponent implements OnInit, OnDestroy {
           'Référence': op?.reference || '',
           'Bénéficiaire': op?.nomBeneficiaire || '',
           'Environnement': op?.environnement || '',
-          'Statut banque': op?.statut || ''
+          'Statut banque': op?.statut || '',
+          'Liée': op ? I18nService.t(this.estOperationLiee(c, op) ? 'OPL.lienBanque.oui' : 'OPL.lienBanque.non') : ''
         });
       }
     }
@@ -1239,7 +1349,7 @@ export class OppartListComponent implements OnInit, OnDestroy {
     worksheet['!cols'] = [
       { wch: 8 }, { wch: 22 }, { wch: 16 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 24 }, { wch: 10 },
       { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 24 },
-      { wch: 12 }, { wch: 14 }
+      { wch: 12 }, { wch: 14 }, { wch: 8 }
     ];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'OPPART-Banque');

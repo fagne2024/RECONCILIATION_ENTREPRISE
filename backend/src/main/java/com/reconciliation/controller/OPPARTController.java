@@ -39,6 +39,27 @@ public class OPPARTController {
         }
     }
 
+    /** Valide des correspondances : opérations bancaires enregistrées sur les lignes, statut OK. */
+    @PostMapping("/operations-bancaires/lier")
+    public ResponseEntity<?> lierOperationsBancaires(
+            @RequestBody List<OppartOperationBancaireLienService.Lien> liens) {
+        try {
+            return ResponseEntity.ok(lienOperationBancaireService.lier(liens));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    /** Retire les opérations bancaires liées d'une ligne (statut « En cours » sauf token OPPART). */
+    @PostMapping("/{id}/operations-bancaires/delier")
+    public ResponseEntity<?> delierOperationsBancaires(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(lienOperationBancaireService.delier(id));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
     /**
      * Récupérer toutes les lignes OPPART avec filtres optionnels.
      */

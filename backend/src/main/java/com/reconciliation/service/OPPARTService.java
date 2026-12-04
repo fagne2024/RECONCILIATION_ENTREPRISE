@@ -323,7 +323,15 @@ public class OPPARTService {
     }
 
     /**
-     * Supprime le token d'une ligne et la repasse en EN_COURS (ainsi que sa ligne jumelle si elle existe).
+     * Après retrait du token : EN_COURS, sauf si la ligne reste liée à des opérations bancaires (OK).
+     */
+    static String statutApresRetraitToken(OPPARTEntity oppart) {
+        return oppart.getOperationsBancairesLiees() != null ? OPPARTEntity.STATUT_OK : OPPARTEntity.STATUT_EN_COURS;
+    }
+
+    /**
+     * Supprime le token d'une ligne et la repasse en EN_COURS (ainsi que sa ligne jumelle si elle existe),
+     * sauf si elle reste liée à des opérations bancaires.
      */
     public OPPARTEntity unlinkOppart(Long id) {
         OPPARTEntity oppart = oppartRepository.findById(id).orElse(null);
@@ -334,12 +342,12 @@ public class OPPARTService {
         if (token != null) {
             oppartRepository.findByToken(token).forEach(other -> {
                 other.setToken(null);
-                other.setStatut(OPPARTEntity.STATUT_EN_COURS);
+                other.setStatut(statutApresRetraitToken(other));
                 oppartRepository.save(other);
             });
         }
         oppart.setToken(null);
-        oppart.setStatut(OPPARTEntity.STATUT_EN_COURS);
+        oppart.setStatut(statutApresRetraitToken(oppart));
         return oppartRepository.save(oppart);
     }
 
@@ -350,7 +358,7 @@ public class OPPARTService {
         }
         oppartRepository.findByToken(token).forEach(other -> {
             other.setToken(null);
-            other.setStatut(OPPARTEntity.STATUT_EN_COURS);
+            other.setStatut(statutApresRetraitToken(other));
             oppartRepository.save(other);
         });
         oppart.setToken(null);
@@ -411,6 +419,10 @@ public class OPPARTService {
                 }
                 if (oppart.getToken() == null || oppart.getToken().isBlank()) {
                     oppart.setToken(existing.getToken());
+                }
+                // Le formulaire d'édition n'envoie pas les liens bancaires : ils se gèrent depuis la pop-up.
+                if (oppart.getOperationsBancairesLiees() == null) {
+                    oppart.setOperationsBancairesLiees(existing.getOperationsBancairesLiees());
                 }
             }
         }

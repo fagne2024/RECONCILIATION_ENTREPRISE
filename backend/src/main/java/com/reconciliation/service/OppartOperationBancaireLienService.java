@@ -14,12 +14,17 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Liaison OPPART ↔ opérations bancaires (page Banque), calculée à la demande, sans stockage.
+ * Liaison OPPART ↔ opérations bancaires (page Banque). Les correspondances sont calculées à la
+ * demande ; l'utilisateur les valide ensuite ({@link #lier}) : les identifiants sont enregistrés
+ * sur la ligne OPPART (operations_bancaires_liees) et la ligne passe au statut OK.
  * Une opération bancaire correspond à une ligne OPPART quand :
  * <ul>
  *   <li>le pays est le même (pays ou code pays de l'opération) ;</li>
@@ -47,8 +52,101 @@ public class OppartOperationBancaireLienService {
         this.operationBancaireRepository = operationBancaireRepository;
     }
 
-    /** Une ligne OPPART et les opérations bancaires qui lui correspondent. */
-    public record Correspondance(OPPARTEntity oppart, List<OperationBancaireEntity> operations) {}
+    /**
+     * Une ligne OPPART et les opérations bancaires qui lui correspondent : celles trouvées par les
+     * critères et celles déjà liées (même si elles ne correspondent plus). {@code idsLiees} = déjà liées.
+     */
+    public record Correspondance(OPPARTEntity oppart, List<OperationBancaireEntity> operations, List<Long> idsLiees) {}
+
+    /** Demande de liaison : une ligne OPPART et les opérations bancaires à lui lier. */
+    public record Lien(Long oppartId, List<Long> operationIds) {}
+
+    /**
+     * Lie des opérations bancaires aux lignes OPPART : les identifiants s'ajoutent aux liens existants
+     * et la ligne passe au statut OK. Les opérations inexistantes (ou supprimées) sont refusées.
+     */
+    @Transactional
+    public List<OPPARTEntity> lier(List<Lien> liens) {
+        if (liens == null || liens.isEmpty()) {
+            throw new IllegalArgumentException("Aucune liaison demandée.");
+        }
+        if (liens.size() > MAX_LIGNES) {
+            throw new IllegalArgumentException("Trop de lignes (maximum " + MAX_LIGNES + ").");
+        }
+        Set<Long> idsOperations = new HashSet<>();
+        liens.forEach(l -> {
+            if (l == null || l.oppartId() == null || l.operationIds() == null || l.operationIds().isEmpty()) {
+                throw new IllegalArgumentException("Chaque liaison doit indiquer la ligne OPPART et au moins une opération.");
+            }
+            l.operationIds().forEach(id -> { if (id != null) idsOperations.add(id); });
+        });
+        Set<Long> existantes = new HashSet<>();
+        operationBancaireRepository.findAllById(idsOperations).forEach(op -> existantes.add(op.getId()));
+        idsOperations.removeAll(existantes);
+        if (!idsOperations.isEmpty()) {
+            throw new IllegalArgumentException("Opération(s) bancaire(s) introuvable(s) : " + idsOperations);
+        }
+
+        List<OPPARTEntity> modifiees = new ArrayList<>();
+        for (Lien lien : liens) {
+            OPPARTEntity oppart = oppartRepository.findById(lien.oppartId())
+                    .orElseThrow(() -> new IllegalArgumentException("Ligne OPPART introuvable : " + lien.oppartId()));
+            LinkedHashSet<Long> ids = new LinkedHashSet<>(lireIds(oppart.getOperationsBancairesLiees()));
+            lien.operationIds().forEach(id -> { if (id != null) ids.add(id); });
+            String valeur = ecrireIds(ids);
+            if (valeur.length() > LONGUEUR_MAX_LIENS) {
+                throw new IllegalArgumentException("Trop d'opérations liées à la ligne " + lien.oppartId() + ".");
+            }
+            oppart.setOperationsBancairesLiees(valeur);
+            oppart.setStatut(OPPARTEntity.STATUT_OK);
+            oppart.setUpdatedAt(LocalDateTime.now());
+            modifiees.add(oppartRepository.save(oppart));
+        }
+        return modifiees;
+    }
+
+    /**
+     * Retire les liens bancaires d'une ligne. Elle repasse « En cours » sauf si elle reste liée
+     * à d'autres lignes OPPART par un token.
+     */
+    @Transactional
+    public OPPARTEntity delier(Long oppartId) {
+        OPPARTEntity oppart = oppartRepository.findById(oppartId)
+                .orElseThrow(() -> new IllegalArgumentException("Ligne OPPART introuvable : " + oppartId));
+        oppart.setOperationsBancairesLiees(null);
+        if (oppart.getToken() == null) {
+            oppart.setStatut(OPPARTEntity.STATUT_EN_COURS);
+        }
+        oppart.setUpdatedAt(LocalDateTime.now());
+        return oppartRepository.save(oppart);
+    }
+
+    /** Taille de la colonne operations_bancaires_liees. */
+    static final int LONGUEUR_MAX_LIENS = 1000;
+
+    static List<Long> lireIds(String valeur) {
+        List<Long> ids = new ArrayList<>();
+        if (valeur == null || valeur.isBlank()) {
+            return ids;
+        }
+        for (String part : valeur.split("[^0-9]+")) {
+            if (!part.isEmpty()) {
+                try {
+                    Long id = Long.valueOf(part);
+                    if (!ids.contains(id)) {
+                        ids.add(id);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // valeur hors limites : ignorée
+                }
+            }
+        }
+        return ids;
+    }
+
+    static String ecrireIds(java.util.Collection<Long> ids) {
+        return ids.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
 
     /** Correspondances des lignes demandées, dans l'ordre des identifiants reçus. */
     @Transactional(readOnly = true)
@@ -60,6 +158,14 @@ public class OppartOperationBancaireLienService {
         }
         Map<Long, OPPARTEntity> parId = new HashMap<>();
         oppartRepository.findAllById(distincts).forEach(o -> parId.put(o.getId(), o));
+
+        // Opérations déjà liées, chargées en une fois (une opération supprimée depuis n'est plus renvoyée).
+        Set<Long> idsDejaLiees = new HashSet<>();
+        parId.values().forEach(o -> idsDejaLiees.addAll(lireIds(o.getOperationsBancairesLiees())));
+        Map<Long, OperationBancaireEntity> liees = new HashMap<>();
+        if (!idsDejaLiees.isEmpty()) {
+            operationBancaireRepository.findAllById(idsDejaLiees).forEach(op -> liees.put(op.getId(), op));
+        }
 
         // Une requête par jour concerné, mise en cache : plusieurs lignes du même jour la partagent.
         Map<LocalDate, List<OperationBancaireEntity>> parJour = new HashMap<>();
@@ -80,10 +186,21 @@ public class OppartOperationBancaireLienService {
                         trouvees.add(op);
                     }
                 }
-                trouvees.sort(Comparator.comparing(OperationBancaireEntity::getDateOperation,
-                        Comparator.nullsLast(Comparator.naturalOrder())));
             }
-            resultat.add(new Correspondance(oppart, trouvees));
+            List<Long> idsLiees = new ArrayList<>();
+            for (Long idLiee : lireIds(oppart.getOperationsBancairesLiees())) {
+                OperationBancaireEntity op = liees.get(idLiee);
+                if (op == null) {
+                    continue;
+                }
+                idsLiees.add(idLiee);
+                if (trouvees.stream().noneMatch(t -> idLiee.equals(t.getId()))) {
+                    trouvees.add(op);
+                }
+            }
+            trouvees.sort(Comparator.comparing(OperationBancaireEntity::getDateOperation,
+                    Comparator.nullsLast(Comparator.naturalOrder())));
+            resultat.add(new Correspondance(oppart, trouvees, idsLiees));
         }
         return resultat;
     }

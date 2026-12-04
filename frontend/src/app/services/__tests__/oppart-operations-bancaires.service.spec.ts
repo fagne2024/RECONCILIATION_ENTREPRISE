@@ -27,6 +27,19 @@ describe('OppartService.getOperationsBancairesLiees', () => {
     expect(resultat.map(c => c.oppart.id)).toEqual([0, 1, 2]);
   });
 
+  it('lie et délie les opérations bancaires via les bons endpoints', () => {
+    service.lierOperationsBancaires([{ oppartId: 4, operationIds: [9, 10] }]).subscribe();
+    const lier = httpMock.expectOne('/api/oppart/operations-bancaires/lier');
+    expect(lier.request.method).toBe('POST');
+    expect(lier.request.body).toEqual([{ oppartId: 4, operationIds: [9, 10] }]);
+    lier.flush([]);
+
+    service.delierOperationsBancaires(4).subscribe();
+    const delier = httpMock.expectOne('/api/oppart/4/operations-bancaires/delier');
+    expect(delier.request.method).toBe('POST');
+    delier.flush({});
+  });
+
   it('ne fait aucun appel sans identifiant', () => {
     let resultat: OppartOperationsBancaires[] | null = null;
     service.getOperationsBancairesLiees([]).subscribe(r => (resultat = r));

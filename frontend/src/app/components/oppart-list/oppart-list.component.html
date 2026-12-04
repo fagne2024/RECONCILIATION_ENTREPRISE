@@ -781,9 +781,23 @@
             <span>{{ c.oppart.pays || '-' }}</span>
             <span>{{ formatDate(c.oppart.dateOperation || c.oppart.dateOperationPart || '') }}</span>
             <strong>{{ formatMontant(c.oppart.montant) }}</strong>
+            <span class="oppart-banque-statut" [ngClass]="isStatutOk(c.oppart) ? 'statut-ok' : 'statut-encours'">
+              {{ statutLabel(c.oppart) }}
+            </span>
             <span class="oppart-banque-compte" [class.oppart-banque-compte--vide]="!c.operations.length">
               {{ 'OPL.lienBanque.nbOperations' | translate: { count: c.operations.length } }}
             </span>
+            <button type="button" class="ds-btn ds-btn--primary btn btn-sm btn-success"
+                    *ngIf="operationsALier(c).length" [disabled]="isLiantBanque"
+                    (click)="lierOperationsLigne(c)" title="{{ 'OPL.lienBanque.lierLigneTitre' | translate }}">
+              <i class="fas fa-link"></i>
+              {{ 'OPL.lienBanque.lierLigne' | translate: { count: operationsALier(c).length } }}
+            </button>
+            <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-warning"
+                    *ngIf="c.idsLiees?.length" [disabled]="isLiantBanque"
+                    (click)="delierOperationsLigne(c)" title="{{ 'OPL.lienBanque.delierTitre' | translate }}">
+              <i class="fas fa-unlink"></i> {{ 'OPL.lienBanque.delier' | translate }}
+            </button>
           </div>
 
           <table class="ds-table oppart-banque-table" *ngIf="c.operations.length">
@@ -799,10 +813,11 @@
                 <th scope="col">{{ 'OPL.lienBanque.hBeneficiaire' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hEnvironnement' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hStatut' | translate }}</th>
+                <th scope="col">{{ 'OPL.lienBanque.hLiee' | translate }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let op of c.operations">
+              <tr *ngFor="let op of c.operations" [class.oppart-banque-op--liee]="estOperationLiee(c, op)">
                 <td>{{ op.id }}</td>
                 <td>{{ formatDate(op.dateOperation) }}</td>
                 <td>{{ op.agence || '-' }}</td>
@@ -813,6 +828,16 @@
                 <td>{{ op.nomBeneficiaire || '-' }}</td>
                 <td>{{ op.environnement || '-' }}</td>
                 <td>{{ op.statut || '-' }}</td>
+                <td>
+                  <span class="oppart-banque-liee" *ngIf="estOperationLiee(c, op)">
+                    <i class="fas fa-check-circle"></i> {{ 'OPL.lienBanque.liee' | translate }}
+                  </span>
+                  <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-success"
+                          *ngIf="!estOperationLiee(c, op)" [disabled]="isLiantBanque"
+                          (click)="lierOperationsLigne(c, op)" title="{{ 'OPL.lienBanque.lierOperationTitre' | translate }}">
+                    <i class="fas fa-link"></i> {{ 'OPL.lienBanque.lier' | translate }}
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -823,6 +848,13 @@
     <div class="modal-footer">
       <button type="button" class="ds-btn ds-btn--secondary btn btn-secondary" (click)="closeOperationsBancairesModal()">
         {{ 'COMMON.actions.close' | translate }}
+      </button>
+      <button type="button" class="ds-btn ds-btn--primary btn btn-success" (click)="lierToutesOperations()"
+              *ngIf="correspondancesALier.length > 0"
+              [disabled]="isLoadingOperationsBancaires || isLiantBanque">
+        <i class="fas fa-link"></i>
+        {{ isLiantBanque ? ('OPL.Liaisonencours' | translate)
+                         : ('OPL.lienBanque.lierTout' | translate: { count: correspondancesALier.length }) }}
       </button>
       <button type="button" class="ds-btn ds-btn--primary btn btn-primary" (click)="exportOperationsBancaires()"
               [disabled]="isLoadingOperationsBancaires || !operationsBancairesLiees.length">

@@ -1850,6 +1850,31 @@
     }
   }
 
+  .oppart-banque-statut {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 600;
+
+    &.statut-ok {
+      background: var(--rd-green-l);
+      color: var(--rd-green);
+    }
+
+    &.statut-encours {
+      background: var(--rd-amber-l);
+      color: var(--rd-amber);
+    }
+  }
+
+  .oppart-banque-liee {
+    color: var(--rd-green);
+    font-weight: 600;
+  }
+
+  .oppart-banque-op--liee td {
+    background: var(--rd-green-l);
+  }
+
   .oppart-banque-table {
     width: 100%;
     font-size: 12px;

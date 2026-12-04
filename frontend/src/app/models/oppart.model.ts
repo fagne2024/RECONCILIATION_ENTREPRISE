@@ -26,6 +26,8 @@ export interface Oppart {
   statut?: OppartStatut | string;
   /** Token partagé par les 2 lignes d'une correspondance */
   token?: string | null;
+  /** Opérations bancaires liées (identifiants séparés par des virgules). */
+  operationsBancairesLiees?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -146,6 +148,8 @@ export interface OppartUploadResult {
 export interface OppartOperationsBancaires {
   oppart: Oppart;
   operations: OperationBancaire[];
+  /** Opérations déjà liées à la ligne (validées), parmi `operations`. */
+  idsLiees: number[];
 }
 
 /** Paire de lignes candidates à lier, produite par la recherche de correspondance. */

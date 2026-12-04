@@ -67,6 +67,10 @@ public class OPPARTEntity {
     @Column(name = "token", length = 64)
     private String token;
 
+    /** Opérations bancaires liées (identifiants séparés par des virgules), null si aucune. */
+    @Column(name = "operations_bancaires_liees", length = 1000)
+    private String operationsBancairesLiees;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -189,6 +193,15 @@ public class OPPARTEntity {
 
     public void setToken(String token) {
         this.token = (token == null || token.isBlank()) ? null : token.trim();
+    }
+
+    public String getOperationsBancairesLiees() {
+        return operationsBancairesLiees;
+    }
+
+    public void setOperationsBancairesLiees(String operationsBancairesLiees) {
+        this.operationsBancairesLiees = (operationsBancairesLiees == null || operationsBancairesLiees.isBlank())
+                ? null : operationsBancairesLiees.trim();
     }
 
     public LocalDateTime getCreatedAt() {

@@ -126,6 +126,16 @@ export class OppartService {
     )).pipe(map(res => res.flat()));
   }
 
+  /** Lie des opérations bancaires aux lignes OPPART : enregistrées sur la ligne, statut OK. */
+  lierOperationsBancaires(liens: { oppartId: number; operationIds: number[] }[]): Observable<Oppart[]> {
+    return this.http.post<Oppart[]>(`${this.apiUrl}/oppart/operations-bancaires/lier`, liens);
+  }
+
+  /** Retire les opérations bancaires liées d'une ligne (« En cours », sauf token OPPART). */
+  delierOperationsBancaires(oppartId: number): Observable<Oppart> {
+    return this.http.post<Oppart>(`${this.apiUrl}/oppart/${oppartId}/operations-bancaires/delier`, {});
+  }
+
   /** Délier une ligne : token supprimé, statut remis à EN_COURS. */
   unlinkOppart(id: number): Observable<Oppart> {
     return this.http.post<Oppart>(`${this.apiUrl}/oppart/${id}/unlink`, {});

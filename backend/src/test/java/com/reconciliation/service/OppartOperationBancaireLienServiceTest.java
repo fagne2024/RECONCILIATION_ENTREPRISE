@@ -104,4 +104,62 @@ class OppartOperationBancaireLienServiceTest {
                 .operationsLiees(java.util.stream.LongStream.rangeClosed(1, 501).boxed().toList()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void lierEnregistreLesOperationsEtPasseLaLigneOk() {
+        OPPARTRepository oppartRepo = mock(OPPARTRepository.class);
+        OperationBancaireRepository opRepo = mock(OperationBancaireRepository.class);
+        OPPARTEntity a = oppart(1, "AG", "Compense", "100", JOUR, "CI");
+        a.setOperationsBancairesLiees("7");
+        when(oppartRepo.findById(1L)).thenReturn(java.util.Optional.of(a));
+        when(oppartRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(opRepo.findAllById(any())).thenReturn(List.of(
+                op(7, "AG", "Compense", 100d, JOUR, "CI", "CI"),
+                op(10, "AG", "Compense", 100d, JOUR, "CI", "CI")));
+        var service = new OppartOperationBancaireLienService(oppartRepo, opRepo);
+
+        var res = service.lier(List.of(new OppartOperationBancaireLienService.Lien(1L, List.of(10L, 7L))));
+        assertThat(res.get(0).getOperationsBancairesLiees()).isEqualTo("7,10");
+        assertThat(res.get(0).getStatut()).isEqualTo(OPPARTEntity.STATUT_OK);
+
+        // Opération inexistante : rien n'est lié
+        when(opRepo.findAllById(any())).thenReturn(List.of());
+        assertThatThrownBy(() -> service.lier(List.of(new OppartOperationBancaireLienService.Lien(1L, List.of(99L)))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("99");
+
+        // Délier : la ligne repasse En cours, sauf si elle garde un token OPPART
+        assertThat(service.delier(1L).getStatut()).isEqualTo(OPPARTEntity.STATUT_EN_COURS);
+        assertThat(a.getOperationsBancairesLiees()).isNull();
+        a.setToken("OPP-X");
+        a.setOperationsBancairesLiees("7");
+        a.setStatut(OPPARTEntity.STATUT_OK);
+        assertThat(service.delier(1L).getStatut()).isEqualTo(OPPARTEntity.STATUT_OK);
+    }
+
+    @Test
+    void lesOperationsDejaLieesSontRenvoyeesMemeSiEllesNeCorrespondentPlus() {
+        OPPARTRepository oppartRepo = mock(OPPARTRepository.class);
+        OperationBancaireRepository opRepo = mock(OperationBancaireRepository.class);
+        OPPARTEntity a = oppart(1, "AG", "Compense", "100", JOUR, "CI");
+        a.setOperationsBancairesLiees("50,404");
+        when(oppartRepo.findAllById(any())).thenReturn(List.of(a));
+        when(opRepo.findByDateOperationBetween(any(), any())).thenReturn(List.of(
+                op(11, "AG", "Compense", 100d, JOUR, "CI", "CI")));
+        // 50 liée mais d'un autre jour ; 404 supprimée depuis (non renvoyée)
+        when(opRepo.findAllById(any())).thenReturn(List.of(op(50, "AG", "Compense", 100d, JOUR.minusDays(3), "CI", "CI")));
+
+        var c = new OppartOperationBancaireLienService(oppartRepo, opRepo).operationsLiees(List.of(1L)).get(0);
+        assertThat(c.operations()).extracting(OperationBancaireEntity::getId).containsExactly(50L, 11L);
+        assertThat(c.idsLiees()).containsExactly(50L);
+    }
+
+    @Test
+    void lectureDesIdentifiantsEtStatutApresRetraitDuToken() {
+        assertThat(OppartOperationBancaireLienService.lireIds(" 3, 5,3;x ")).containsExactly(3L, 5L);
+        assertThat(OppartOperationBancaireLienService.lireIds(null)).isEmpty();
+        OPPARTEntity o = oppart(1, "AG", "Compense", "1", JOUR, "CI");
+        assertThat(OPPARTService.statutApresRetraitToken(o)).isEqualTo(OPPARTEntity.STATUT_EN_COURS);
+        o.setOperationsBancairesLiees("4");
+        assertThat(OPPARTService.statutApresRetraitToken(o)).isEqualTo(OPPARTEntity.STATUT_OK);
+    }
 }
