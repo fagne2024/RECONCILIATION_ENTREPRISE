@@ -17,6 +17,7 @@ import com.reconciliation.repository.SharepointSyncConfigRepository;
 import com.reconciliation.repository.SharepointSyncRunRepository;
 import com.reconciliation.service.EntrepriseWatchFolderService;
 import com.reconciliation.service.OperationBancaireImportService;
+import com.reconciliation.service.OperationBancaireService;
 import com.reconciliation.service.bigquery.BigQueryReconciliationService;
 import com.reconciliation.tenant.TenantContext;
 import com.reconciliation.util.CountryNormalizationUtil;
@@ -873,8 +874,9 @@ public class SharepointOpGu1Service {
                     if (SharepointLink.nameHasMonth(sub.name(), currentMonth)) monthFolders.add(sub.name());
                     List<GraphClient.DriveChild> duMois = graph.listChildren(ctx.creds(), sub.driveId(), sub.itemId());
                     candidates.addAll(duMois);
-                    // Fichiers BO (TRXGU1, USSDGU1) : pays › mois › environnement (BET, HT…) › fichier daté
-                    if (ctx.transaction() && !isPartenaire(ctx.config())) {
+                    // Fichiers BO (TRXGU1, USSDGU1) et opérations bancaires : pays › mois › environnement
+                    // (BET, HT…) › fichier daté. Le nom du sous-dossier est l'environnement des lignes.
+                    if (!isPartenaire(ctx.config())) {
                         for (GraphClient.DriveChild env : duMois) {
                             if (!env.folder()) continue;
                             for (GraphClient.DriveChild f : graph.listChildren(ctx.creds(), env.driveId(), env.itemId())) {
@@ -993,11 +995,17 @@ public class SharepointOpGu1Service {
             kept = rows.size();
 
             Map<String, Object> pre = ctx.model().getPreProcessingConfig();
-            if (OpModelPipeline.declares(pre, "envColumn")) {
+            // Fichier rangé dans un sous-dossier d'environnement du mois (pays › mois › BET › fichier) :
+            // le nom du sous-dossier prime sur l'ENV du modèle ou de l'onglet.
+            String envDossier = OperationBancaireService.normaliserEnvironnement(ctx.envParFichier().get(file.itemId()));
+            if (envDossier != null && (ctx.model().isBankModel() || OpModelPipeline.declares(pre, "envColumn"))) {
+                OpModelPipeline.setColumn(rows, OpModelPipeline.ENV_COLUMN, envDossier);
+            } else if (OpModelPipeline.declares(pre, "envColumn")) {
                 String env = OpModelPipeline.declaredValue(pre, "envColumn");
                 if (env == null) env = trimToNull(ctx.config().getEnvValue());
                 if (env != null) OpModelPipeline.setColumn(rows, OpModelPipeline.ENV_COLUMN, env);
             }
+            String libelle = (envDossier != null ? envDossier + " / " : "") + file.name();
             boolean hasPays = table.headers().stream().anyMatch(h -> OpModelPipeline.headerKey(h).equals("pays"));
             if (OpModelPipeline.declares(pre, "paysColumn") || !hasPays) {
                 String fixed = OpModelPipeline.declaredValue(pre, "paysColumn");
@@ -1005,7 +1013,7 @@ public class SharepointOpGu1Service {
                         fixed != null ? fixed.toUpperCase(Locale.ROOT) : paysCode);
             }
             if (ctx.dryRun() || rows.isEmpty()) {
-                return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), null, null, null);
+                return new FileReport(libelle, file.webUrl(), read, kept, 0, 0, 0, List.of(), null, null, null);
             }
             String base = file.name().replaceAll("\\.[^.]+$", "");
             if (!ctx.model().isBankModel()) {
@@ -1014,14 +1022,14 @@ public class SharepointOpGu1Service {
                 if (!target.startsWith(partnerFolder())) throw new IllegalStateException("Nom de fichier invalide.");
                 Files.createDirectories(target.getParent());
                 Files.write(target, OpModelPipeline.toCsv(table.headers(), rows).getBytes(StandardCharsets.UTF_8));
-                return new FileReport(file.name(), file.webUrl(), read, kept, rows.size(), 0, 0, List.of(), null, name, null);
+                return new FileReport(libelle, file.webUrl(), read, kept, rows.size(), 0, 0, List.of(), null, name, null);
             }
             byte[] xlsx = OpModelPipeline.toXlsx(OpModelPipeline.toImportRows(rows));
             // Doublons : aucun accepté (ensemble vide) → les lignes déjà en base sont écartées
             OperationBancaireImportService.ImportResult res = importService.importFile(
                     new BytesMultipartFile(base + "-operations.xlsx", xlsx), Set.of());
             List<String> errors = res.errors.size() > 5 ? res.errors.subList(0, 5) : res.errors;
-            return new FileReport(file.name(), file.webUrl(), read, kept, res.saved, res.duplicatesIgnored,
+            return new FileReport(libelle, file.webUrl(), read, kept, res.saved, res.duplicatesIgnored,
                     res.errors.size(), new ArrayList<>(errors), null, null, null);
         } catch (Exception e) {
             String msg = e instanceof GraphClient.GraphException ? e.getMessage()

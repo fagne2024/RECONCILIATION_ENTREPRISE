@@ -196,6 +196,8 @@ class OpModelPipelineTest {
         row.put("Statut", "OK");
         row.put("Montant", "150 000");
         row.put("PAYS", "SN");
+        // ENV : nom du sous-dossier d'environnement du mois (pays › mois › TE › fichier)
+        row.put(OpModelPipeline.ENV_COLUMN, com.reconciliation.service.OperationBancaireService.normaliserEnvironnement(" te "));
         byte[] xlsx = OpModelPipeline.toXlsx(OpModelPipeline.toImportRows(List.of(row)));
 
         com.reconciliation.repository.OperationBancaireRepository repo =
@@ -222,6 +224,7 @@ class OpModelPipelineTest {
         assertThat(op.getMontant()).isEqualTo(150000d);
         assertThat(op.getDateOperation()).isEqualTo(LocalDateTime.of(2026, 11, 30, 9, 15));
         assertThat(op.getStatut()).isEqualTo("OK");
+        assertThat(op.getEnvironnement()).isEqualTo("T-E");
     }
 
     @Test

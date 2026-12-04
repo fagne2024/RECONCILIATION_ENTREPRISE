@@ -450,6 +450,8 @@ public final class OpModelPipeline {
             Map.entry("commentaire", "Commentaire"), Map.entry("comment", "Commentaire"),
             Map.entry("comments", "Commentaire"), Map.entry("remark", "Commentaire"),
             Map.entry("banquecorrigee", "Banque Corrigée"),
+            Map.entry("env", "Environnement"), Map.entry("environnement", "Environnement"),
+            Map.entry("environment", "Environnement"),
             Map.entry("country", "Pays"), Map.entry("countrycode", "Code Pays"), Map.entry("agency", "Agence"),
             Map.entry("operationtype", "Type Opération"), Map.entry("transactiontype", "Type Opération"),
             Map.entry("amount", "Montant"), Map.entry("operationdate", "Date Opération"),
