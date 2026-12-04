@@ -9013,6 +9013,7 @@
           "PAYS": "Pays",
           "SERVICE": "Service",
           "ENV": "Environnement",
+          "COMPTE": "Numéro de compte",
           "MOIS": "Mois"
         },
         "arboDossierFixe": "Dossier au nom fixe",

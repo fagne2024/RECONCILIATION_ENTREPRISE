@@ -41,8 +41,8 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
  * copiés dans le dossier surveillé pour la réconciliation du Lanceur.</p>
  */
 /** Niveau de dossier configurable sous la racine d'un onglet (le mois est toujours le dernier). */
-type ArboNiveau = 'PAYS' | 'SERVICE' | 'ENV';
-const ARBO_NIVEAUX: ArboNiveau[] = ['PAYS', 'SERVICE', 'ENV'];
+type ArboNiveau = 'PAYS' | 'SERVICE' | 'ENV' | 'COMPTE';
+const ARBO_NIVEAUX: ArboNiveau[] = ['PAYS', 'SERVICE', 'ENV', 'COMPTE'];
 /** Préfixe d'un dossier au nom fixe dans l'arborescence (DOSSIER:OPERATIONS). */
 const ARBO_DOSSIER = 'DOSSIER:';
 /** Caractères refusés dans un nom de dossier SharePoint. */
@@ -594,10 +594,11 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   }
 
   get arboAbsents(): ArboNiveau[] {
-    return ARBO_NIVEAUX.filter(n => !this.opgu1Form.arboNiveaux.includes(n));
+    // Numéro de compte : onglets d'opérations bancaires seulement (pays › compte › mois)
+    return ARBO_NIVEAUX.filter(n => !this.opgu1Form.arboNiveaux.includes(n) && (n !== 'COMPTE' || !this.isTransaction));
   }
 
-  /** Nom d'un dossier fixe, null pour un niveau variable (pays, service, environnement, mois). */
+  /** Nom d'un dossier fixe, null pour un niveau variable (pays, service, environnement, compte, mois). */
   arboDossierFixe(n: string): string | null {
     return n.startsWith(ARBO_DOSSIER) ? n.substring(ARBO_DOSSIER.length) : null;
   }

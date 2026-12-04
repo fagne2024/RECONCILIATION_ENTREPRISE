@@ -9013,6 +9013,7 @@
           "PAYS": "Country",
           "SERVICE": "Service",
           "ENV": "Environment",
+          "COMPTE": "Account number",
           "MOIS": "Month"
         },
         "arboDossierFixe": "Fixed-name folder",

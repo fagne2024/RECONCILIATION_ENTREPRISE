@@ -495,6 +495,8 @@ public class SharepointOpGu1Service {
     static final String NIVEAU_SERVICE = "SERVICE";
     static final String NIVEAU_ENV = "ENV";
     static final String NIVEAU_MOIS = "MOIS";
+    /** Dossier de numéro de compte (opérations bancaires : pays › compte › mois) : n'importe quel nom, sans valeur lue. */
+    static final String NIVEAU_COMPTE = "COMPTE";
 
     /** Préfixe d'un niveau « dossier au nom fixe » ({@code DOSSIER:OPERATIONS}). */
     static final String PREFIXE_DOSSIER = "DOSSIER:";
@@ -504,7 +506,7 @@ public class SharepointOpGu1Service {
 
     /**
      * Arborescence saisie normalisée ({@code PAYS/ENV/DOSSIER:OPERATIONS/MOIS}) ou null (vide : détection
-     * automatique). Niveaux séparés par « / » ou « › » : PAYS, SERVICE, ENV (chacun une fois au plus),
+     * automatique). Niveaux séparés par « / » ou « › » : PAYS, SERVICE, ENV, COMPTE (chacun une fois au plus),
      * MOIS (une fois, ajouté en dernier s'il manque) et des dossiers au nom fixe {@code DOSSIER:<nom>},
      * placés n'importe où (seuls ceux-ci peuvent suivre le mois). Onglet partenaire : PAYS et SERVICE
      * obligatoires.
@@ -529,13 +531,14 @@ public class SharepointOpGu1Service {
             String t = java.text.Normalizer.normalize(b, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
                     .toUpperCase(Locale.ROOT);
             if (t.equals("FICHIER") || t.equals("FICHIERS")) continue;
-            String n = switch (t) {
+            String n = switch (t.replaceAll("[^A-Z]", "")) {
                 case "PAYS", "COUNTRY" -> NIVEAU_PAYS;
                 case "SERVICE", "SERVICES" -> NIVEAU_SERVICE;
                 case "ENV", "ENVIRONNEMENT", "ENVIRONMENT" -> NIVEAU_ENV;
                 case "MOIS", "MONTH" -> NIVEAU_MOIS;
+                case "COMPTE", "COMPTES", "NUMEROCOMPTE", "NUMERODECOMPTE", "ACCOUNT" -> NIVEAU_COMPTE;
                 default -> throw new IllegalArgumentException("Niveau d'arborescence inconnu : " + b
-                        + " (PAYS, SERVICE, ENV, MOIS, ou DOSSIER:<nom> pour un dossier au nom fixe).");
+                        + " (PAYS, SERVICE, ENV, COMPTE, MOIS, ou DOSSIER:<nom> pour un dossier au nom fixe).");
             };
             if (niveaux.contains(n)) throw new IllegalArgumentException("Niveau d'arborescence en double : " + n + ".");
             niveaux.add(n);
@@ -943,7 +946,18 @@ public class SharepointOpGu1Service {
                            Set<String> expected, LocalDate day, int rattrapage, boolean dryRun,
                            boolean transaction, String racine, List<AutoProcessingModel> recognizers,
                            Map<String, String> envParFichier, boolean listing, List<Listed> listes,
-                           Map<String, List<Listed>> partenaires) {}
+                           Map<String, List<Listed>> partenaires, Map<String, String> compteParFichier) {
+        /** Contexte sans numéro de compte lu dans les dossiers (rempli par {@link #collecter}). */
+        Context(SharepointOpGu1ConfigEntity config, GraphClient.Credentials creds, AutoProcessingModel model,
+                List<OpModelPipeline.Equivalence> equivalences, List<OpModelPipeline.RowFilter> filters,
+                Set<String> expected, LocalDate day, int rattrapage, boolean dryRun,
+                boolean transaction, String racine, List<AutoProcessingModel> recognizers,
+                Map<String, String> envParFichier, boolean listing, List<Listed> listes,
+                Map<String, List<Listed>> partenaires) {
+            this(config, creds, model, equivalences, filters, expected, day, rattrapage, dryRun, transaction, racine,
+                    recognizers, envParFichier, listing, listes, partenaires, new HashMap<>());
+        }
+    }
 
     /** Fichier (ou dossier daté) du drive trouvé pour une date, avec le nom proposé au Lanceur. */
     record Listed(Unit unit, LocalDate jour, GraphClient.DriveChild item, String env, String nomLanceur, String modele) {}
@@ -1062,9 +1076,10 @@ public class SharepointOpGu1Service {
 
     /**
      * Arborescence configurée, sous une unité : niveaux restants ({@code reste}, ex. [ENV]) puis mois.
-     * Fichiers du dossier et des dossiers des mois de la période ; l'environnement vient du dossier ENV.
+     * Fichiers du dossier et des dossiers des mois de la période ; l'environnement vient du dossier ENV,
+     * le numéro de compte du dossier COMPTE ({@code OPBANK › BF › 101090015544 › Décembre}).
      */
-    private void collecter(Context ctx, GraphClient.DriveChild dossier, List<String> reste, String env,
+    private void collecter(Context ctx, GraphClient.DriveChild dossier, List<String> reste, String env, String compte,
                            Set<YearMonth> months, YearMonth currentMonth, List<LocalDate> datesDossiers,
                            List<GraphClient.DriveChild> candidates, List<String> monthFolders, List<String> otherFolders,
                            String prefixe) {
@@ -1073,6 +1088,7 @@ public class SharepointOpGu1Service {
             if (!f.folder()) {
                 candidates.add(f);
                 if (envFichier) ctx.envParFichier().putIfAbsent(f.itemId(), env);
+                if (compte != null) ctx.compteParFichier().putIfAbsent(f.itemId(), compte);
                 continue;
             }
             if (datesDossiers.stream().anyMatch(d -> SharepointLink.nameHasDay(f.name(), d))) {
@@ -1097,6 +1113,7 @@ public class SharepointOpGu1Service {
                     for (GraphClient.DriveChild g : graph.listChildren(ctx.creds(), fin.driveId(), fin.itemId())) {
                         candidates.add(g); // dossier daté d'un partenaire : retenu par le filtre des dates
                         if (envFichier && !g.folder()) ctx.envParFichier().putIfAbsent(g.itemId(), env);
+                        if (compte != null && !g.folder()) ctx.compteParFichier().putIfAbsent(g.itemId(), compte);
                     }
                 }
                 continue;
@@ -1105,7 +1122,7 @@ public class SharepointOpGu1Service {
                     && (dossierFixe(reste.get(0)) == null || memeNom(f.name(), dossierFixe(reste.get(0))))) {
                 String niveau = reste.get(0);
                 collecter(ctx, f, reste.subList(1, reste.size()), NIVEAU_ENV.equals(niveau) ? f.name().trim() : env,
-                        months, currentMonth, datesDossiers, candidates, monthFolders, otherFolders, prefixe + f.name() + "/");
+                        NIVEAU_COMPTE.equals(niveau) ? f.name().trim() : compte, months, currentMonth, datesDossiers, candidates, monthFolders, otherFolders, prefixe + f.name() + "/");
             } else {
                 otherFolders.add(prefixe + f.name());
             }
@@ -1229,7 +1246,7 @@ public class SharepointOpGu1Service {
             fenetre.add(today);
             if (unit.reste() != null) {
                 // Arborescence configurée : niveaux restants puis mois
-                collecter(ctx, folder, unit.reste(), unit.env(), months, currentMonth,
+                collecter(ctx, folder, unit.reste(), unit.env(), null, months, currentMonth,
                         dossiersDates ? fenetre : List.of(), candidates, monthFolders, otherFolders, "");
             }
             for (GraphClient.DriveChild sub : children) {
@@ -1312,7 +1329,7 @@ public class SharepointOpGu1Service {
                 out.add(new CountryReport(unit.libelle(), code, today.toString(), STATUS_AUCUN_FICHIER, List.of(),
                         "Aucun fichier " + (ctx.transaction() ? "Excel ou CSV" : "Excel")
                                 + (dossiersDates ? " ni dossier" : "") + " daté du " + today + (pattern == null ? "" : " contenant « " + pattern + " »")
-                                + where + ".", missing));
+                                + where + "." + fichiersVus(candidates), missing));
                 return out;
             }
             CountryReport r = processDay(ctx, unit, today, files);
@@ -1325,6 +1342,23 @@ public class SharepointOpGu1Service {
                     List.of(), msg, missing));
             return out;
         }
+    }
+
+    /**
+     * Contenu lu (fichiers et sous-dossiers) quand aucun fichier ne convient, pour voir pourquoi :
+     * nom sans le filtre, date absente ou dans un format non reconnu, fichier rangé dans un sous-dossier.
+     */
+    static String fichiersVus(List<GraphClient.DriveChild> candidates) {
+        // Les plus récents d'abord : le fichier attendu est en général le dernier déposé
+        List<String> noms = candidates.stream()
+                .sorted(Comparator.comparing(GraphClient.DriveChild::lastModified,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(c -> limit(c.name(), 80) + (c.folder() ? "/" : ""))
+                .distinct().toList();
+        if (noms.isEmpty()) return " Dossier vide.";
+        int max = 10;
+        return " Contenu lu : " + String.join(", ", noms.subList(0, Math.min(max, noms.size())))
+                + (noms.size() > max ? " … (" + noms.size() + " éléments)" : "") + ".";
     }
 
     private static List<GraphClient.DriveChild> filesOfDay(List<GraphClient.DriveChild> workbooks, LocalDate day) {
@@ -1458,7 +1492,8 @@ public class SharepointOpGu1Service {
                 }
             });
             String pays = PAYS_GLOBAL.equals(paysCode) ? null : paysCode;
-            SharepointReleveImport.Resultat r = releveImport.importer(contenu, file.name(), pays, day, ctx.dryRun());
+            SharepointReleveImport.Resultat r = releveImport.importer(contenu, file.name(),
+                    ctx.compteParFichier().get(file.itemId()), pays, day, ctx.dryRun());
             String libelle = file.name() + (r.compte() != null ? " (compte " + r.compte() + ")" : "");
             return new FileReport(libelle, file.webUrl(), r.lues(), r.lues(), r.chargees(), r.doublons(), 0,
                     List.of(), r.erreur(), null, null);

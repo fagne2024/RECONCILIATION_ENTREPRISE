@@ -109,6 +109,10 @@ class TransactionDepotTest {
         assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("DOSSIER:a:b", false));
         assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("MOIS/ENV", false));
         assertTrue(SharepointOpGu1Service.memeNom(" operations ", "Opérations"));
+        // Numéro de compte (opérations bancaires : pays › compte › mois), niveau variable
+        assertEquals("PAYS/COMPTE/MOIS", SharepointOpGu1Service.normaliserArborescence("Pays › Numéro compte › Mois › Fichier", false));
+        assertEquals("PAYS/COMPTE/MOIS", SharepointOpGu1Service.normaliserArborescence("PAYS/numero de compte", false));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("COMPTE/PAYS/COMPTE", false));
     }
 
     @Test
@@ -127,5 +131,15 @@ class TransactionDepotTest {
         c.setArborescence("PAYS/SERVICE/DOSSIER:LOTS/MOIS/DOSSIER:A/DOSSIER:B");
         assertEquals(List.of("PAYS", "SERVICE", "DOSSIER:LOTS"), SharepointOpGu1Service.niveauxRangement(c));
         assertEquals(List.of("A", "B"), SharepointOpGu1Service.dossiersApresMois(c));
+    }
+
+    @Test
+    void fichiersVusListeLeContenuDuPlusRecentAuPlusAncien() {
+        var vieux = new GraphClient.DriveChild("d", "1", "OPBANK_01122026.xlsx", false, java.time.OffsetDateTime.parse("2026-12-01T08:00:00Z"), null);
+        var recent = new GraphClient.DriveChild("d", "2", "Releve 03-12-26.xlsx", false, java.time.OffsetDateTime.parse("2026-12-03T08:00:00Z"), null);
+        var sousDossier = new GraphClient.DriveChild("d", "3", "BET", true, null, null);
+        assertEquals(" Contenu lu : Releve 03-12-26.xlsx, OPBANK_01122026.xlsx, BET/.",
+                SharepointOpGu1Service.fichiersVus(List.of(vieux, sousDossier, recent)));
+        assertEquals(" Dossier vide.", SharepointOpGu1Service.fichiersVus(List.of()));
     }
 }

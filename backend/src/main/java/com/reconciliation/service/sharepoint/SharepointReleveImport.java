@@ -23,7 +23,8 @@ import java.util.regex.Pattern;
 
 /**
  * Synchronisation SharePoint, onglet du groupe banque qui charge des relevés bancaires (ex.
- * {@code OPBANK › GA › Décembre › fichier}). Le fichier est nommé avec le numéro du compte : ce numéro
+ * {@code OPBANK › GA › Décembre › fichier}). Le fichier est nommé avec le numéro du compte, ou rangé dans
+ * un dossier à ce numéro ({@code OPBANK › BF › 101090015544 › Décembre › 03122026.xls}) : ce numéro
  * complète les colonnes absentes du fichier (numéro, nom du compte, banque, pays). Même import que
  * l'écran (lecture, contrôle des champs obligatoires) ; les doublons sont écartés sans question.
  */
@@ -49,14 +50,15 @@ public class SharepointReleveImport {
 
     /**
      * Charge un relevé. {@code fichier} : nom du fichier sur le drive (porte le numéro du compte) ;
-     * {@code paysDossier} : pays du dossier, utilisé si ni le fichier ni le compte ne le donnent ;
+     * {@code compteDossier} : nom du dossier « numéro de compte » qui contient le fichier, utilisé si le
+     * nom du fichier ne porte pas de numéro (null sans ce niveau) ; {@code paysDossier} : pays du dossier, utilisé si ni le fichier ni le compte ne le donnent ;
      * {@code test} : lecture et contrôles seulement, rien n'est enregistré.
      */
-    public Resultat importer(MultipartFile contenu, String fichier, String paysDossier, LocalDate jour,
-                             boolean test) throws Exception {
+    public Resultat importer(MultipartFile contenu, String fichier, String compteDossier, String paysDossier,
+                             LocalDate jour, boolean test) throws Exception {
         var lecture = importService.parseFileWithAlerts(contenu);
         List<ReleveBancaireRow> rows = lecture.rows;
-        String numero = numeroCompte(fichier, jour);
+        String numero = numeroCompte(fichier, compteDossier, jour);
         CompteEntity compte = numero == null ? null : compteRepository.findByNumeroCompte(numero).orElse(null);
         String nomCompte = compte != null && notBlank(compte.getNomCompte()) ? compte.getNomCompte().trim()
                 : numero == null ? null : releveRepository
@@ -81,7 +83,8 @@ public class SharepointReleveImport {
         if (entities.stream().anyMatch(e -> !notBlank(e.getPays()))) manquants.add("pays");
         if (!manquants.isEmpty()) {
             return new Resultat(lecture.totalRead, 0, 0, numero, "Relevé non chargé, valeurs absentes du fichier et "
-                    + (numero == null ? "aucun numéro de compte dans le nom du fichier" : "inconnues pour le compte " + numero)
+                    + (numero == null ? "aucun numéro de compte dans le nom du fichier ni dans son dossier"
+                            : "inconnues pour le compte " + numero + " (à renseigner dans la fiche du compte)")
                     + " : " + String.join(", ", manquants) + ".");
         }
         Map<Integer, String> doublons = ReleveBancaireImportService.detecterDoublons(entities, releveRepository);
@@ -102,6 +105,14 @@ public class SharepointReleveImport {
      * Numéro de compte porté par le nom du fichier : un numéro connu (compte ou relevé) de préférence,
      * sinon la plus longue suite d'au moins 5 chiffres qui n'est pas la date du fichier.
      */
+    String numeroCompte(String fichier, String compteDossier, LocalDate jour) {
+        String n = numeroCompte(fichier, jour);
+        if (n != null || !notBlank(compteDossier)) return n;
+        // Dossier « numéro de compte » (ex. 101090015544, ou « 101090015544 - SGBF ») : son numéro, sinon son nom
+        String d = numeroCompte(compteDossier, null);
+        return d != null ? d : compteDossier.trim().toUpperCase(Locale.ROOT);
+    }
+
     String numeroCompte(String fichier, LocalDate jour) {
         List<String> candidats = candidatsNumero(fichier, jour);
         if (candidats.isEmpty()) return null;
