@@ -1,3 +1,5 @@
+import { OperationBancaire } from './operation-bancaire.model';
+
 export const OPPART_STATUT_EN_COURS = 'EN_COURS';
 export const OPPART_STATUT_OK = 'OK';
 
@@ -135,6 +137,15 @@ export interface OppartUploadResult {
   totalReceived: number;
   hasErrors: boolean;
   errors: string[];
+}
+
+/**
+ * Ligne OPPART et opérations bancaires correspondantes
+ * (même pays, même jour, même type, agence = client, même montant).
+ */
+export interface OppartOperationsBancaires {
+  oppart: Oppart;
+  operations: OperationBancaire[];
 }
 
 /** Paire de lignes candidates à lier, produite par la recherche de correspondance. */

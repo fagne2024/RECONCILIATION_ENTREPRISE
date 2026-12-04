@@ -13,6 +13,7 @@ import {
   OppartFilter,
   OppartImportPreviewRow,
   OppartMatchPair,
+  OppartOperationsBancaires,
   OppartUploadResult,
   OppartValidationResult
 } from '../../models/oppart.model';
@@ -80,6 +81,28 @@ const OPPART_EXPORT_HEADERS: SheetHeaderMap = {
   'Token': 'OPL.exportHeaderToken',
   'Créé le': 'OPL.exportHeaderCreatedAt',
   'Mis à jour le': 'OPL.exportHeaderUpdatedAt'
+};
+
+/** En-têtes de l'export des opérations bancaires liées aux lignes OPPART. */
+const OPPART_BANQUE_EXPORT_HEADERS: SheetHeaderMap = {
+  'ID': 'OPL.exportHeaderID',
+  'Client': 'OPL.exportHeaderClient',
+  'Type_OP': 'OPL.exportHeaderTypeOp',
+  'Montant': 'OPL.exportHeaderAmount',
+  'Date opération BO': 'OPL.exportHeaderDateBo',
+  'Pays': 'OPL.exportHeaderCountry',
+  'Token': 'OPL.exportHeaderToken',
+  'Nb opérations bancaires': 'OPL.lienBanque.hNb',
+  'ID opération bancaire': 'OPL.lienBanque.hIdOp',
+  'Date opération banque': 'OPL.lienBanque.hDateOp',
+  'Agence': 'OPL.lienBanque.hAgence',
+  'Type opération': 'OPL.lienBanque.hTypeOp',
+  'Montant banque': 'OPL.lienBanque.hMontant',
+  'Pays banque': 'OPL.lienBanque.hPays',
+  'Référence': 'OPL.lienBanque.hReference',
+  'Bénéficiaire': 'OPL.lienBanque.hBeneficiaire',
+  'Environnement': 'OPL.lienBanque.hEnvironnement',
+  'Statut banque': 'OPL.lienBanque.hStatut'
 };
 
 @Component({
@@ -1111,6 +1134,117 @@ export class OppartListComponent implements OnInit, OnDestroy {
         }
       })
     );
+  }
+
+  // ============ Opérations bancaires liées (vue œil + export) ============
+  /** Pop-up des opérations bancaires correspondant aux lignes OPPART vues. */
+  showOperationsBancairesModal = false;
+  isLoadingOperationsBancaires = false;
+  operationsBancairesLiees: OppartOperationsBancaires[] = [];
+
+  /** Vue d'une ligne (œil de la colonne Actions). */
+  voirOperationsBancaires(oppart: Oppart): void {
+    this.chargerOperationsBancaires([oppart]);
+  }
+
+  /** Vue des lignes cochées, pour exporter les correspondances de plusieurs lignes. */
+  voirOperationsBancairesSelection(): void {
+    const lignes = this.selectedOppartsList;
+    if (!lignes.length) {
+      this.popupService.showWarning(I18nService.t('OPL.lienBanque.aucuneSelection'));
+      return;
+    }
+    if (lignes.length > OppartListComponent.MAX_LIGNES_VUE_BANQUE) {
+      this.popupService.showWarning(
+        I18nService.t('OPL.lienBanque.tropDeLignes', { max: OppartListComponent.MAX_LIGNES_VUE_BANQUE })
+      );
+      return;
+    }
+    this.chargerOperationsBancaires(lignes);
+  }
+
+  /** Limite côté serveur (par lot de 200) répétée ici pour éviter une vue trop lourde. */
+  static readonly MAX_LIGNES_VUE_BANQUE = 2000;
+
+  private async chargerOperationsBancaires(lignes: Oppart[]): Promise<void> {
+    const ids = lignes.map(l => l.id).filter((id): id is number => typeof id === 'number');
+    if (!ids.length) {
+      return;
+    }
+    this.operationsBancairesLiees = [];
+    this.showOperationsBancairesModal = true;
+    this.isLoadingOperationsBancaires = true;
+    try {
+      this.operationsBancairesLiees = await firstValueFrom(this.oppartService.getOperationsBancairesLiees(ids));
+    } catch (error: any) {
+      console.error('Erreur lors de la recherche des opérations bancaires liées:', error);
+      this.showOperationsBancairesModal = false;
+      this.popupService.showError(error?.error?.message || I18nService.t('OPL.lienBanque.erreurChargement'));
+    } finally {
+      this.isLoadingOperationsBancaires = false;
+    }
+  }
+
+  closeOperationsBancairesModal(): void {
+    this.showOperationsBancairesModal = false;
+    this.operationsBancairesLiees = [];
+  }
+
+  get nbOperationsBancairesTrouvees(): number {
+    return this.operationsBancairesLiees.reduce((acc, c) => acc + c.operations.length, 0);
+  }
+
+  get nbLignesSansOperationBancaire(): number {
+    return this.operationsBancairesLiees.filter(c => !c.operations.length).length;
+  }
+
+  /** Export Excel : une ligne par opération bancaire trouvée, ou une ligne vide si aucune. */
+  exportOperationsBancaires(): void {
+    if (!this.operationsBancairesLiees.length) {
+      this.popupService.showWarning(I18nService.t('MSG.noDataToExport'));
+      return;
+    }
+    const rows: Record<string, string | number>[] = [];
+    for (const c of this.operationsBancairesLiees) {
+      const o = c.oppart;
+      const base = {
+        'ID': o.id ?? '',
+        'Client': o.client || '',
+        'Type_OP': o.typeOp || '',
+        'Montant': o.montant || 0,
+        'Date opération BO': o.dateOperation || o.dateOperationPart || '',
+        'Pays': o.pays || '',
+        'Token': o.token || '',
+        'Nb opérations bancaires': c.operations.length
+      };
+      const operations = c.operations.length ? c.operations : [null];
+      for (const op of operations) {
+        rows.push({
+          ...base,
+          'ID opération bancaire': op?.id ?? '',
+          'Date opération banque': op?.dateOperation || '',
+          'Agence': op?.agence || '',
+          'Type opération': op?.typeOperation || '',
+          'Montant banque': op ? op.montant : '',
+          'Pays banque': op?.pays || '',
+          'Référence': op?.reference || '',
+          'Bénéficiaire': op?.nomBeneficiaire || '',
+          'Environnement': op?.environnement || '',
+          'Statut banque': op?.statut || ''
+        });
+      }
+    }
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    translateSheetHeaders(worksheet, OPPART_BANQUE_EXPORT_HEADERS);
+    worksheet['!cols'] = [
+      { wch: 8 }, { wch: 22 }, { wch: 16 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 24 }, { wch: 10 },
+      { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 24 },
+      { wch: 12 }, { wch: 14 }
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'OPPART-Banque');
+    XLSX.writeFile(workbook, `oppart-operations-bancaires-${new Date().toISOString().split('T')[0]}.xlsx`);
+    this.popupService.showSuccess(I18nService.t('OPL.lienBanque.exportReussi', { count: rows.length }));
   }
 
   // ===================== Sélection multiple =====================

@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
-import { Oppart, OppartBatchResult, OppartFilter, OppartLigneVerification, OppartLigneVerificationResult, OppartLinkResult, OppartUploadResult, OppartValidationResult } from '../models/oppart.model';
+import { Oppart, OppartBatchResult, OppartFilter, OppartLigneVerification, OppartLigneVerificationResult, OppartLinkResult, OppartOperationsBancaires, OppartUploadResult, OppartValidationResult } from '../models/oppart.model';
 
 @Injectable({
   providedIn: 'root'
@@ -105,6 +105,25 @@ export class OppartService {
    */
   linkOppartsByIds(ids: number[], token?: string): Observable<OppartLinkResult> {
     return this.http.post<OppartLinkResult>(`${this.apiUrl}/oppart/link`, { ids, token });
+  }
+
+  /**
+   * Opérations bancaires correspondant aux lignes OPPART (pays, jour, type, agence = client, montant).
+   * Lecture seule, par lots de 200 identifiants pour garder des URL courtes.
+   */
+  getOperationsBancairesLiees(ids: number[]): Observable<OppartOperationsBancaires[]> {
+    const lots: number[][] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      lots.push(ids.slice(i, i + 200));
+    }
+    if (!lots.length) {
+      return of([]);
+    }
+    return forkJoin(lots.map(lot =>
+      this.http.get<OppartOperationsBancaires[]>(`${this.apiUrl}/oppart/operations-bancaires`, {
+        params: new HttpParams().set('ids', lot.join(','))
+      })
+    )).pipe(map(res => res.flat()));
   }
 
   /** Délier une ligne : token supprimé, statut remis à EN_COURS. */

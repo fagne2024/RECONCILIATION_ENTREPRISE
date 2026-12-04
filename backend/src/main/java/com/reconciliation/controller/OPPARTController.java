@@ -4,6 +4,7 @@ import com.reconciliation.dto.OPPARTVerificationRequest;
 import com.reconciliation.dto.OPPARTVerificationResultDto;
 import com.reconciliation.entity.OPPARTEntity;
 import com.reconciliation.service.OPPARTService;
+import com.reconciliation.service.OppartOperationBancaireLienService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,22 @@ public class OPPARTController {
 
     @Autowired
     private OPPARTService oppartService;
+
+    @Autowired
+    private OppartOperationBancaireLienService lienOperationBancaireService;
+
+    /**
+     * Opérations bancaires correspondant aux lignes OPPART demandées
+     * (pays, jour, type, agence = client et montant). Lecture seule, calculée à la demande.
+     */
+    @GetMapping("/operations-bancaires")
+    public ResponseEntity<?> getOperationsBancairesLiees(@RequestParam List<Long> ids) {
+        try {
+            return ResponseEntity.ok(lienOperationBancaireService.operationsLiees(ids));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
 
     /**
      * Récupérer toutes les lignes OPPART avec filtres optionnels.
