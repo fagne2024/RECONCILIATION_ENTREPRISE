@@ -1875,9 +1875,17 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
       const batchResult = await firstValueFrom(this.oppartService.createOppartBatch(payload));
       const successCount = batchResult.successCount ?? 0;
       const errorCount = batchResult.errorCount ?? 0;
+      const duplicateCount = batchResult.duplicateCount ?? 0;
+      const duplicateDetails = (batchResult.duplicates || []).slice(0, 5).join('\n')
+        + ((batchResult.duplicates?.length ?? 0) > 5 ? '\n…' : '');
 
       if (successCount > 0) {
-        this.popupService.showSuccess(this.t('SV.oppartSuccess', { created: successCount, errors: errorCount }));
+        this.popupService.showSuccess(this.t('SV.oppartSuccess', { created: successCount, errors: errorCount })
+          + (duplicateCount > 0 ? this.t('SV.oppartDuplicates', { count: duplicateCount, details: duplicateDetails }) : ''));
+        this.showOppartCreation = false;
+      } else if (duplicateCount > 0 && errorCount === 0) {
+        // Tout était déjà enregistré : rien à créer, ce n'est pas une erreur
+        this.popupService.showWarning(this.t('SV.oppartAllDuplicates', { count: duplicateCount, details: duplicateDetails }));
         this.showOppartCreation = false;
       } else {
         this.popupService.showError(this.t('SV.oppartFailure', {

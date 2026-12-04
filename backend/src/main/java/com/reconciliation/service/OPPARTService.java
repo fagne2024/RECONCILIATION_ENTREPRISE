@@ -228,8 +228,28 @@ public class OPPARTService {
     }
 
     public OPPARTEntity createOPPART(OPPARTEntity oppart) {
+        // Contrôle de doublons : même clé que l'import fichier (client, type, pays, montant, jour, ID transaction)
+        if (oppart != null && existingRowKeys(List.of(new ValidRow(oppart, 1))).contains(rowKey(oppart))) {
+            throw new DoublonOppartException("Doublon : cette opération OPPART est déjà enregistrée ("
+                    + libelleDoublon(oppart) + ").");
+        }
         oppart.setStatut(OPPARTEntity.STATUT_EN_COURS);
         return oppartRepository.save(oppart);
+    }
+
+    /** Ligne OPPART déjà présente en base (création refusée). */
+    public static class DoublonOppartException extends RuntimeException {
+        public DoublonOppartException(String message) { super(message); }
+    }
+
+    /** Libellé court d'une ligne pour les messages de doublon. */
+    private static String libelleDoublon(OPPARTEntity o) {
+        if (!isBlank(o.getIdTransaction())) return "ID transaction " + o.getIdTransaction().trim();
+        List<String> parts = new ArrayList<>();
+        if (!isBlank(o.getClient())) parts.add(o.getClient().trim());
+        if (o.getMontant() != null) parts.add(o.getMontant().stripTrailingZeros().toPlainString());
+        if (o.getDateOperation() != null) parts.add(o.getDateOperation().toLocalDate().toString());
+        return parts.isEmpty() ? "ligne vide" : String.join(" · ", parts);
     }
 
     /**
@@ -343,12 +363,25 @@ public class OPPARTService {
         Map<String, Object> result = new HashMap<>();
         List<OPPARTEntity> created = new ArrayList<>();
         List<String> errors = new ArrayList<>();
+        List<String> doublons = new ArrayList<>();
+        // Contrôle de doublons (même clé que l'import fichier) : lignes déjà en base ou répétées dans le lot
+        List<ValidRow> candidats = new ArrayList<>();
+        int n = 0;
+        for (OPPARTEntity oppart : opparts != null ? opparts : List.<OPPARTEntity>of()) {
+            n++;
+            if (oppart != null) candidats.add(new ValidRow(oppart, n));
+        }
+        Set<String> knownKeys = existingRowKeys(candidats);
         int index = 0;
         for (OPPARTEntity oppart : opparts != null ? opparts : List.<OPPARTEntity>of()) {
             index++;
             try {
                 if (oppart == null) {
                     errors.add("Ligne " + index + " : ligne vide ignorée.");
+                    continue;
+                }
+                if (!knownKeys.add(rowKey(oppart))) {
+                    doublons.add("Ligne " + index + " : doublon ignoré (" + libelleDoublon(oppart) + ").");
                     continue;
                 }
                 oppart.setStatut(OPPARTEntity.STATUT_EN_COURS);
@@ -362,6 +395,8 @@ public class OPPARTService {
         result.put("errorCount", errors.size());
         result.put("created", created);
         result.put("errors", errors);
+        result.put("duplicateCount", doublons.size());
+        result.put("duplicates", doublons);
         result.put("total", (opparts != null ? opparts.size() : 0));
         return result;
     }

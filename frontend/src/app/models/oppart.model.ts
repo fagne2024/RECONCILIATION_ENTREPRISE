@@ -87,6 +87,9 @@ export interface OppartFilter {
 export interface OppartBatchResult {
   successCount: number;
   errorCount: number;
+  /** Lignes ignorées car déjà enregistrées dans OPPART (ou répétées dans le lot). */
+  duplicateCount?: number;
+  duplicates?: string[];
   created: Oppart[];
   errors: string[];
   total: number;

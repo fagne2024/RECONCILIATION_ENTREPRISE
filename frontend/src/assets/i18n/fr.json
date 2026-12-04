@@ -1207,7 +1207,9 @@
     "noCheckedRowToOppart": "❌ Aucune ligne cochée à convertir en OPPART.",
     "noOppartRowToSave": "❌ Aucune ligne OPPART à sauvegarder.",
     "oppartSuccess": "✅ Sauvegarde OPPART réussie !\n\n📊 Résumé:\n• {{created}} ligne(s) OPPART créée(s) avec succès\n• {{errors}} erreur(s)\n\n💾 Les données ont été sauvegardées.",
-    "oppartFailure": "❌ Échec de la sauvegarde OPPART !\n\nAucune ligne n'a pu être créée.\n{{details}}"
+    "oppartFailure": "❌ Échec de la sauvegarde OPPART !\n\nAucune ligne n'a pu être créée.\n{{details}}",
+    "oppartDuplicates": "\n\n⚠️ {{count}} doublon(s) ignoré(s) : déjà enregistré(s) dans OPPART.\n{{details}}",
+    "oppartAllDuplicates": "⚠️ Aucune ligne créée : {{count}} doublon(s), déjà enregistré(s) dans OPPART.\n{{details}}"
   },
   "EBT": {
     "boGaps": "écarts BO",

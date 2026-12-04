@@ -64,10 +64,13 @@ public class OPPARTController {
      * Créer une ligne OPPART.
      */
     @PostMapping
-    public ResponseEntity<OPPARTEntity> createOPPART(@RequestBody OPPARTEntity oppart) {
+    public ResponseEntity<?> createOPPART(@RequestBody OPPARTEntity oppart) {
         try {
             OPPARTEntity created = oppartService.createOPPART(oppart);
             return ResponseEntity.ok(created);
+        } catch (OPPARTService.DoublonOppartException e) {
+            // Doublon : 409 avec le message affiché tel quel par l'écran OPPART
+            return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }

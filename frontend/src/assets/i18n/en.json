@@ -1207,7 +1207,9 @@
     "noCheckedRowToOppart": "❌ No checked row to convert into OPPART.",
     "noOppartRowToSave": "❌ No OPPART row to save.",
     "oppartSuccess": "✅ OPPART save successful!\n\n📊 Summary:\n• {{created}} OPPART row(s) created successfully\n• {{errors}} error(s)\n\n💾 Data has been saved.",
-    "oppartFailure": "❌ OPPART save failed!\n\nNo row could be created.\n{{details}}"
+    "oppartFailure": "❌ OPPART save failed!\n\nNo row could be created.\n{{details}}",
+    "oppartDuplicates": "\n\n⚠️ {{count}} duplicate(s) skipped: already saved in OPPART.\n{{details}}",
+    "oppartAllDuplicates": "⚠️ No row created: {{count}} duplicate(s), already saved in OPPART.\n{{details}}"
   },
   "EBT": {
     "boGaps": "BO gaps",
