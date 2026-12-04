@@ -3872,6 +3872,9 @@
       "erreurLiaison": "Impossible d'enregistrer la liaison bancaire.",
       "liee": "Liée",
       "hLiee": "Liée",
+      "coteOppart": "Ligne OPPART",
+      "coteBanque": "Opération bancaire",
+      "aucuneCorrespondance": "Aucune opération bancaire correspondante",
       "oui": "Oui",
       "non": "Non"
     },

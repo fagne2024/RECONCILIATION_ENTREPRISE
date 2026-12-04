@@ -773,61 +773,47 @@
                sans: nbLignesSansOperationBancaire } }}
         </div>
 
-        <div class="oppart-banque-groupe" *ngFor="let c of operationsBancairesLiees">
-          <div class="oppart-banque-ligne">
-            <strong>#{{ c.oppart.id }}</strong>
-            <span>{{ c.oppart.client || '-' }}</span>
-            <span class="type-op-badge">{{ c.oppart.typeOp || '-' }}</span>
-            <span>{{ c.oppart.pays || '-' }}</span>
-            <span>{{ formatDate(c.oppart.dateOperation || c.oppart.dateOperationPart || '') }}</span>
-            <strong>{{ formatMontant(c.oppart.montant) }}</strong>
-            <span class="oppart-banque-statut" [ngClass]="isStatutOk(c.oppart) ? 'statut-ok' : 'statut-encours'">
-              {{ statutLabel(c.oppart) }}
-            </span>
-            <span class="oppart-banque-compte" [class.oppart-banque-compte--vide]="!c.operations.length">
-              {{ 'OPL.lienBanque.nbOperations' | translate: { count: c.operations.length } }}
-            </span>
-            <button type="button" class="ds-btn ds-btn--primary btn btn-sm btn-success"
-                    *ngIf="operationsALier(c).length" [disabled]="isLiantBanque"
-                    (click)="lierOperationsLigne(c)" title="{{ 'OPL.lienBanque.lierLigneTitre' | translate }}">
-              <i class="fas fa-link"></i>
-              {{ 'OPL.lienBanque.lierLigne' | translate: { count: operationsALier(c).length } }}
-            </button>
-            <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-warning"
-                    *ngIf="c.idsLiees?.length" [disabled]="isLiantBanque"
-                    (click)="delierOperationsLigne(c)" title="{{ 'OPL.lienBanque.delierTitre' | translate }}">
-              <i class="fas fa-unlink"></i> {{ 'OPL.lienBanque.delier' | translate }}
-            </button>
-          </div>
-
-          <table class="ds-table oppart-banque-table" *ngIf="c.operations.length">
+        <div class="oppart-banque-scroll">
+          <table class="ds-table oppart-banque-table">
             <thead>
+              <tr class="oppart-banque-entetes">
+                <th scope="colgroup" colspan="7" class="oppart-banque-cote oppart-banque-cote--oppart">{{ 'OPL.lienBanque.coteOppart' | translate }}</th>
+                <th scope="col" rowspan="2" class="oppart-banque-sep" [attr.aria-label]="'OPL.lienBanque.hLiee' | translate"><i class="fas fa-exchange-alt"></i></th>
+                <th scope="colgroup" colspan="7" class="oppart-banque-cote oppart-banque-cote--banque">{{ 'OPL.lienBanque.coteBanque' | translate }}</th>
+                <th scope="col" rowspan="2">{{ 'OPL.lienBanque.hLiee' | translate }}</th>
+              </tr>
               <tr>
+                <th scope="col">{{ 'OPL.exportHeaderID' | translate }}</th>
+                <th scope="col">{{ 'OPL.exportHeaderDateBo' | translate }}</th>
+                <th scope="col">{{ 'OPL.exportHeaderClient' | translate }}</th>
+                <th scope="col">{{ 'OPL.exportHeaderTypeOp' | translate }}</th>
+                <th scope="col">{{ 'OPL.exportHeaderCountry' | translate }}</th>
+                <th scope="col">{{ 'OPL.exportHeaderAmount' | translate }}</th>
+                <th scope="col">{{ 'OPL.exportHeaderStatus' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hIdOp' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hDateOp' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hAgence' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hTypeOp' | translate }}</th>
-                <th scope="col">{{ 'OPL.lienBanque.hMontant' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hPays' | translate }}</th>
+                <th scope="col">{{ 'OPL.lienBanque.hMontant' | translate }}</th>
                 <th scope="col">{{ 'OPL.lienBanque.hReference' | translate }}</th>
-                <th scope="col">{{ 'OPL.lienBanque.hBeneficiaire' | translate }}</th>
-                <th scope="col">{{ 'OPL.lienBanque.hEnvironnement' | translate }}</th>
-                <th scope="col">{{ 'OPL.lienBanque.hStatut' | translate }}</th>
-                <th scope="col">{{ 'OPL.lienBanque.hLiee' | translate }}</th>
               </tr>
             </thead>
-            <tbody>
-              <tr *ngFor="let op of c.operations" [class.oppart-banque-op--liee]="estOperationLiee(c, op)">
+            <tbody *ngFor="let c of operationsBancairesLiees" class="oppart-banque-groupe">
+              <tr *ngFor="let op of c.operations; let premier = first" [class.oppart-banque-op--liee]="estOperationLiee(c, op)">
+                <ng-container *ngIf="premier">
+                  <ng-container *ngTemplateOutlet="cellulesOppart; context: { $implicit: c, lignes: c.operations.length }"></ng-container>
+                </ng-container>
+                <td class="oppart-banque-sep">
+                  <i class="fas" [ngClass]="estOperationLiee(c, op) ? 'fa-link oppart-banque-liee' : 'fa-arrows-alt-h'"></i>
+                </td>
                 <td>{{ op.id }}</td>
                 <td>{{ formatDate(op.dateOperation) }}</td>
                 <td>{{ op.agence || '-' }}</td>
                 <td>{{ op.typeOperation || '-' }}</td>
-                <td>{{ formatMontant(op.montant) }}</td>
                 <td>{{ op.pays || '-' }}</td>
+                <td class="oppart-banque-montant">{{ formatMontant(op.montant) }}</td>
                 <td>{{ op.reference || '-' }}</td>
-                <td>{{ op.nomBeneficiaire || '-' }}</td>
-                <td>{{ op.environnement || '-' }}</td>
-                <td>{{ op.statut || '-' }}</td>
                 <td>
                   <span class="oppart-banque-liee" *ngIf="estOperationLiee(c, op)">
                     <i class="fas fa-check-circle"></i> {{ 'OPL.lienBanque.liee' | translate }}
@@ -839,9 +825,40 @@
                   </button>
                 </td>
               </tr>
+              <tr *ngIf="!c.operations.length">
+                <ng-container *ngTemplateOutlet="cellulesOppart; context: { $implicit: c, lignes: 1 }"></ng-container>
+                <td class="oppart-banque-sep"><i class="fas fa-arrows-alt-h"></i></td>
+                <td colspan="8" class="oppart-banque-aucune">{{ 'OPL.lienBanque.aucuneCorrespondance' | translate }}</td>
+              </tr>
             </tbody>
           </table>
         </div>
+
+        <!-- Cellules OPPART d'une correspondance, fusionnées sur ses lignes d'opérations bancaires -->
+        <ng-template #cellulesOppart let-c let-lignes="lignes">
+          <td [attr.rowspan]="lignes"><strong>#{{ c.oppart.id }}</strong></td>
+          <td [attr.rowspan]="lignes">{{ formatDate(c.oppart.dateOperation || c.oppart.dateOperationPart || '') }}</td>
+          <td [attr.rowspan]="lignes">{{ c.oppart.client || '-' }}</td>
+          <td [attr.rowspan]="lignes"><span class="type-op-badge">{{ c.oppart.typeOp || '-' }}</span></td>
+          <td [attr.rowspan]="lignes">{{ c.oppart.pays || '-' }}</td>
+          <td [attr.rowspan]="lignes" class="oppart-banque-montant">{{ formatMontant(c.oppart.montant) }}</td>
+          <td [attr.rowspan]="lignes" class="oppart-banque-actions-ligne">
+            <span class="oppart-banque-statut" [ngClass]="isStatutOk(c.oppart) ? 'statut-ok' : 'statut-encours'">
+              {{ statutLabel(c.oppart) }}
+            </span>
+            <button type="button" class="ds-btn ds-btn--primary btn btn-sm btn-success"
+                    *ngIf="operationsALier(c).length > 1" [disabled]="isLiantBanque"
+                    (click)="lierOperationsLigne(c)" title="{{ 'OPL.lienBanque.lierLigneTitre' | translate }}">
+              <i class="fas fa-link"></i>
+              {{ 'OPL.lienBanque.lierLigne' | translate: { count: operationsALier(c).length } }}
+            </button>
+            <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-warning"
+                    *ngIf="c.idsLiees?.length" [disabled]="isLiantBanque"
+                    (click)="delierOperationsLigne(c)" title="{{ 'OPL.lienBanque.delierTitre' | translate }}">
+              <i class="fas fa-unlink"></i> {{ 'OPL.lienBanque.delier' | translate }}
+            </button>
+          </td>
+        </ng-template>
       </ng-container>
     </div>
 

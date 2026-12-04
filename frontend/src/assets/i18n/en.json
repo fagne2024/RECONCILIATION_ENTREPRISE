@@ -3872,6 +3872,9 @@
       "erreurLiaison": "Could not save the bank link.",
       "liee": "Linked",
       "hLiee": "Linked",
+      "coteOppart": "OPPART row",
+      "coteBanque": "Bank operation",
+      "aucuneCorrespondance": "No matching bank operation",
       "oui": "Yes",
       "non": "No"
     },

@@ -1802,9 +1802,10 @@
   padding: 2px 6px;
 }
 
-// Pop-up des opérations bancaires liées (œil / sélection)
+// Pop-up des opérations bancaires liées (œil / sélection) : OPPART et banque côte à côte
 .modal-overlay .modal-content.oppart-banque-modal {
-  max-width: 1200px;
+  width: 96%;
+  max-width: 1500px;
 
   .oppart-banque-criteres {
     margin: 0 0 12px;
@@ -1818,39 +1819,79 @@
     color: var(--rd-text1);
   }
 
-  .oppart-banque-groupe {
+  .oppart-banque-scroll {
+    overflow-x: auto;
     border: 1px solid var(--rd-border);
     border-radius: 8px;
-    margin-bottom: 12px;
-    overflow-x: auto;
   }
 
-  .oppart-banque-ligne {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
-    padding: 10px 12px;
-    background: var(--rd-surface);
-    border-bottom: 1px solid var(--rd-border);
+  .oppart-banque-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+
+    th, td {
+      padding: 6px 10px;
+      white-space: nowrap;
+      vertical-align: middle;
+      border-bottom: 1px solid var(--rd-border);
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--rd-surface);
+      z-index: 1;
+    }
+  }
+
+  .oppart-banque-entetes th {
+    text-align: center;
     font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
   }
 
-  .oppart-banque-compte {
-    margin-left: auto;
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: var(--rd-green-l);
-    color: var(--rd-green);
-    font-weight: 600;
+  .oppart-banque-cote--oppart {
+    background: var(--rd-blue-l) !important;
+    color: var(--rd-blue);
+  }
 
-    &--vide {
-      background: var(--rd-amber-l);
-      color: var(--rd-amber);
+  .oppart-banque-cote--banque {
+    background: var(--rd-purple-l) !important;
+    color: var(--rd-purple);
+  }
+
+  // Séparation entre les deux côtés
+  .oppart-banque-sep {
+    width: 32px;
+    text-align: center;
+    color: var(--rd-text3);
+    border-left: 2px solid var(--rd-border);
+    border-right: 2px solid var(--rd-border);
+  }
+
+  // Une correspondance = un groupe de lignes, séparé du suivant
+  .oppart-banque-groupe {
+    border-top: 2px solid var(--rd-border);
+  }
+
+  .oppart-banque-montant {
+    font-weight: 600;
+    text-align: right;
+  }
+
+  .oppart-banque-actions-ligne {
+    white-space: normal;
+
+    .btn {
+      margin-top: 4px;
+      display: block;
     }
   }
 
   .oppart-banque-statut {
+    display: inline-block;
     padding: 2px 8px;
     border-radius: 10px;
     font-weight: 600;
@@ -1871,17 +1912,12 @@
     font-weight: 600;
   }
 
-  .oppart-banque-op--liee td {
+  .oppart-banque-op--liee td:not([rowspan]) {
     background: var(--rd-green-l);
   }
 
-  .oppart-banque-table {
-    width: 100%;
-    font-size: 12px;
-
-    th, td {
-      padding: 6px 10px;
-      white-space: nowrap;
-    }
+  .oppart-banque-aucune {
+    color: var(--rd-amber);
+    font-style: italic;
   }
 }
