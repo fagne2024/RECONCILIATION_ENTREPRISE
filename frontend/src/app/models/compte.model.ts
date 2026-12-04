@@ -1,6 +1,7 @@
 export interface Compte {
     id?: number;
     numeroCompte: string;
+    nomCompte?: string;
     solde: number;
     dateDerniereMaj: string;
     pays: string;
@@ -14,6 +15,7 @@ export interface Compte {
 
 export interface CompteCreateRequest {
     numeroCompte: string;
+    nomCompte?: string;
     solde: number;
     pays: string;
     codeProprietaire?: string;
@@ -24,6 +26,7 @@ export interface CompteCreateRequest {
 
 export interface CompteUpdateRequest {
     numeroCompte?: string;
+    nomCompte?: string;
     solde?: number;
     pays?: string;
     codeProprietaire?: string;

@@ -628,6 +628,7 @@ public class CompteService {
         compte.setAgence(entity.getAgence());
         compte.setType(entity.getType()); // Ajout
         compte.setCategorie(entity.getCategorie()); // Ajout
+        compte.setNomCompte(entity.getNomCompte());
         // Indicateurs de fusion: consolide (compte regroupé) et regroupe (compte original regroupé)
         try {
             boolean isConsolide = compteRegroupementService != null && compte.getId() != null
@@ -655,6 +656,15 @@ public class CompteService {
         entity.setAgence(model.getAgence());
         entity.setType(model.getType()); // Ajout
         entity.setCategorie(model.getCategorie()); // Ajout
+        entity.setNomCompte(normaliserNomCompte(model.getNomCompte()));
         return entity;
+    }
+
+    /** Nom du compte : espaces retirés, vide → null, 255 caractères au plus. */
+    static String normaliserNomCompte(String nom) {
+        if (nom == null) return null;
+        String v = nom.trim().replaceAll("\\s+", " ");
+        if (v.isEmpty()) return null;
+        return v.length() > 255 ? v.substring(0, 255) : v;
     }
 } 

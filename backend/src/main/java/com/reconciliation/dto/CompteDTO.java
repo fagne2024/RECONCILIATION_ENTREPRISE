@@ -24,6 +24,7 @@ public class CompteDTO {
     private String agence;
     private String type;
     private String categorie;
+    private String nomCompte;
 
     public CompteDTO() {}
 
@@ -105,4 +106,7 @@ public class CompteDTO {
     public void setCategorie(String categorie) {
         this.categorie = categorie;
     }
+
+    public String getNomCompte() { return nomCompte; }
+    public void setNomCompte(String nomCompte) { this.nomCompte = nomCompte; }
 }

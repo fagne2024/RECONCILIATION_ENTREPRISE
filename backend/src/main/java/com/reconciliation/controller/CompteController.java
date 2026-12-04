@@ -127,6 +127,10 @@ public class CompteController {
             if (compteUpdate.getCategorie() != null) {
                 existing.setCategorie(compteUpdate.getCategorie());
             }
+            if (compteUpdate.getNomCompte() != null) {
+                // "" efface le nom
+                existing.setNomCompte(compteUpdate.getNomCompte());
+            }
             
             // Mettre à jour la date de dernière modification
             existing.setDateDerniereMaj(java.time.LocalDateTime.now());

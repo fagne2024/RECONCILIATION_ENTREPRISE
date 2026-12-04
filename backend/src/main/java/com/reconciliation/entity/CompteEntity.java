@@ -45,6 +45,10 @@ public class CompteEntity {
     @Column(name = "categorie")
     private String categorie;
     
+    /** Nom (libellé) du compte, facultatif. */
+    @Column(name = "nom_compte")
+    private String nomCompte;
+    
     // Constructeurs
     public CompteEntity() {}
     
@@ -134,4 +138,7 @@ public class CompteEntity {
     public void setCategorie(String categorie) {
         this.categorie = categorie;
     }
+
+    public String getNomCompte() { return nomCompte; }
+    public void setNomCompte(String nomCompte) { this.nomCompte = nomCompte; }
 } 

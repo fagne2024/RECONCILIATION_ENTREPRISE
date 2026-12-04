@@ -2428,11 +2428,47 @@ export class BanqueComponent implements OnInit {
     if (!term) return this.comptesBanque;
     return this.comptesBanque.filter(c =>
       (c.numeroCompte || '').toLowerCase().includes(term) ||
+      (c.nomCompte || '').toLowerCase().includes(term) ||
       (c.codeProprietaire || '').toLowerCase().includes(term) ||
       (c.pays || '').toLowerCase().includes(term) ||
       (c.type || '').toLowerCase().includes(term) ||
       (c.categorie || '').toLowerCase().includes(term)
     );
+  }
+
+  // ----- Nom du compte : édition en ligne dans « Comptes de banque » -----
+  editingNomCompteId: number | null = null;
+  nomCompteDraft = '';
+
+  startEditNomCompte(compte: Compte) {
+    if (!compte.id) return;
+    this.editingNomCompteId = compte.id;
+    this.nomCompteDraft = compte.nomCompte || '';
+  }
+
+  cancelEditNomCompte() {
+    this.editingNomCompteId = null;
+  }
+
+  saveNomCompte(compte: Compte) {
+    if (!compte.id || this.editingNomCompteId !== compte.id) return;
+    const valeur = this.nomCompteDraft.trim().replace(/\s+/g, ' ');
+    // Édition terminée : évite un second enregistrement (Entrée puis perte de focus)
+    this.cancelEditNomCompte();
+    if (valeur === (compte.nomCompte || '')) return;
+    const ancienne = compte.nomCompte;
+    compte.nomCompte = valeur;
+    // "" efface le nom côté serveur
+    this.compteService.updateCompte(compte.id, { nomCompte: valeur }).subscribe({
+      next: (updated) => { compte.nomCompte = updated?.nomCompte || ''; },
+      error: (err) => {
+        console.error('Erreur lors de la mise à jour du nom du compte', err);
+        compte.nomCompte = ancienne;
+        this.popupService.showError(err?.status === 403
+          ? I18nService.t('TBL.msg.nomCompteDroits')
+          : I18nService.t('TBL.msg.echecSauvegardeNomCompte'));
+      }
+    });
   }
 
   copyToClipboard(value: string | undefined) {
@@ -2776,7 +2812,7 @@ export class BanqueComponent implements OnInit {
     };
 
     const header = [
-      'Numéro de Compte', 'Code Propriétaire', 'Pays', 'Catégorie', 'Type', 
+      'Numéro de Compte', 'Nom du compte', 'Code Propriétaire', 'Pays', 'Catégorie', 'Type', 
       'Solde', 'Date Dernière MAJ'
     ];
 
@@ -2785,6 +2821,7 @@ export class BanqueComponent implements OnInit {
     rows.forEach(compte => {
       aoa.push([
         compte.numeroCompte || '',
+        compte.nomCompte || '',
         compte.codeProprietaire || '',
         compte.pays || '',
         compte.categorie || '',
@@ -2800,7 +2837,7 @@ export class BanqueComponent implements OnInit {
 
     // Largeur des colonnes
     (ws['!cols'] as any) = [
-      { wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 12 }, { wch: 12 }, 
+      { wch: 20 }, { wch: 28 }, { wch: 18 }, { wch: 15 }, { wch: 12 }, { wch: 12 }, 
       { wch: 15 }, { wch: 18 }
     ];
 

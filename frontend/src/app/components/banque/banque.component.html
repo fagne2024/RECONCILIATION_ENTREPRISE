@@ -1181,6 +1181,7 @@
           <thead>
             <tr>
               <th>{{ 'CPT.Numérodecompte_1' | translate }}</th>
+              <th>{{ 'TBL.accountName' | translate }}</th>
               <th>{{ 'TBL.ownerCode' | translate }}</th>
               <th>{{ 'TBL.country' | translate }}</th>
               <th>{{ 'CPT.Catégorie_1' | translate }}</th>
@@ -1192,12 +1193,12 @@
           </thead>
           <tbody>
             <tr *ngIf="loadingComptesBanque">
-              <td colspan="8" class="loading-row">
+              <td colspan="9" class="loading-row">
                 <i class="fas fa-spinner spin"></i> {{ 'BQ.Chargementdescomptesbanque' | translate }}
               </td>
             </tr>
             <tr *ngIf="!loadingComptesBanque && comptesBanqueDisplayed.length === 0">
-              <td colspan="8" class="empty-row">
+              <td colspan="9" class="empty-row">
                 {{ 'BQ.Aucuncomptedecatégoriebanquetrouvé' | translate }}
               </td>
             </tr>
@@ -1210,6 +1211,16 @@
                   </button>
                 </div>
                 <div class="cell-sub" *ngIf="selectedCompteNumero === c.numeroCompte">{{ c.categorie || '-' }} • {{ c.type || '-' }}</div>
+              </td>
+              <td class="nom-compte-cell">
+                <ng-container *ngIf="editingNomCompteId !== c.id; else editNomCompte">
+                  <span (click)="startEditNomCompte(c)" style="cursor: pointer;" [title]="('TBL.ui.cliquerPourModifierLeNomDuCompte' | translate)">{{ c.nomCompte || '-' }}</span>
+                </ng-container>
+                <ng-template #editNomCompte>
+                  <input class="ds-input" type="text" maxlength="255" autocomplete="off" autofocus
+                         [(ngModel)]="nomCompteDraft" [ngModelOptions]="{standalone: true}"
+                         (keydown.enter)="saveNomCompte(c)" (keydown.escape)="cancelEditNomCompte()" (blur)="saveNomCompte(c)">
+                </ng-template>
               </td>
               <td>
                 <span class="chip chip-owner">{{ c.codeProprietaire || '-' }}</span>

@@ -12,6 +12,7 @@ public class Compte {
     private String agence;
     private String type;
     private String categorie;
+    private String nomCompte;
     private Boolean consolide;
     private Boolean regroupe;
     
@@ -106,6 +107,9 @@ public class Compte {
     public void setCategorie(String categorie) {
         this.categorie = categorie;
     }
+
+    public String getNomCompte() { return nomCompte; }
+    public void setNomCompte(String nomCompte) { this.nomCompte = nomCompte; }
     
     public Boolean getConsolide() {
         return consolide;

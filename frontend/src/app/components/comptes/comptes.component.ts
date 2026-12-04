@@ -328,6 +328,7 @@ export class ComptesComponent implements OnInit, OnDestroy {
     ) {
         this.addForm = this.fb.group({
             numeroCompte: ['', [Validators.required]],
+            nomCompte: ['', [Validators.maxLength(255)]],
             solde: [0, [Validators.required, Validators.min(0)]],
             pays: ['', [Validators.required]],
             codeProprietaire: [''],
@@ -337,6 +338,7 @@ export class ComptesComponent implements OnInit, OnDestroy {
 
         this.editForm = this.fb.group({
             numeroCompte: ['', [Validators.required]],
+            nomCompte: ['', [Validators.maxLength(255)]],
             solde: [0, [Validators.required]],
             pays: ['', [Validators.required]],
             codeProprietaire: [''],
@@ -591,6 +593,7 @@ export class ComptesComponent implements OnInit, OnDestroy {
         this.showEditForm = true;
         this.editForm.patchValue({
             numeroCompte: compte.numeroCompte,
+            nomCompte: compte.nomCompte || '',
             solde: compte.solde,
             pays: compte.pays,
             codeProprietaire: compte.codeProprietaire,

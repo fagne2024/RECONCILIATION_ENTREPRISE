@@ -103,6 +103,12 @@
                         </div>
                         <div class="form-row">
                             <div class="form-group full-width">
+                                <label>{{ 'TBL.accountName' | translate }}</label>
+                                <input type="text" formControlName="nomCompte" maxlength="255" placeholder="{{ 'TBL.accountName' | translate }}" class="ds-input text-input">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group full-width">
                                 <label>{{ 'TBL.ownerCode' | translate }}</label>
                                 <input type="text" formControlName="codeProprietaire" placeholder="{{ 'CPT.Exprop001' | translate }}" class="ds-input text-input">
                             </div>
@@ -200,6 +206,12 @@
                                 <div *ngIf="editForm.get('categorie')?.invalid && editForm.get('categorie')?.touched" class="error-message">
                                     {{ 'CPT.Lacatégorieestrequise' | translate }}
                                 </div>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group full-width">
+                                <label>{{ 'TBL.accountName' | translate }}</label>
+                                <input type="text" formControlName="nomCompte" maxlength="255" placeholder="{{ 'TBL.accountName' | translate }}" class="ds-input text-input">
                             </div>
                         </div>
                         <div class="form-row">
@@ -390,6 +402,7 @@
             <thead>
                 <tr>
                     <th>{{ 'CPT.Numérodecompte_1' | translate }}</th>
+                    <th>{{ 'TBL.accountName' | translate }}</th>
                     <th>{{ 'CPT.Solde_2' | translate }}</th>
                     <th>{{ 'CPT.Datedernièremaj' | translate }}</th>
                     <th>{{ 'TBL.country' | translate }}</th>
@@ -402,6 +415,7 @@
             <tbody>
                 <tr *ngFor="let compte of pagedComptes">
                     <td>{{ compte.numeroCompte }}</td>
+                    <td>{{ compte.nomCompte || '-' }}</td>
                     <td class="solde solde-with-tooltip" 
                         (mouseenter)="showTooltip($event, compte)"
                         (mouseleave)="hideTooltip()"
@@ -474,6 +488,10 @@
                 <div class="info-row">
                     <span class="info-label">{{ 'LBL.countryLabel' | translate }}</span>
                     <span class="info-value">{{ selectedCompte?.pays }}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">{{ 'TBL.accountName' | translate }}</span>
+                    <span class="info-value">{{ selectedCompte?.nomCompte || '-' }}</span>
                 </div>
                 <div class="info-row">
                     <span class="info-label">{{ 'CPT.Codepropriétaire' | translate }}</span>
