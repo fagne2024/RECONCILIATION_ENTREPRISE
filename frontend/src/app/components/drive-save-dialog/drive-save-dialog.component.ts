@@ -234,10 +234,14 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges, OnDestroy {
     const pays = this.form.pays.trim().toUpperCase();
     const service = this.form.service.trim();
     // Niveaux dans l'ordre de l'onglet ; un niveau sans valeur est sauté (BO sans pays = fichier global)
-    const niveaux = d.niveaux?.length ? d.niveaux : this.isPartner ? ['PAYS', 'SERVICE', 'ENV'] : ['PAYS', 'ENV'];
+    const niveaux = d.niveaux?.length ? d.niveaux : this.isPartner ? ['PAYS', 'SERVICE', 'ENV', 'MOIS'] : ['PAYS', 'ENV', 'MOIS'];
     const parts = [d.dossier];
     for (const n of niveaux) {
-      if (n === 'PAYS') {
+      if (n.startsWith('DOSSIER:')) {
+        parts.push(n.substring('DOSSIER:'.length));
+      } else if (n === 'MOIS') {
+        parts.push(this.moisLabel);
+      } else if (n === 'PAYS') {
         if (pays) parts.push(pays); else if (this.isPartner) parts.push('…');
       } else if (n === 'SERVICE' && this.isPartner) {
         parts.push(service || '…');
@@ -245,7 +249,7 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges, OnDestroy {
         if (env) parts.push(env); else if (!this.isPartner && !pays) parts.push('…');
       }
     }
-    parts.push(this.moisLabel);
+    if (!niveaux.includes('MOIS')) parts.push(this.moisLabel);
     return parts.join(' › ');
   }
 

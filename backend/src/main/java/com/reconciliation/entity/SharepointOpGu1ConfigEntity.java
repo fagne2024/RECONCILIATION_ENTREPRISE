@@ -46,9 +46,10 @@ public class SharepointOpGu1ConfigEntity {
 
     /**
      * Arborescence des dossiers sous la racine, niveaux séparés par « / » et mois en dernier
-     * (ex. {@code PAYS/ENV/MOIS}, {@code ENV/PAYS/MOIS}). Null : détection automatique.
+     * (ex. {@code PAYS/ENV/MOIS}, {@code ENV/PAYS/DOSSIER:OPERATIONS/MOIS}) ; {@code DOSSIER:<nom>} =
+     * dossier au nom fixe. Null : détection automatique.
      */
-    @Column(name = "arborescence", length = 100)
+    @Column(name = "arborescence", length = 500)
     private String arborescence;
 
     /**

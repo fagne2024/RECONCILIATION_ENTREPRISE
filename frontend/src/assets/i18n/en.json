@@ -8982,7 +8982,7 @@
         "arbo": "Folder structure",
         "arboAuto": "Automatic detection",
         "arboAutoHint": "Country, environment and month folders are recognised by their name. Untick to set the folder order (e.g. OPGU1 › Country › Environment › Month › File).",
-        "arboHint": "Order of the folders under the root, read by the sync and used to store files. Without a country folder (e.g. OPGU1 › BET › December), the file is global: countries come from the file.",
+        "arboHint": "Order of the folders under the root, read by the sync and used to store files. A fixed-name folder (dashed) always has that name; it can also sit between the month and the file. Without a country folder (e.g. OPGU1 › BET › December), the file is global: countries come from the file.",
         "arboLeft": "Move up one level",
         "arboRight": "Move down one level",
         "arboRemove": "Remove this level",
@@ -8993,7 +8993,12 @@
           "SERVICE": "Service",
           "ENV": "Environment",
           "MOIS": "Month"
-        }
+        },
+        "arboDossierFixe": "Fixed-name folder",
+        "arboDossierPlaceholder": "New folder (e.g. OPERATIONS)",
+        "arboAjouterDossier": "Add folder",
+        "arboNomInvalide": "Invalid folder name: at most 100 characters, without \\ / : * ? \" < > | # %.",
+        "arboApresMois": "Only fixed-name folders can follow the month: put Country, Service and Environment before it."
       },
       "groups": {
         "label": "Model groups",

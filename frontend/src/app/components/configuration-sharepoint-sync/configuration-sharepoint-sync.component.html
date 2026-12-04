@@ -548,30 +548,45 @@
                 <i class="fas fa-folder" aria-hidden="true"></i>
                 {{ opgu1Form.folderName.trim() || (isTransaction ? (opgu1Form.roleFichiers === 'PARTENAIRE' ? 'PARTENAIRE' : 'TRXGU1') : 'OPGU1') }}
               </li>
-              <li class="arbo-node" *ngFor="let n of opgu1Form.arboNiveaux; let i = index; let last = last">
+              <li class="arbo-node" *ngFor="let n of opgu1Form.arboNiveaux; let i = index; let last = last"
+                  [class.arbo-node--dossier]="arboDossierFixe(n) !== null">
                 <button type="button" class="arbo-btn" (click)="deplacerNiveau(i, -1)" [disabled]="i === 0"
                         [attr.aria-label]="'CFG.sharepoint.opgu1.arboLeft' | translate" [title]="'CFG.sharepoint.opgu1.arboLeft' | translate">
                   <i class="fas fa-chevron-left" aria-hidden="true"></i>
                 </button>
-                <span>{{ ('CFG.sharepoint.opgu1.arboNiveau.' + n) | translate }}</span>
+                <span *ngIf="arboDossierFixe(n) as nom; else niveauVariable" [title]="'CFG.sharepoint.opgu1.arboDossierFixe' | translate">
+                  <i class="fas fa-folder" aria-hidden="true"></i> {{ nom }}
+                </span>
+                <ng-template #niveauVariable><span>{{ ('CFG.sharepoint.opgu1.arboNiveau.' + n) | translate }}</span></ng-template>
                 <button type="button" class="arbo-btn" (click)="deplacerNiveau(i, 1)" [disabled]="last"
                         [attr.aria-label]="'CFG.sharepoint.opgu1.arboRight' | translate" [title]="'CFG.sharepoint.opgu1.arboRight' | translate">
                   <i class="fas fa-chevron-right" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="arbo-btn" (click)="retirerNiveau(i)"
+                <button type="button" class="arbo-btn" *ngIf="n !== 'MOIS'" (click)="retirerNiveau(i)"
                         [attr.aria-label]="'CFG.sharepoint.opgu1.arboRemove' | translate" [title]="'CFG.sharepoint.opgu1.arboRemove' | translate">
                   <i class="fas fa-xmark" aria-hidden="true"></i>
                 </button>
               </li>
-              <li class="arbo-node arbo-node--fixe">{{ 'CFG.sharepoint.opgu1.arboNiveau.MOIS' | translate }}</li>
               <li class="arbo-node arbo-node--fixe"><i class="fas fa-file-excel" aria-hidden="true"></i> {{ 'CFG.sharepoint.opgu1.arboFichier' | translate }}</li>
             </ol>
-            <div class="arbo-add" *ngIf="arboAbsents.length">
+            <div class="arbo-add">
               <button type="button" class="btn sm" *ngFor="let n of arboAbsents" (click)="ajouterNiveau(n)">
                 <i class="fas fa-plus" aria-hidden="true"></i> {{ ('CFG.sharepoint.opgu1.arboNiveau.' + n) | translate }}
               </button>
+              <span class="arbo-new">
+                <input type="text" [(ngModel)]="opgu1Form.arboNouveauDossier" maxlength="100"
+                       [placeholder]="'CFG.sharepoint.opgu1.arboDossierPlaceholder' | translate"
+                       [attr.aria-label]="'CFG.sharepoint.opgu1.arboDossierFixe' | translate"
+                       (keydown.enter)="$event.preventDefault(); ajouterDossierFixe()">
+                <button type="button" class="btn sm" (click)="ajouterDossierFixe()"
+                        [disabled]="!opgu1Form.arboNouveauDossier.trim() || arboNomDossierInvalide">
+                  <i class="fas fa-folder-plus" aria-hidden="true"></i> {{ 'CFG.sharepoint.opgu1.arboAjouterDossier' | translate }}
+                </button>
+              </span>
             </div>
-            <small class="arbo-err" *ngIf="arboInvalide">{{ 'CFG.sharepoint.opgu1.arboPartnerRequired' | translate }}</small>
+            <small class="arbo-err" *ngIf="arboNomDossierInvalide">{{ 'CFG.sharepoint.opgu1.arboNomInvalide' | translate }}</small>
+            <small class="arbo-err" *ngIf="arboApresMoisInvalide">{{ 'CFG.sharepoint.opgu1.arboApresMois' | translate }}</small>
+            <small class="arbo-err" *ngIf="arboPartenaireIncomplet">{{ 'CFG.sharepoint.opgu1.arboPartnerRequired' | translate }}</small>
           </ng-container>
           <small>{{ (opgu1Form.arboAuto ? 'CFG.sharepoint.opgu1.arboAutoHint' : 'CFG.sharepoint.opgu1.arboHint') | translate }}</small>
         </div>

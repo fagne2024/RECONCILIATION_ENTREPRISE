@@ -786,11 +786,32 @@
   }
 }
 
+.arbo-node--dossier {
+  border-style: dashed;
+
+  .fa-folder {
+    color: var(--muted);
+  }
+}
+
 .arbo-add {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   margin-top: 4px;
+}
+
+.arbo-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  input {
+    width: 180px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
 }
 
 .fld small.arbo-err {

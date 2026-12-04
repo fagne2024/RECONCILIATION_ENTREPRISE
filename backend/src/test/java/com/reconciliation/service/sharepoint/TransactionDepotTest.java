@@ -102,6 +102,13 @@ class TransactionDepotTest {
         assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("MOIS/PAYS", false));
         assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("PAYS/AGENCE", false));
         assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("PAYS/ENV", true));
+        // Dossiers au nom fixe, n'importe où (seuls eux suivent le mois)
+        assertEquals("PAYS/ENV/DOSSIER:Opérations 2026/MOIS/DOSSIER:Reçus",
+                SharepointOpGu1Service.normaliserArborescence("Pays › Env › dossier: Opérations 2026 › Mois › DOSSIER:Reçus › Fichier", false));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("MOIS/DOSSIER:", false));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("DOSSIER:a:b", false));
+        assertThrows(IllegalArgumentException.class, () -> SharepointOpGu1Service.normaliserArborescence("MOIS/ENV", false));
+        assertTrue(SharepointOpGu1Service.memeNom(" operations ", "Opérations"));
     }
 
     @Test
@@ -116,5 +123,9 @@ class TransactionDepotTest {
         c.setRoleFichiers("PARTENAIRE");
         c.setArborescence(null);
         assertEquals(List.of("PAYS", "SERVICE", "ENV"), SharepointOpGu1Service.niveauxRangement(c));
+        assertEquals(List.of(), SharepointOpGu1Service.dossiersApresMois(c));
+        c.setArborescence("PAYS/SERVICE/DOSSIER:LOTS/MOIS/DOSSIER:A/DOSSIER:B");
+        assertEquals(List.of("PAYS", "SERVICE", "DOSSIER:LOTS"), SharepointOpGu1Service.niveauxRangement(c));
+        assertEquals(List.of("A", "B"), SharepointOpGu1Service.dossiersApresMois(c));
     }
 }

@@ -8982,7 +8982,7 @@
         "arbo": "Arborescence des dossiers",
         "arboAuto": "Détection automatique",
         "arboAutoHint": "Les dossiers pays, environnement et mois sont reconnus d'après leur nom. Décochez pour fixer l'ordre des dossiers (ex. OPGU1 › Pays › Environnement › Mois › Fichier).",
-        "arboHint": "Ordre des dossiers sous la racine, lu par la synchronisation et utilisé pour ranger les fichiers. Sans dossier pays (ex. OPGU1 › BET › Décembre), le fichier est global : les pays viennent du fichier.",
+        "arboHint": "Ordre des dossiers sous la racine, lu par la synchronisation et utilisé pour ranger les fichiers. Un dossier au nom fixe (pointillés) porte toujours ce nom ; il peut aussi aller entre le mois et le fichier. Sans dossier pays (ex. OPGU1 › BET › Décembre), le fichier est global : les pays viennent du fichier.",
         "arboLeft": "Monter d'un niveau",
         "arboRight": "Descendre d'un niveau",
         "arboRemove": "Retirer ce niveau",
@@ -8993,7 +8993,12 @@
           "SERVICE": "Service",
           "ENV": "Environnement",
           "MOIS": "Mois"
-        }
+        },
+        "arboDossierFixe": "Dossier au nom fixe",
+        "arboDossierPlaceholder": "Nouveau dossier (ex. OPERATIONS)",
+        "arboAjouterDossier": "Ajouter le dossier",
+        "arboNomInvalide": "Nom de dossier invalide : 100 caractères au plus, sans \\ / : * ? \" < > | # %.",
+        "arboApresMois": "Seuls des dossiers au nom fixe peuvent suivre le mois : placez Pays, Service et Environnement avant."
       },
       "groups": {
         "label": "Regroupement des modèles",

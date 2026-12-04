@@ -496,55 +496,100 @@ public class SharepointOpGu1Service {
     static final String NIVEAU_ENV = "ENV";
     static final String NIVEAU_MOIS = "MOIS";
 
+    /** Préfixe d'un niveau « dossier au nom fixe » ({@code DOSSIER:OPERATIONS}). */
+    static final String PREFIXE_DOSSIER = "DOSSIER:";
+
+    /** Caractères refusés dans un nom de dossier SharePoint. */
+    private static final java.util.regex.Pattern NOM_DOSSIER_INVALIDE = java.util.regex.Pattern.compile(".*[\\\\/:*?\"<>|#%].*");
+
     /**
-     * Arborescence saisie normalisée ({@code PAYS/ENV/MOIS}) ou null (vide : détection automatique).
-     * Niveaux PAYS, SERVICE, ENV dans l'ordre voulu, chacun une fois ; MOIS toujours en dernier (ajouté
-     * s'il manque). Onglet partenaire : PAYS et SERVICE obligatoires.
+     * Arborescence saisie normalisée ({@code PAYS/ENV/DOSSIER:OPERATIONS/MOIS}) ou null (vide : détection
+     * automatique). Niveaux séparés par « / » ou « › » : PAYS, SERVICE, ENV (chacun une fois au plus),
+     * MOIS (une fois, ajouté en dernier s'il manque) et des dossiers au nom fixe {@code DOSSIER:<nom>},
+     * placés n'importe où (seuls ceux-ci peuvent suivre le mois). Onglet partenaire : PAYS et SERVICE
+     * obligatoires.
      */
     static String normaliserArborescence(String saisie, boolean partenaire) {
         String s = trimToNull(saisie);
         if (s == null) return null;
         List<String> niveaux = new ArrayList<>();
-        for (String brut : s.split("[/›>,;\\s]+")) {
-            String t = java.text.Normalizer.normalize(brut, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
-                    .trim().toUpperCase(Locale.ROOT);
-            if (t.isEmpty() || t.equals("FICHIER") || t.equals("FICHIERS")) continue;
+        for (String brut : s.split("[/›>]+")) {
+            String b = brut.trim();
+            if (b.isEmpty()) continue;
+            if (b.toUpperCase(Locale.ROOT).startsWith(PREFIXE_DOSSIER)) {
+                String nom = b.substring(PREFIXE_DOSSIER.length()).trim();
+                if (nom.isEmpty()) throw new IllegalArgumentException("Arborescence : nom de dossier fixe vide.");
+                if (nom.length() > 100 || NOM_DOSSIER_INVALIDE.matcher(nom).matches()) {
+                    throw new IllegalArgumentException("Arborescence : nom de dossier invalide : " + nom
+                            + " (100 caractères, sans \\ / : * ? \" < > | # %).");
+                }
+                niveaux.add(PREFIXE_DOSSIER + nom);
+                continue;
+            }
+            String t = java.text.Normalizer.normalize(b, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                    .toUpperCase(Locale.ROOT);
+            if (t.equals("FICHIER") || t.equals("FICHIERS")) continue;
             String n = switch (t) {
                 case "PAYS", "COUNTRY" -> NIVEAU_PAYS;
                 case "SERVICE", "SERVICES" -> NIVEAU_SERVICE;
                 case "ENV", "ENVIRONNEMENT", "ENVIRONMENT" -> NIVEAU_ENV;
                 case "MOIS", "MONTH" -> NIVEAU_MOIS;
-                default -> throw new IllegalArgumentException("Niveau d'arborescence inconnu : " + brut
-                        + " (niveaux possibles : PAYS, SERVICE, ENV, MOIS).");
+                default -> throw new IllegalArgumentException("Niveau d'arborescence inconnu : " + b
+                        + " (PAYS, SERVICE, ENV, MOIS, ou DOSSIER:<nom> pour un dossier au nom fixe).");
             };
             if (niveaux.contains(n)) throw new IllegalArgumentException("Niveau d'arborescence en double : " + n + ".");
             niveaux.add(n);
         }
-        if (niveaux.contains(NIVEAU_MOIS) && !NIVEAU_MOIS.equals(niveaux.get(niveaux.size() - 1))) {
-            throw new IllegalArgumentException("Arborescence : le mois est toujours le dernier dossier avant le fichier.");
+        if (!niveaux.contains(NIVEAU_MOIS)) niveaux.add(NIVEAU_MOIS);
+        int mois = niveaux.indexOf(NIVEAU_MOIS);
+        if (niveaux.subList(mois + 1, niveaux.size()).stream().anyMatch(n -> dossierFixe(n) == null)) {
+            throw new IllegalArgumentException("Arborescence : seuls des dossiers au nom fixe peuvent suivre le mois.");
         }
-        niveaux.remove(NIVEAU_MOIS);
         if (partenaire && (!niveaux.contains(NIVEAU_PAYS) || !niveaux.contains(NIVEAU_SERVICE))) {
             throw new IllegalArgumentException("Arborescence d'un onglet partenaire : PAYS et SERVICE sont obligatoires.");
         }
-        niveaux.add(NIVEAU_MOIS);
-        return String.join("/", niveaux);
+        String out = String.join("/", niveaux);
+        if (out.length() > 500) throw new IllegalArgumentException("Arborescence trop longue (500 caractères).");
+        return out;
+    }
+
+    /** Nom du dossier d'un niveau « nom fixe », sinon null. */
+    static String dossierFixe(String niveau) {
+        return niveau != null && niveau.startsWith(PREFIXE_DOSSIER) ? niveau.substring(PREFIXE_DOSSIER.length()) : null;
+    }
+
+    /** Même nom de dossier, sans tenir compte de la casse, des accents ni des espaces autour. */
+    static boolean memeNom(String a, String b) {
+        if (a == null || b == null) return false;
+        java.util.function.UnaryOperator<String> n = x -> java.text.Normalizer.normalize(x.trim(),
+                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toUpperCase(Locale.ROOT);
+        return n.apply(a).equals(n.apply(b));
+    }
+
+    /** Tous les niveaux de l'onglet, mois compris (configurés, sinon rangement par défaut). */
+    static List<String> niveauxComplets(SharepointOpGu1ConfigEntity c) {
+        String a = trimToNull(c.getArborescence());
+        if (a != null) return List.of(a.split("/"));
+        return isPartenaire(c) ? List.of(NIVEAU_PAYS, NIVEAU_SERVICE, NIVEAU_ENV, NIVEAU_MOIS)
+                : List.of(NIVEAU_PAYS, NIVEAU_ENV, NIVEAU_MOIS);
     }
 
     /** Niveaux configurés avant le mois (ex. [PAYS, ENV]) ; null si l'onglet est en détection automatique. */
     static List<String> niveauxConfigures(SharepointOpGu1ConfigEntity c) {
-        String a = trimToNull(c.getArborescence());
-        if (a == null) return null;
-        List<String> out = new ArrayList<>(List.of(a.split("/")));
-        out.remove(NIVEAU_MOIS);
-        return out;
+        if (trimToNull(c.getArborescence()) == null) return null;
+        return niveauxRangement(c);
     }
 
     /** Niveaux avant le mois utilisés pour ranger un fichier (configurés, sinon rangement par défaut). */
     static List<String> niveauxRangement(SharepointOpGu1ConfigEntity c) {
-        List<String> n = niveauxConfigures(c);
-        if (n != null) return n;
-        return isPartenaire(c) ? List.of(NIVEAU_PAYS, NIVEAU_SERVICE, NIVEAU_ENV) : List.of(NIVEAU_PAYS, NIVEAU_ENV);
+        List<String> n = niveauxComplets(c);
+        return List.copyOf(n.subList(0, n.indexOf(NIVEAU_MOIS)));
+    }
+
+    /** Dossiers au nom fixe entre le mois et le fichier (vide par défaut). */
+    static List<String> dossiersApresMois(SharepointOpGu1ConfigEntity c) {
+        List<String> n = niveauxComplets(c);
+        return n.subList(n.indexOf(NIVEAU_MOIS) + 1, n.size()).stream().map(SharepointOpGu1Service::dossierFixe).toList();
     }
 
     /** Dossier d'environnement (BET, HT, TOTAL…) : à la racine d'un onglet BO, il porte les fichiers globaux. */
@@ -559,7 +604,7 @@ public class SharepointOpGu1Service {
             if (!isTransaction(c)) continue;
             out.add(new DriveDestination(c.getId(), c.getLibelle(), isPartenaire(c) ? ROLE_PARTENAIRE : ROLE_BO,
                     c.getFolderName() != null ? c.getFolderName() : c.getLibelle(), c.getFolderUrl() != null,
-                    niveauxRangement(c)));
+                    niveauxComplets(c)));
         }
         return out;
     }
@@ -618,6 +663,9 @@ public class SharepointOpGu1Service {
                 dossier = graph.ensureFolder(creds, dossier, svc, null);
             } else if (NIVEAU_ENV.equals(niveau) && environnement != null) {
                 dossier = graph.ensureFolder(creds, dossier, environnement, null);
+            } else if (dossierFixe(niveau) != null) {
+                String fixe = dossierFixe(niveau);
+                dossier = graph.ensureFolder(creds, dossier, fixe, n -> memeNom(n, fixe));
             } else {
                 continue;
             }
@@ -627,6 +675,10 @@ public class SharepointOpGu1Service {
                 ? n -> SharepointLink.nameHasMonth(n, mois) && !SharepointLink.nameHasDay(n, date)
                 : n -> SharepointLink.nameHasMonth(n, mois));
         chemin.add(dossier.name());
+        for (String fixe : dossiersApresMois(c)) {
+            dossier = graph.ensureFolder(creds, dossier, fixe, n -> memeNom(n, fixe));
+            chemin.add(dossier.name());
+        }
         GraphClient.DriveChild depose = graph.upload(creds, dossier, nom, content);
         log.info("Fichier traité rangé sur le drive : {}/{}", String.join("/", chemin), nom);
         return new DriveSaveResult(String.join(" › ", chemin), nom, depose.webUrl());
@@ -947,7 +999,8 @@ public class SharepointOpGu1Service {
         String niveau = niveaux.get(idx);
         boolean partenaire = isPartenaire(ctx.config());
         boolean paysFacultatif = NIVEAU_PAYS.equals(niveau) && !partenaire;
-        boolean envEnSuivant = idx + 1 < niveaux.size() && NIVEAU_ENV.equals(niveaux.get(idx + 1));
+        String suivant = idx + 1 < niveaux.size() ? niveaux.get(idx + 1) : null;
+        String fixe = dossierFixe(niveau);
         List<GraphClient.DriveChild> enfants = graph.listChildren(ctx.creds(), dossier.driveId(), dossier.itemId());
         List<GraphClient.DriveChild> valeurs = new ArrayList<>();
         int sautes = 0;
@@ -962,12 +1015,15 @@ public class SharepointOpGu1Service {
                 contenu = true;
                 continue;
             }
-            if (paysFacultatif && envEnSuivant && estDossierEnvironnement(e.name())) {
-                // Pas de dossier pays : le dossier est l'environnement d'un fichier global
+            if (paysFacultatif && suivant != null && (NIVEAU_ENV.equals(suivant) ? estDossierEnvironnement(e.name())
+                    : memeNom(e.name(), dossierFixe(suivant)))) {
+                // Pas de dossier pays : le dossier est le niveau suivant (environnement, dossier fixe)
+                // d'un fichier global
                 sautes++;
-                descendre(ctx, e, niveaux, prefixe, idx + 2, d.avec(e, NIVEAU_ENV), filtrePays, out);
+                descendre(ctx, e, niveaux, prefixe, idx + 2, d.avec(e, suivant), filtrePays, out);
                 continue;
             }
+            if (fixe != null && !memeNom(e.name(), fixe)) continue;
             if (NIVEAU_PAYS.equals(niveau) && filtrePays != null && !filtrePays.equalsIgnoreCase(countryCode(e))) continue;
             valeurs.add(e);
         }
@@ -1024,14 +1080,29 @@ public class SharepointOpGu1Service {
                 continue;
             }
             if (months.stream().anyMatch(m -> SharepointLink.nameHasMonth(f.name(), m))) {
-                if (SharepointLink.nameHasMonth(f.name(), currentMonth)) monthFolders.add(prefixe + f.name());
-                for (GraphClient.DriveChild g : graph.listChildren(ctx.creds(), f.driveId(), f.itemId())) {
-                    candidates.add(g); // dossier daté d'un partenaire : retenu par le filtre des dates
-                    if (envFichier && !g.folder()) ctx.envParFichier().putIfAbsent(g.itemId(), env);
+                // Dossiers au nom fixe entre le mois et le fichier (ex. Décembre › OPERATIONS)
+                List<GraphClient.DriveChild> fins = List.of(f);
+                String chemin = f.name();
+                for (String fixe : dossiersApresMois(ctx.config())) {
+                    List<GraphClient.DriveChild> suite = new ArrayList<>();
+                    for (GraphClient.DriveChild x : fins) {
+                        graph.listChildren(ctx.creds(), x.driveId(), x.itemId()).stream()
+                                .filter(y -> y.folder() && memeNom(y.name(), fixe)).forEach(suite::add);
+                    }
+                    fins = suite;
+                    chemin += "/" + fixe;
+                }
+                if (SharepointLink.nameHasMonth(f.name(), currentMonth)) monthFolders.add(prefixe + chemin);
+                for (GraphClient.DriveChild fin : fins) {
+                    for (GraphClient.DriveChild g : graph.listChildren(ctx.creds(), fin.driveId(), fin.itemId())) {
+                        candidates.add(g); // dossier daté d'un partenaire : retenu par le filtre des dates
+                        if (envFichier && !g.folder()) ctx.envParFichier().putIfAbsent(g.itemId(), env);
+                    }
                 }
                 continue;
             }
-            if (!reste.isEmpty() && !estDossierMois(f.name())) {
+            if (!reste.isEmpty() && !estDossierMois(f.name())
+                    && (dossierFixe(reste.get(0)) == null || memeNom(f.name(), dossierFixe(reste.get(0))))) {
                 String niveau = reste.get(0);
                 collecter(ctx, f, reste.subList(1, reste.size()), NIVEAU_ENV.equals(niveau) ? f.name().trim() : env,
                         months, currentMonth, datesDossiers, candidates, monthFolders, otherFolders, prefixe + f.name() + "/");

@@ -43,6 +43,10 @@ const DEFAULT_SHEET_FOURNISSEUR = 'Compense fournisseur';
 /** Niveau de dossier configurable sous la racine d'un onglet (le mois est toujours le dernier). */
 type ArboNiveau = 'PAYS' | 'SERVICE' | 'ENV';
 const ARBO_NIVEAUX: ArboNiveau[] = ['PAYS', 'SERVICE', 'ENV'];
+/** Préfixe d'un dossier au nom fixe dans l'arborescence (DOSSIER:OPERATIONS). */
+const ARBO_DOSSIER = 'DOSSIER:';
+/** Caractères refusés dans un nom de dossier SharePoint. */
+const ARBO_NOM_INVALIDE = /[\\/:*?"<>|#%]/;
 
 @Component({
   selector: 'app-configuration-sharepoint-sync',
@@ -457,7 +461,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   private emptyOpGu1Form(libelle = 'OP GU1') {
     return {
       libelle, roleFichiers: 'BO' as SharepointRoleFichiers, donnees: '' as '' | 'RELEVES',
-      arboAuto: true, arboNiveaux: [] as ArboNiveau[], enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
+      arboAuto: true, arboNiveaux: [] as string[], arboNouveauDossier: '', enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
       mailActif: true, mailProfils: [] as number[],
       folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: ''
     };
@@ -538,7 +542,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       roleFichiers: cfg.roleFichiers || 'BO',
       donnees: (cfg.donnees === 'RELEVES' ? 'RELEVES' : '') as '' | 'RELEVES',
       arboAuto: !cfg.arborescence,
-      arboNiveaux: (cfg.arborescence || '').split('/').filter((n): n is ArboNiveau => ARBO_NIVEAUX.includes(n as ArboNiveau)),
+      arboNiveaux: (cfg.arborescence || '').split('/').filter(n => !!n),
+      arboNouveauDossier: '',
       enabled: cfg.enabled,
       heuresExecution: cfg.heuresExecution || '08:00',
       relanceMinutes: cfg.relanceMinutes ?? null,
@@ -583,17 +588,40 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     if (!auto && !this.opgu1Form.arboNiveaux.length) this.opgu1Form.arboNiveaux = this.arboParDefaut();
   }
 
-  arboParDefaut(): ArboNiveau[] {
-    if (this.isTransaction) return this.opgu1Form.roleFichiers === 'PARTENAIRE' ? ['PAYS', 'SERVICE', 'ENV'] : ['PAYS', 'ENV'];
-    return this.opgu1Form.donnees === 'RELEVES' ? ['PAYS'] : ['ENV', 'PAYS'];
+  arboParDefaut(): string[] {
+    if (this.isTransaction) return this.opgu1Form.roleFichiers === 'PARTENAIRE' ? ['PAYS', 'SERVICE', 'ENV', 'MOIS'] : ['PAYS', 'ENV', 'MOIS'];
+    return this.opgu1Form.donnees === 'RELEVES' ? ['PAYS', 'MOIS'] : ['ENV', 'PAYS', 'MOIS'];
   }
 
   get arboAbsents(): ArboNiveau[] {
     return ARBO_NIVEAUX.filter(n => !this.opgu1Form.arboNiveaux.includes(n));
   }
 
+  /** Nom d'un dossier fixe, null pour un niveau variable (pays, service, environnement, mois). */
+  arboDossierFixe(n: string): string | null {
+    return n.startsWith(ARBO_DOSSIER) ? n.substring(ARBO_DOSSIER.length) : null;
+  }
+
+  /** Ajoute un niveau avant le mois. */
   ajouterNiveau(n: ArboNiveau): void {
-    this.opgu1Form.arboNiveaux = [...this.opgu1Form.arboNiveaux, n];
+    const l = [...this.opgu1Form.arboNiveaux];
+    const mois = l.indexOf('MOIS');
+    l.splice(mois < 0 ? l.length : mois, 0, n);
+    this.opgu1Form.arboNiveaux = l;
+  }
+
+  /** Nom saisi pour un nouveau dossier fixe : refusé s'il est vide ou contient un caractère interdit. */
+  get arboNomDossierInvalide(): boolean {
+    const nom = this.opgu1Form.arboNouveauDossier.trim();
+    return !!nom && (nom.length > 100 || ARBO_NOM_INVALIDE.test(nom));
+  }
+
+  /** Ajoute un dossier au nom fixe juste avant le fichier ; il se déplace ensuite comme les autres niveaux. */
+  ajouterDossierFixe(): void {
+    const nom = this.opgu1Form.arboNouveauDossier.trim();
+    if (!nom || this.arboNomDossierInvalide) return;
+    this.opgu1Form.arboNiveaux = [...this.opgu1Form.arboNiveaux, ARBO_DOSSIER + nom];
+    this.opgu1Form.arboNouveauDossier = '';
   }
 
   retirerNiveau(i: number): void {
@@ -609,10 +637,21 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   }
 
   /** Onglet partenaire : pays et service obligatoires dans l'arborescence. */
-  get arboInvalide(): boolean {
+  get arboPartenaireIncomplet(): boolean {
     const f = this.opgu1Form;
     return !f.arboAuto && this.isTransaction && f.roleFichiers === 'PARTENAIRE'
       && !(f.arboNiveaux.includes('PAYS') && f.arboNiveaux.includes('SERVICE'));
+  }
+
+  /** Après le mois, seuls des dossiers au nom fixe (le pays, le service et l'environnement viennent avant). */
+  get arboApresMoisInvalide(): boolean {
+    const l = this.opgu1Form.arboNiveaux;
+    const mois = l.indexOf('MOIS');
+    return !this.opgu1Form.arboAuto && mois >= 0 && l.slice(mois + 1).some(n => !n.startsWith(ARBO_DOSSIER));
+  }
+
+  get arboInvalide(): boolean {
+    return this.arboPartenaireIncomplet || this.arboApresMoisInvalide;
   }
 
   saveOpGu1(): void {
@@ -623,7 +662,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       groupe: this.groupe,
       roleFichiers: transaction ? f.roleFichiers : null,
       donnees: transaction || !f.donnees ? null : f.donnees,
-      arborescence: f.arboAuto ? null : [...f.arboNiveaux, 'MOIS'].join('/'),
+      arborescence: f.arboAuto ? null
+        : (f.arboNiveaux.includes('MOIS') ? f.arboNiveaux : [...f.arboNiveaux, 'MOIS']).join('/'),
       enabled: f.enabled,
       heuresExecution: f.heuresExecution,
       relanceMinutes: f.relanceMinutes,
