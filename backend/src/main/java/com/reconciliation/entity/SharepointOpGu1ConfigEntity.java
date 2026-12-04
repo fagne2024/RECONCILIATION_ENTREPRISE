@@ -40,6 +40,10 @@ public class SharepointOpGu1ConfigEntity {
     @Column(name = "groupe", nullable = false, length = 20)
     private String groupe = "BANQUE";
 
+    /** Groupe banque : données chargées (null ou OPERATIONS = opérations bancaires, RELEVES = relevés bancaires). */
+    @Column(name = "donnees", length = 20)
+    private String donnees;
+
     /**
      * Groupe TRANSACTION : {@code BO} (dossier › pays › mois › fichier, déposé dans le sous-dossier bo)
      * ou {@code PARTENAIRE} (dossier › pays › service › environnement › mois › fichier, déposé dans le

@@ -452,7 +452,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
 
   private emptyOpGu1Form(libelle = 'OP GU1') {
     return {
-      libelle, roleFichiers: 'BO' as SharepointRoleFichiers, enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
+      libelle, roleFichiers: 'BO' as SharepointRoleFichiers, donnees: '' as '' | 'RELEVES', enabled: false, heuresExecution: '08:00', relanceMinutes: null as number | null, relanceFin: '18:00', rattrapageJours: 7,
       mailActif: true, mailProfils: [] as number[],
       folderUrl: '', folderName: '', filePattern: '', modelId: '', envValue: ''
     };
@@ -531,6 +531,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     this.opgu1Form = {
       libelle: cfg.libelle || 'OP GU1',
       roleFichiers: cfg.roleFichiers || 'BO',
+      donnees: (cfg.donnees === 'RELEVES' ? 'RELEVES' : '') as '' | 'RELEVES',
       enabled: cfg.enabled,
       heuresExecution: cfg.heuresExecution || '08:00',
       relanceMinutes: cfg.relanceMinutes ?? null,
@@ -572,6 +573,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
       libelle: f.libelle.trim() || (transaction ? f.roleFichiers === 'PARTENAIRE' ? 'PARTENAIRE' : 'TRXGU1' : 'OP GU1'),
       groupe: this.groupe,
       roleFichiers: transaction ? f.roleFichiers : null,
+      donnees: transaction || !f.donnees ? null : f.donnees,
       enabled: f.enabled,
       heuresExecution: f.heuresExecution,
       relanceMinutes: f.relanceMinutes,
@@ -697,6 +699,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
   destinationLabel(c: SharepointOpGu1Config): string {
     if (c.destination === 'DRIVE_BO') return 'CFG.sharepoint.transaction.destBo';
     if (c.groupe === 'TRANSACTION') return 'CFG.sharepoint.transaction.destPartner';
+    if (c.destination === 'RELEVES') return 'CFG.sharepoint.opgu1.destReleves';
     return c.destination === 'DOSSIER_SURVEILLE' ? 'CFG.sharepoint.opgu1.destFolder' : 'CFG.sharepoint.opgu1.destBank';
   }
 

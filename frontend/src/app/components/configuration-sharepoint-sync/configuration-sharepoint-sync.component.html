@@ -400,7 +400,7 @@
 
     <div class="tab-acts" *ngIf="opgu1Config">
       <span class="muted">
-        <i class="fas" [ngClass]="opgu1Config.destination === 'BANQUE' ? 'fa-building-columns' : 'fa-folder-open'"></i>
+        <i class="fas" [ngClass]="opgu1Config.destination === 'DOSSIER_SURVEILLE' ? 'fa-folder-open' : 'fa-building-columns'"></i>
         {{ destinationLabel(opgu1Config) | translate }}
         <ng-container *ngIf="opgu1Config.completLe && (opgu1Config.completLe | date:'yyyy-MM-dd') === (today | date:'yyyy-MM-dd')">
           · <span class="status ok">{{ 'CFG.sharepoint.opgu1.completeToday' | translate }}</span>
@@ -443,9 +443,9 @@
               <th>{{ 'CFG.sharepoint.file' | translate }}</th>
               <th class="num">{{ 'CFG.sharepoint.opgu1.read' | translate }}</th>
               <th class="num">{{ 'CFG.sharepoint.opgu1.kept' | translate }}</th>
-              <th class="num" *ngIf="!r.test">{{ (r.destination !== 'BANQUE' ? 'CFG.sharepoint.opgu1.written' : 'CFG.sharepoint.loaded') | translate }}</th>
-              <th class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
-              <th class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ 'CFG.sharepoint.opgu1.rejected' | translate }}</th>
+              <th class="num" *ngIf="!r.test">{{ ((r.destination !== 'BANQUE' && r.destination !== 'RELEVES') ? 'CFG.sharepoint.opgu1.written' : 'CFG.sharepoint.loaded') | translate }}</th>
+              <th class="num" *ngIf="!r.test && (r.destination === 'BANQUE' || r.destination === 'RELEVES')">{{ 'CFG.sharepoint.duplicates' | translate }}</th>
+              <th class="num" *ngIf="!r.test && (r.destination === 'BANQUE' || r.destination === 'RELEVES')">{{ 'CFG.sharepoint.opgu1.rejected' | translate }}</th>
               <th>{{ 'CFG.sharepoint.remark' | translate }}</th>
             </tr>
           </thead>
@@ -458,8 +458,8 @@
                 <td class="num">—</td>
                 <td class="num">—</td>
                 <td class="num" *ngIf="!r.test">—</td>
-                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">—</td>
-                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">—</td>
+                <td class="num" *ngIf="!r.test && (r.destination === 'BANQUE' || r.destination === 'RELEVES')">—</td>
+                <td class="num" *ngIf="!r.test && (r.destination === 'BANQUE' || r.destination === 'RELEVES')">—</td>
                 <td>
                   <span class="status ok" *ngIf="c.status === 'DEJA_CHARGE'">{{ 'CFG.sharepoint.opgu1.alreadyLoaded' | translate }}</span>
                   <span [class.ko-text]="c.status === 'ERREUR'" [class.muted]="c.status !== 'ERREUR'"> {{ c.message }}</span>
@@ -478,8 +478,8 @@
                 <td class="num">{{ f.lignesLues }}</td>
                 <td class="num"><b>{{ f.lignesRetenues }}</b></td>
                 <td class="num" *ngIf="!r.test"><b>{{ f.chargees }}</b></td>
-                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ f.doublons }}</td>
-                <td class="num" *ngIf="!r.test && r.destination === 'BANQUE'">{{ f.rejetees }}</td>
+                <td class="num" *ngIf="!r.test && (r.destination === 'BANQUE' || r.destination === 'RELEVES')">{{ f.doublons }}</td>
+                <td class="num" *ngIf="!r.test && (r.destination === 'BANQUE' || r.destination === 'RELEVES')">{{ f.rejetees }}</td>
                 <td>
                   <span class="ko-text" *ngIf="f.erreur">{{ f.erreur }}</span>
                   <span class="ko-text" *ngIf="!f.erreur && f.erreurs?.length" [title]="f.erreurs.join(', ')">{{ f.erreurs[0] }}</span>
@@ -546,9 +546,18 @@
           {{ (opgu1Form.roleFichiers === 'PARTENAIRE' ? 'CFG.sharepoint.transaction.depositPartner' : 'CFG.sharepoint.transaction.depositBo') | translate }}
         </p>
         <label class="fld" *ngIf="!isTransaction">
+          <span>{{ 'CFG.sharepoint.opgu1.donnees' | translate }}</span>
+          <select [(ngModel)]="opgu1Form.donnees">
+            <option value="">{{ 'CFG.sharepoint.opgu1.donneesOperations' | translate }}</option>
+            <option value="RELEVES">{{ 'CFG.sharepoint.opgu1.donneesReleves' | translate }}</option>
+          </select>
+          <small>{{ (opgu1Form.donnees === 'RELEVES' ? 'CFG.sharepoint.opgu1.donneesRelevesHint' : 'CFG.sharepoint.opgu1.donneesOperationsHint') | translate }}</small>
+        </label>
+        <label class="fld" *ngIf="!isTransaction">
           <span>{{ 'CFG.sharepoint.opgu1.model' | translate }}</span>
           <select [(ngModel)]="opgu1Form.modelId">
-            <option value="">{{ 'CFG.sharepoint.opgu1.modelAuto' | translate:{ name: opgu1DefaultModel?.name || '—' } }}</option>
+            <option value="" *ngIf="opgu1Form.donnees !== 'RELEVES'">{{ 'CFG.sharepoint.opgu1.modelAuto' | translate:{ name: opgu1DefaultModel?.name || '—' } }}</option>
+            <option value="" *ngIf="opgu1Form.donnees === 'RELEVES'">{{ 'CFG.sharepoint.opgu1.modelNone' | translate }}</option>
             <optgroup [label]="'CFG.sharepoint.opgu1.bankModels' | translate">
               <ng-container *ngFor="let m of opgu1Models">
                 <option *ngIf="m.bankModel" [value]="m.modelId">{{ m.name }}</option>
@@ -561,7 +570,8 @@
             </optgroup>
           </select>
           <small>
-            {{ ((opgu1SelectedModel && !opgu1SelectedModel.bankModel) ? 'CFG.sharepoint.opgu1.destFolderHint' : 'CFG.sharepoint.opgu1.destBankHint') | translate }}
+            {{ (opgu1Form.donnees === 'RELEVES' ? 'CFG.sharepoint.opgu1.destRelevesHint'
+                : (opgu1SelectedModel && !opgu1SelectedModel.bankModel) ? 'CFG.sharepoint.opgu1.destFolderHint' : 'CFG.sharepoint.opgu1.destBankHint') | translate }}
           </small>
         </label>
         <label class="fld" *ngIf="!isTransaction">

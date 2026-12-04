@@ -80,4 +80,14 @@ class TransactionDepotTest {
         }
         assertFalse(SharepointOpGu1Service.estDossierEnvironnement(null));
     }
+
+    @Test
+    void dossierDeMoisReconnuQuelleQueSoitLAnnee() {
+        for (String m : List.of("Décembre", "DECEMBRE", "Octobre 2026", "202611", "2026-11")) {
+            assertTrue(SharepointOpGu1Service.estDossierMois(m), m);
+        }
+        for (String p : List.of("GA", "SENEGAL", "BET", "AIRTELGA")) {
+            assertFalse(SharepointOpGu1Service.estDossierMois(p), p);
+        }
+    }
 }

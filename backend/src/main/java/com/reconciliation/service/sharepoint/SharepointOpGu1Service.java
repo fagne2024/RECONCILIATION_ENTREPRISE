@@ -96,6 +96,9 @@ public class SharepointOpGu1Service {
 
     public static final String DESTINATION_BANQUE = "BANQUE";
     public static final String DESTINATION_DOSSIER = "DOSSIER_SURVEILLE";
+    /** Groupe banque, onglet qui charge des relevés bancaires (ex. OPBANK). */
+    public static final String DESTINATION_RELEVES = "RELEVES";
+    public static final String DONNEES_RELEVES = "RELEVES";
 
     public static final String DECLENCHEUR_RELANCE = "RELANCE";
 
@@ -133,6 +136,7 @@ public class SharepointOpGu1Service {
     private final AutoProcessingModelRepository modelRepository;
     private final ModelColumnEquivalenceRepository equivalenceRepository;
     private final ColumnProcessingRuleRepository ruleRepository;
+    private final SharepointReleveImport releveImport;
     private final OperationBancaireImportService importService;
     private final EntrepriseWatchFolderService watchFolderService;
     private final BigQueryConfigRepository bigQueryConfigRepository;
@@ -169,6 +173,7 @@ public class SharepointOpGu1Service {
                                   SecretCipher cipher,
                                   JdbcTemplate jdbcTemplate,
                                   SharepointTaches taches,
+                                  SharepointReleveImport releveImport,
                                   @Value("${sharepoint.sync.scheduler-enabled:true}") boolean schedulerEnabled) {
         this.configRepository = configRepository;
         this.chargementRepository = chargementRepository;
@@ -185,12 +190,13 @@ public class SharepointOpGu1Service {
         this.cipher = cipher;
         this.jdbcTemplate = jdbcTemplate;
         this.taches = taches;
+        this.releveImport = releveImport;
         this.schedulerEnabled = schedulerEnabled;
     }
 
     // ================================================================ DTO
 
-    public record ConfigView(Long id, String libelle, String groupe, String roleFichiers, boolean enabled,
+    public record ConfigView(Long id, String libelle, String groupe, String roleFichiers, String donnees, boolean enabled,
                              String heuresExecution,
                              Integer relanceMinutes, String relanceFin, int rattrapageJours,
                              boolean mailActif, List<Long> mailProfils,
@@ -201,7 +207,7 @@ public class SharepointOpGu1Service {
                              boolean schedulerActif, LocalDateTime lastRunAt, String lastStatus, String lastMessage,
                              LocalDateTime updatedAt, String updatedBy) {}
 
-    public record ConfigRequest(String libelle, String groupe, String roleFichiers, Boolean enabled,
+    public record ConfigRequest(String libelle, String groupe, String roleFichiers, String donnees, Boolean enabled,
                                 String heuresExecution, Integer relanceMinutes,
                                 String relanceFin, Integer rattrapageJours, Boolean mailActif, List<Long> mailProfils,
                                 String folderUrl, String folderName, String filePattern,
@@ -264,6 +270,7 @@ public class SharepointOpGu1Service {
         c.setFolderName(src.getFolderName());
         c.setFilePattern(src.getFilePattern());
         c.setModelId(src.getModelId());
+        c.setDonnees(src.getDonnees());
         c.setEnvValue(src.getEnvValue());
         c.setUpdatedAt(LocalDateTime.now());
         c.setUpdatedBy(trimToNull(username));
@@ -333,6 +340,7 @@ public class SharepointOpGu1Service {
         c.setLibelle(libelle);
         c.setGroupe(groupe);
         c.setRoleFichiers(role);
+        c.setDonnees(!transaction && DONNEES_RELEVES.equalsIgnoreCase(trimToNull(req.donnees())) ? DONNEES_RELEVES : null);
         c.setHeuresExecution(heures);
         c.setRelanceMinutes(relance);
         c.setRelanceFin(fin);
@@ -380,11 +388,15 @@ public class SharepointOpGu1Service {
             } catch (IllegalArgumentException ignored) { }
         }
         boolean transaction = isTransaction(c);
-        AutoProcessingModel model = transaction ? null : resolveModelOrNull(c.getModelId());
+        boolean releves = isReleves(c);
+        // Relevés : modèle facultatif (appliqué seulement s'il est choisi)
+        AutoProcessingModel model = transaction || (releves && trimToNull(c.getModelId()) == null) ? null
+                : resolveModelOrNull(c.getModelId());
         boolean bank = !transaction && (model == null || model.isBankModel());
         String destination = transaction ? (isPartenaire(c) ? DESTINATION_PARTENAIRE_DRIVE : DESTINATION_BO)
-                : bank ? DESTINATION_BANQUE : DESTINATION_DOSSIER;
-        return new ConfigView(c.getId(), c.getLibelle(), groupe(c), c.getRoleFichiers(), Boolean.TRUE.equals(c.getEnabled()),
+                : releves ? DESTINATION_RELEVES : bank ? DESTINATION_BANQUE : DESTINATION_DOSSIER;
+        return new ConfigView(c.getId(), c.getLibelle(), groupe(c), c.getRoleFichiers(),
+                releves ? DONNEES_RELEVES : null, Boolean.TRUE.equals(c.getEnabled()),
                 c.getHeuresExecution(),
                 c.getRelanceMinutes(), c.getRelanceFin(), rattrapage(c), !Boolean.FALSE.equals(c.getMailActif()),
                 OpGu1MailNotifier.parseIds(c.getMailProfils()), c.getFolderUrl(), c.getFolderName(), c.getFilePattern(),
@@ -400,6 +412,11 @@ public class SharepointOpGu1Service {
 
     static boolean isTransaction(SharepointOpGu1ConfigEntity c) {
         return GROUPE_TRANSACTION.equals(groupe(c));
+    }
+
+    /** Onglet du groupe banque qui charge des relevés bancaires (ex. OPBANK). */
+    static boolean isReleves(SharepointOpGu1ConfigEntity c) {
+        return !isTransaction(c) && DONNEES_RELEVES.equalsIgnoreCase(c.getDonnees());
     }
 
     static boolean isPartenaire(SharepointOpGu1ConfigEntity c) {
@@ -451,6 +468,20 @@ public class SharepointOpGu1Service {
 
     /** Noms de dossier qui désignent un environnement (liste ENV commune), jamais un pays. */
     private static final Set<String> ENVIRONNEMENTS = Set.of("BET", "HT", "T-E", "TE", "TOTAL", "HUBAO", "TOP20", "GU2", "GU3");
+
+    /** Nom de dossier de mois, quelle que soit l'année (Décembre, DECEMBRE, 202612, 2026-12…). */
+    static boolean estDossierMois(String name) {
+        if (name == null) return false;
+        String n = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toUpperCase(Locale.ROOT);
+        if (n.matches(".*(^|\\D)(19|20)\\d{2}[-_ .]?(0[1-9]|1[0-2])(\\D|$).*")) return true;
+        for (String m : MOIS_FR) {
+            String mm = java.text.Normalizer.normalize(m, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                    .toUpperCase(Locale.ROOT);
+            if (n.matches(".*(^|[^A-Z])" + mm + "([^A-Z]|$).*")) return true;
+        }
+        return false;
+    }
 
     /** Dossier d'environnement (BET, HT, TOTAL…) : à la racine d'un onglet BO, il porte les fichiers globaux. */
     static boolean estDossierEnvironnement(String name) {
@@ -678,11 +709,15 @@ public class SharepointOpGu1Service {
                 // Rien n'est copié : fichiers listés, modèle reconnu par le nom proposé au Lanceur
                 destination = isPartenaire(c) ? DESTINATION_PARTENAIRE_DRIVE : DESTINATION_BO;
                 recognizers = recognizers(isPartenaire(c));
+            } else if (isReleves(c) && trimToNull(c.getModelId()) == null) {
+                // Relevés sans modèle : le fichier est lu tel quel par l'import des relevés
+                destination = DESTINATION_RELEVES;
+                banque = true;
             } else {
             model = resolveModel(c.getModelId());
             modelName = model.getName();
-            banque = model.isBankModel();
-            destination = model.isBankModel() ? DESTINATION_BANQUE : DESTINATION_DOSSIER;
+            banque = model.isBankModel() || isReleves(c);
+            destination = isReleves(c) ? DESTINATION_RELEVES : model.isBankModel() ? DESTINATION_BANQUE : DESTINATION_DOSSIER;
             Map<String, Object> pre = model.getPreProcessingConfig();
             int rules = ruleRepository.findByAutoProcessingModelIdOrderByRuleOrderAsc(model.getId()).size();
             List<String> unsupported = OpModelPipeline.unsupportedSteps(pre, rules);
@@ -821,6 +856,27 @@ public class SharepointOpGu1Service {
             String env = paysFolder.name().trim();
             return List.of(new Unit(paysFolder, PAYS_GLOBAL, limit(PAYS_GLOBAL + "/" + env.toUpperCase(Locale.ROOT), 150),
                     env + " (global)", null, env));
+        }
+        if (!ctx.transaction() && estDossierEnvironnement(paysFolder.name())) {
+            // Groupe banque (ex. OPGU1 › BET › GA › mois) : un pays par sous-dossier ; le dossier
+            // d'environnement lui-même porte les fichiers globaux (OPGU1 › BET › mois, pays dans le fichier)
+            String env = paysFolder.name().trim();
+            String envCle = env.toUpperCase(Locale.ROOT);
+            List<Unit> out = new ArrayList<>();
+            // Sous-dossiers pays (un mois hors période, ex. « Octobre », n'est pas un pays)
+            List<GraphClient.DriveChild> paysEnv = subfoldersNotMonths(ctx, paysFolder).stream()
+                    .filter(f -> !estDossierMois(f.name())).toList();
+            // Global seulement s'il a des fichiers ou un dossier de mois (sinon « manquant » chaque jour)
+            boolean global = graph.listChildren(ctx.creds(), paysFolder.driveId(), paysFolder.itemId()).stream()
+                    .anyMatch(f -> !f.folder() || paysEnv.stream().noneMatch(p -> p.itemId().equals(f.itemId())));
+            if (global || paysEnv.isEmpty()) {
+                out.add(new Unit(paysFolder, PAYS_GLOBAL, limit(PAYS_GLOBAL + "/" + envCle, 150), env + " (global)", null, env));
+            }
+            for (GraphClient.DriveChild pays : paysEnv) {
+                String code = countryCode(pays);
+                out.add(new Unit(pays, code, limit(code + "/" + envCle, 150), env + " / " + pays.name(), null, env));
+            }
+            return out;
         }
         String code = countryCode(paysFolder);
         if (!ctx.transaction() || !isPartenaire(ctx.config())) {
@@ -1032,6 +1088,7 @@ public class SharepointOpGu1Service {
     }
 
     private FileReport processFile(Context ctx, GraphClient.DriveChild file, String paysCode, LocalDate day) {
+        if (isReleves(ctx.config())) return processReleve(ctx, file, paysCode, day);
         int read = 0;
         int kept = 0;
         try {
@@ -1064,8 +1121,9 @@ public class SharepointOpGu1Service {
             boolean hasPays = table.headers().stream().anyMatch(h -> OpModelPipeline.headerKey(h).equals("pays"));
             if (OpModelPipeline.declares(pre, "paysColumn") || !hasPays) {
                 String fixed = OpModelPipeline.declaredValue(pre, "paysColumn");
-                OpModelPipeline.setColumn(rows, OpModelPipeline.PAYS_COLUMN,
-                        fixed != null ? fixed.toUpperCase(Locale.ROOT) : paysCode);
+                // Fichier global (OPGU1 › BET › mois) : le pays vient du fichier, jamais du dossier
+                String pays = fixed != null ? fixed.toUpperCase(Locale.ROOT) : PAYS_GLOBAL.equals(paysCode) ? null : paysCode;
+                if (pays != null) OpModelPipeline.setColumn(rows, OpModelPipeline.PAYS_COLUMN, pays);
             }
             if (ctx.dryRun() || rows.isEmpty()) {
                 return new FileReport(libelle, file.webUrl(), read, kept, 0, 0, 0, List.of(), null, null, null);
@@ -1092,6 +1150,44 @@ public class SharepointOpGu1Service {
                         + (e.getMessage() != null ? " : " + e.getMessage() : "") + ")";
             log.warn("Chargement SharePoint, fichier {} : {}", file.name(), msg);
             return new FileReport(file.name(), file.webUrl(), read, kept, 0, 0, 0, List.of(), msg, null, null);
+        }
+    }
+
+    /**
+     * Onglet « relevés » (ex. OPBANK › GA › Décembre › fichier) : le relevé est chargé dans les relevés
+     * bancaires. Le numéro du compte porté par le nom du fichier complète le numéro, le nom du compte, la
+     * banque (dernier relevé du compte) et le pays. Modèle choisi : appliqué avant l'import ; sinon le
+     * fichier est lu tel quel. Doublons écartés.
+     */
+    private FileReport processReleve(Context ctx, GraphClient.DriveChild file, String paysCode, LocalDate day) {
+        try {
+            org.springframework.web.multipart.MultipartFile contenu = taches.garde(null, () -> {
+                java.nio.file.Path tmp = graph.downloadToTemp(ctx.creds(), file.asFile());
+                try {
+                    if (ctx.model() == null) return new BytesMultipartFile(file.name(), Files.readAllBytes(tmp));
+                    OpModelPipeline.Table table;
+                    try (ClasseurLeger classeur = ClasseurLeger.premiereFeuille(tmp)) {
+                        table = OpModelPipeline.readFirstSheet(classeur.classeur(), ctx.expected());
+                    }
+                    table = OpModelPipeline.normalize(table, ctx.equivalences());
+                    List<Map<String, Object>> rows = OpModelPipeline.applyRowFilters(table.rows(), ctx.filters());
+                    String base = file.name().replaceAll("\\.[^.]+$", "");
+                    return new BytesMultipartFile(base + "-releve.xlsx", OpModelPipeline.toXlsx(rows));
+                } finally {
+                    GraphClient.deleteQuietly(tmp);
+                }
+            });
+            String pays = PAYS_GLOBAL.equals(paysCode) ? null : paysCode;
+            SharepointReleveImport.Resultat r = releveImport.importer(contenu, file.name(), pays, day, ctx.dryRun());
+            String libelle = file.name() + (r.compte() != null ? " (compte " + r.compte() + ")" : "");
+            return new FileReport(libelle, file.webUrl(), r.lues(), r.lues(), r.chargees(), r.doublons(), 0,
+                    List.of(), r.erreur(), null, null);
+        } catch (Exception e) {
+            String msg = e instanceof GraphClient.GraphException ? e.getMessage()
+                    : "Relevé illisible ou non chargé (" + e.getClass().getSimpleName()
+                        + (e.getMessage() != null ? " : " + e.getMessage() : "") + ")";
+            log.warn("Chargement SharePoint, relevé {} : {}", file.name(), msg);
+            return new FileReport(file.name(), file.webUrl(), 0, 0, 0, 0, 0, List.of(), msg, null, null);
         }
     }
 

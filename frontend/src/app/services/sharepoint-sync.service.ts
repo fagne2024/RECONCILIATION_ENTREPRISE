@@ -136,6 +136,8 @@ export interface SharepointOpGu1Config {
   libelle: string;
   groupe: SharepointGroupe;
   roleFichiers: SharepointRoleFichiers | null;
+  /** Groupe banque : RELEVES = relevés bancaires ; null = opérations bancaires. */
+  donnees: 'RELEVES' | null;
   enabled: boolean;
   heuresExecution: string;
   /** Intervalle des relances (pays manquants) en minutes ; null = pas de relance. */
@@ -157,7 +159,7 @@ export interface SharepointOpGu1Config {
   modelName: string | null;
   modelBancaire: boolean;
   /** BANQUE (opérations bancaires), DOSSIER_SURVEILLE (fichiers partenaires), DRIVE_BO / DRIVE_PARTENAIRE (fichiers lus sur le drive par le Lanceur). */
-  destination: 'BANQUE' | 'DOSSIER_SURVEILLE' | 'DRIVE_BO' | 'DRIVE_PARTENAIRE';
+  destination: 'BANQUE' | 'RELEVES' | 'DOSSIER_SURVEILLE' | 'DRIVE_BO' | 'DRIVE_PARTENAIRE';
   envValue: string | null;
   /** Connexion Microsoft de l'onglet Suivi OP renseignée. */
   connexionPrete: boolean;
@@ -177,6 +179,7 @@ export interface SharepointOpGu1ConfigRequest {
   libelle: string;
   groupe?: SharepointGroupe;
   roleFichiers?: SharepointRoleFichiers | null;
+  donnees?: 'RELEVES' | null;
   enabled: boolean;
   heuresExecution: string;
   relanceMinutes: number | null;

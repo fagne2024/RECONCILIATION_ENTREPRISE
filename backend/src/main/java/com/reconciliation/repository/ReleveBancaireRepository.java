@@ -11,6 +11,12 @@ import java.util.Set;
 
 @Repository
 public interface ReleveBancaireRepository extends JpaRepository<ReleveBancaireEntity, Long> {
+
+    /** Dernier relevé d'un compte avec une banque (complète un relevé chargé depuis SharePoint). */
+    java.util.Optional<ReleveBancaireEntity> findFirstByNumeroCompteAndBanqueIsNotNullOrderByDateComptableDescIdDesc(String numeroCompte);
+
+    /** Dernier relevé d'un compte avec un nom de compte. */
+    java.util.Optional<ReleveBancaireEntity> findFirstByNumeroCompteAndNomCompteIsNotNullOrderByDateComptableDescIdDesc(String numeroCompte);
     List<ReleveBancaireEntity> findByNumeroCompteAndDateComptableAndDateValeurAndLibelle(
             String numeroCompte,
             LocalDate dateComptable,
