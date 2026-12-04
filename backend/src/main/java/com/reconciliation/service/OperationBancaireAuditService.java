@@ -139,6 +139,7 @@ public class OperationBancaireAuditService {
         m.put("traitement", e.getTraitement());
         m.put("commentaire", e.getCommentaire());
         m.put("banqueCorrigee", e.getBanqueCorrigee());
+        m.put("environnement", e.getEnvironnement());
         m.put("pays", e.getPays());
         m.put("date", Objects.toString(e.getDateOperation(), null));
         m.put("agence", e.getAgence());

@@ -14,6 +14,7 @@ export interface OperationBancaire {
     idGlpi?: string;
     bo?: string;
     banqueCorrigee?: string;
+    environnement?: string;
     statut: string;
     operationId?: number; // Lien avec l'opération d'origine
     reconStatus?: 'OK' | 'KO';
@@ -41,6 +42,7 @@ export interface OperationBancaireCreateRequest {
     idGlpi?: string;
     bo?: string;
     banqueCorrigee?: string;
+    environnement?: string;
     statut: string;
     operationId?: number;
     traitement?: string;
@@ -64,6 +66,7 @@ export interface OperationBancaireUpdateRequest {
     idGlpi?: string;
     bo?: string;
     banqueCorrigee?: string;
+    environnement?: string;
     statut?: string;
     operationId?: number;
     traitement?: string;

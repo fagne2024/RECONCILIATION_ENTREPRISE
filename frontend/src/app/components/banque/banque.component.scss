@@ -3852,3 +3852,8 @@
 
   .rr-stats { grid-template-columns: minmax(0, 1fr); }
 }
+
+// Environnement : liste deroulante compacte dans le tableau des operations
+.operations-table .environnement-cell .env-inline-select {
+  min-width: 84px;
+}

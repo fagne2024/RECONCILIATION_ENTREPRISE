@@ -63,6 +63,10 @@ public class OperationBancaireEntity {
     @Column(name = "banque_corrigee")
     private String banqueCorrigee;
 
+    /** Environnement (BET, HT, T-E, HUBAO, TOP20, GU3), facultatif. */
+    @Column(name = "environnement", length = 50)
+    private String environnement;
+
     @Column(name = "demandeur")
     private String demandeur;
 
@@ -248,6 +252,9 @@ public class OperationBancaireEntity {
     public void setBanqueCorrigee(String banqueCorrigee) {
         this.banqueCorrigee = banqueCorrigee;
     }
+
+    public String getEnvironnement() { return environnement; }
+    public void setEnvironnement(String environnement) { this.environnement = environnement; }
 
     public String getDemandeur() {
         return demandeur;

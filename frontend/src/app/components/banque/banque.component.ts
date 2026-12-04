@@ -32,6 +32,7 @@ import { BanqueDossierLieComponent } from '../banque-dossier-lie/banque-dossier-
 import { BanqueDossierLieService } from '../../services/banque-dossier-lie.service';
 import { DossierCandidat, DossierResume, DossierTypeLigne } from '../../utils/banque-dossier-lie.util';
 import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
+import { RECONCILIATION_ENV_OPTIONS } from '../../constants/reconciliation-env-options';
 import { TicketEmailService } from '../../services/ticket-email.service';
 
 // Interface locale pour les opérations bancaires avec Date
@@ -2046,6 +2047,7 @@ export class BanqueComponent implements OnInit {
     idGlpi: '',
     bo: '',
     banqueCorrigee: '',
+    environnement: '',
     statut: '',
     traitement: '',
     demandeur: '',
@@ -2700,7 +2702,7 @@ export class BanqueComponent implements OnInit {
     const header = [
       'Pays', 'Code Pays', 'Mois', 'Date Opération', 'Agence', 'Type Opération',
       'Nom du Bénéficiaire', 'Compte', 'Montant', 'Mode de Paiement', 'Référence',
-      'ID TICKET', 'Banque', 'Banque Corrigée', 'Statut'
+      'ID TICKET', 'Banque', 'Banque Corrigée', 'Environnement', 'Statut'
     ];
 
     const aoa: any[] = [];
@@ -2721,6 +2723,7 @@ export class BanqueComponent implements OnInit {
         op.idGlpi || '',
         op.bo || '',
         op.banqueCorrigee || '',
+        op.environnement || '',
         op.statut || ''
       ]);
     });
@@ -2732,7 +2735,7 @@ export class BanqueComponent implements OnInit {
     // Largeur des colonnes
     (ws['!cols'] as any) = [
       { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 22 },
-      { wch: 24 }, { wch: 18 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 12 }
+      { wch: 24 }, { wch: 18 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }
     ];
 
     // En-têtes colorés
@@ -3274,6 +3277,45 @@ export class BanqueComponent implements OnInit {
       error: (err) => {
         console.error('Erreur lors de la mise à jour de la banque corrigée', err);
         this.popupService.showError(I18nService.t('TBL.msg.echecDeLaSauvegardeDeLa'));
+      }
+    });
+  }
+
+  // ----- Environnement : liste déroulante dans le tableau des opérations -----
+  /** Liste ENV commune aux autres écrans (BET, HT, T-E, HUBAO, TOP20, GU3). */
+  readonly envOptions = RECONCILIATION_ENV_OPTIONS;
+  private savingEnvironnementIds = new Set<number>();
+
+  isSavingEnvironnement(operation: OperationBancaireDisplay): boolean {
+    return operation.id !== undefined && this.savingEnvironnementIds.has(operation.id);
+  }
+
+  /** Enregistre l'environnement choisi ; '' efface la valeur. Rétablit l'ancienne valeur en cas d'échec. */
+  saveEnvironnement(operation: OperationBancaireDisplay, valeur: string) {
+    if (!operation.id || operation.source === 'generale') return;
+    const ancienne = operation.environnement || '';
+    const nouvelle = (valeur || '').trim();
+    if (nouvelle === ancienne) return;
+    const appliquer = (env: string) => {
+      operation.environnement = env;
+      const op = this.operations.find(o => o.id === operation.id && o.source === operation.source);
+      if (op) op.environnement = env;
+      const fop = this.filteredOperations.find(o => o.id === operation.id && o.source === operation.source);
+      if (fop) fop.environnement = env;
+    };
+    appliquer(nouvelle);
+    const id = operation.id;
+    this.savingEnvironnementIds.add(id);
+    this.operationBancaireService.updateOperationBancaire(id, { environnement: nouvelle }).subscribe({
+      next: (updated) => {
+        this.savingEnvironnementIds.delete(id);
+        appliquer(updated?.environnement || '');
+      },
+      error: (err) => {
+        this.savingEnvironnementIds.delete(id);
+        console.error('Erreur lors de la mise à jour de l\'environnement', err);
+        appliquer(ancienne);
+        this.popupService.showError(I18nService.t('TBL.msg.echecSauvegardeEnvironnement'));
       }
     });
   }
@@ -7731,6 +7773,7 @@ export class BanqueComponent implements OnInit {
       idGlpi: operation.idGlpi || '',
       bo: operation.bo || '',
       banqueCorrigee: operation.banqueCorrigee || '',
+      environnement: operation.environnement || '',
       statut: operation.statut || 'En attente',
       traitement: operation.traitement || '',
       demandeur: operation.demandeur || '',
@@ -7760,6 +7803,7 @@ export class BanqueComponent implements OnInit {
       idGlpi: this.editForm.idGlpi,
       bo: this.editForm.bo,
       banqueCorrigee: this.editForm.banqueCorrigee,
+      environnement: this.editForm.environnement || '',
       statut: this.editForm.statut,
       traitement: this.editForm.traitement,
       demandeur: this.editForm.demandeur,

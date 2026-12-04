@@ -1556,6 +1556,7 @@
               <th>{{ 'TBL.ticketId' | translate }}</th>
               <th>{{ 'TBL.bank' | translate }}</th>
               <th>{{ 'BQ.BanqueCorrigee' | translate }}</th>
+              <th>{{ 'BQ.Environnement' | translate }}</th>
               <th>{{ 'TBL.status' | translate }}</th>
               <th>{{ 'TBL.processing' | translate }}</th>
               <th>{{ 'BQ.Demandeur' | translate }}</th>
@@ -1621,6 +1622,19 @@
                     <option *ngFor="let b of banquesList" [value]="b"></option>
                   </datalist>
                 </ng-template>
+              </td>
+              <td class="environnement-cell">
+                <select *ngIf="operation.source !== 'generale'; else envLecture"
+                        class="ds-select edit-select env-inline-select"
+                        [ngModel]="operation.environnement || ''" [ngModelOptions]="{standalone: true}"
+                        (ngModelChange)="saveEnvironnement(operation, $event)"
+                        [disabled]="isSavingEnvironnement(operation)"
+                        [title]="('TBL.ui.choisirEnvironnement' | translate)">
+                  <option value="">-</option>
+                  <option *ngFor="let e of envOptions" [value]="e">{{ e }}</option>
+                  <option *ngIf="operation.environnement && !envOptions.includes(operation.environnement)" [value]="operation.environnement">{{ operation.environnement }}</option>
+                </select>
+                <ng-template #envLecture>{{ operation.environnement || '-' }}</ng-template>
               </td>
               <td>
                 <span class="badge status-{{ operation.statut.toLowerCase() }}">
@@ -2638,6 +2652,14 @@
               <datalist id="banques-corrigees-list">
                 <option *ngFor="let b of banquesList" [value]="b"></option>
               </datalist>
+            </div>
+            <div class="form-group">
+              <label><i class="fas fa-layer-group"></i>{{ 'BQ.Environnement' | translate }}</label>
+              <select class="ds-select" [(ngModel)]="editForm.environnement" name="environnement">
+                <option value="">-</option>
+                <option *ngFor="let e of envOptions" [value]="e">{{ e }}</option>
+                <option *ngIf="editForm.environnement && !envOptions.includes(editForm.environnement)" [value]="editForm.environnement">{{ editForm.environnement }}</option>
+              </select>
             </div>
           </div>
 

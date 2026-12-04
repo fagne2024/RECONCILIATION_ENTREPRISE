@@ -144,6 +144,7 @@ public class OperationBancaireImportService {
                     e.setIdGlpi(getString(row, idx.get("id_glpi")));
                     e.setBo(getString(row, idx.get("banque")));
                     e.setBanqueCorrigee(getString(row, idx.get("banque_corrigee")));
+                    e.setEnvironnement(OperationBancaireService.normaliserEnvironnement(getString(row, idx.get("environnement"))));
                     e.setDemandeur(getString(row, idx.get("demandeur")));
                     e.setValideur(getString(row, idx.get("valideur")));
                     e.setTraitement(getString(row, idx.get("traitement")));
@@ -376,6 +377,8 @@ public class OperationBancaireImportService {
             Map.entry("glpi_id", "id_glpi"),
             Map.entry("bank", "banque"),
             Map.entry("corrected_bank", "banque_corrigee"),
+            Map.entry("environment", "environnement"),
+            Map.entry("env", "environnement"),
             Map.entry("requester", "demandeur"),
             Map.entry("approver", "valideur"),
             Map.entry("validator", "valideur"),

@@ -310,6 +310,7 @@ public class OperationBancaireService {
         entity.setIdGlpi(request.getIdGlpi());
         entity.setBo(request.getBo());
         entity.setBanqueCorrigee(request.getBanqueCorrigee());
+        entity.setEnvironnement(normaliserEnvironnement(request.getEnvironnement()));
         entity.setDemandeur(request.getDemandeur());
         entity.setValideur(request.getValideur());
         entity.setStatut(request.getStatut() != null && !request.getStatut().isBlank() ? request.getStatut() : "En attente");
@@ -375,6 +376,7 @@ public class OperationBancaireService {
         if (request.getIdGlpi() != null) entity.setIdGlpi(request.getIdGlpi());
         if (request.getBo() != null) entity.setBo(request.getBo());
         if (request.getBanqueCorrigee() != null) entity.setBanqueCorrigee(request.getBanqueCorrigee());
+        if (request.getEnvironnement() != null) entity.setEnvironnement(normaliserEnvironnement(request.getEnvironnement()));
         if (request.getDemandeur() != null) entity.setDemandeur(request.getDemandeur());
         if (request.getValideur() != null) entity.setValideur(request.getValideur());
 
@@ -691,6 +693,7 @@ public class OperationBancaireService {
             entity.getOperationId()
         );
         model.setBanqueCorrigee(entity.getBanqueCorrigee());
+        model.setEnvironnement(entity.getEnvironnement());
         model.setDemandeur(entity.getDemandeur());
         model.setValideur(entity.getValideur());
         model.setImpactApplique(entity.getImpactApplique());
@@ -700,6 +703,18 @@ public class OperationBancaireService {
         model.setLastActionUser(entity.getLastActionUser());
         model.setLastActionAt(entity.getLastActionAt());
         return model;
+    }
+
+    /**
+     * Environnement d'une opération (liste ENV commune : BET, HT, T-E, HUBAO, TOP20, GU3).
+     * Vide → null (non renseigné) ; TE et ancien TOTAL → T-E ; le reste en majuscules.
+     */
+    public static String normaliserEnvironnement(String env) {
+        if (env == null) return null;
+        String v = env.trim().toUpperCase(java.util.Locale.ROOT);
+        if (v.isEmpty()) return null;
+        if ("TE".equals(v) || "TOTAL".equals(v)) return "T-E";
+        return v.length() > 50 ? v.substring(0, 50) : v;
     }
 }
 

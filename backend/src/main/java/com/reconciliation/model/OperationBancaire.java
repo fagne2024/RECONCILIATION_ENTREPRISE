@@ -18,6 +18,7 @@ public class OperationBancaire {
     private String idGlpi;
     private String bo;
     private String banqueCorrigee;
+    private String environnement;
     private String demandeur;
     private String valideur;
     private String statut;
@@ -186,6 +187,9 @@ public class OperationBancaire {
     public void setBanqueCorrigee(String banqueCorrigee) {
         this.banqueCorrigee = banqueCorrigee;
     }
+
+    public String getEnvironnement() { return environnement; }
+    public void setEnvironnement(String environnement) { this.environnement = environnement; }
 
     public String getDemandeur() { return demandeur; }
     public void setDemandeur(String demandeur) { this.demandeur = demandeur; }
