@@ -36,7 +36,7 @@ public class TraitementDriveController {
 
     @PostMapping(value = "/enregistrer", consumes = "multipart/form-data")
     public ResponseEntity<?> save(@RequestParam("destination") Long destination,
-                                  @RequestParam("pays") String pays,
+                                  @RequestParam(value = "pays", required = false) String pays,
                                   @RequestParam(value = "service", required = false) String serviceName,
                                   @RequestParam(value = "env", required = false) String env,
                                   @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,

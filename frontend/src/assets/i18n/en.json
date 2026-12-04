@@ -9912,6 +9912,7 @@
     "rolePartner": "partner files",
     "noLink": "Site link not set for this tab.",
     "country": "Country",
+    "countryGlobalHint": "Empty: global file (all countries), stored under the environment.",
     "service": "Service",
     "env": "Environment",
     "date": "File date",

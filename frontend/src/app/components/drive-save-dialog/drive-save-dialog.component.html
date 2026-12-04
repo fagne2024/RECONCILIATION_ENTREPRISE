@@ -40,6 +40,7 @@
           <label class="drv-fld">
             <span>{{ 'DRV.country' | translate }}</span>
             <input type="text" [(ngModel)]="form.pays" maxlength="50" placeholder="SN">
+            <small *ngIf="isGlobal">{{ 'DRV.countryGlobalHint' | translate }}</small>
           </label>
           <label class="drv-fld" *ngIf="isPartner">
             <span>{{ 'DRV.service' | translate }}</span>

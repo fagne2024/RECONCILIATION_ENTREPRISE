@@ -9912,6 +9912,7 @@
     "rolePartner": "fichiers partenaires",
     "noLink": "Lien du site non renseigné pour cet onglet.",
     "country": "Pays",
+    "countryGlobalHint": "Vide : fichier global (tous pays), rangé sous l’environnement.",
     "service": "Service",
     "env": "Environnement",
     "date": "Date du fichier",

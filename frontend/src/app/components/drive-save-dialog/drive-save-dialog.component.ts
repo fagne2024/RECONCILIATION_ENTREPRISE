@@ -142,8 +142,11 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges, OnDestroy {
     const boTrouve = bo.find(d => compact(textes).includes(compact(d.dossier)) || compact(textes).includes(compact(d.libelle)));
     this.form.destination = (boTrouve || partner || this.destinations[0])?.id ?? null;
 
-    this.form.pays = this.valeurFrequente(f, ['PAYS', 'GRX', 'COUNTRY', 'CODE PAYS'])
-      || (/(?:^|[_\-\s])([A-Z]{2})(?=[_\-\s.]|$)/.exec(name.toUpperCase())?.[1] ?? '');
+    const colonnesPays = ['PAYS', 'GRX', 'COUNTRY', 'CODE PAYS'];
+    // BO de plusieurs pays : fichier global (TRXGU1 › BET › mois), sans dossier pays
+    this.form.pays = !this.isPartner && this.valeursDistinctes(f, colonnesPays) > 1 ? ''
+      : this.valeurFrequente(f, colonnesPays)
+        || (/(?:^|[_\-\s])([A-Z]{2})(?=[_\-\s.]|$)/.exec(name.toUpperCase())?.[1] ?? '');
     this.form.env = this.valeurFrequente(f, ['ENV', 'ENVIRONNEMENT'])
       || (ENV_COLUMN_OPTIONS.find(e => new RegExp(`(^|[^A-Z])${e}([^A-Z]|$)`).test(name.toUpperCase())) ?? '');
     this.form.service = this.serviceDepuis(f);
@@ -154,21 +157,32 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges, OnDestroy {
 
   /** Valeur la plus fréquente (500 premières lignes) d'une des colonnes citées, en majuscules. */
   private valeurFrequente(f: DriveSaveFile, noms: string[]): string {
-    const rows = f.rows || [];
-    if (!rows.length) return '';
-    const cols = f.columns?.length ? f.columns : Object.keys(rows[0] || {});
-    const norm = (s: string) => s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z]/g, '');
-    const col = cols.find(c => noms.some(n => norm(c) === norm(n)));
-    if (!col) return '';
-    const counts = new Map<string, number>();
-    for (const r of rows.slice(0, 500)) {
-      const v = String(r[col] ?? '').trim().toUpperCase();
-      if (v) counts.set(v, (counts.get(v) || 0) + 1);
-    }
+    const counts = this.comptes(f, noms, 500);
     let best = '';
     let max = 0;
     counts.forEach((n, v) => { if (n > max) { max = n; best = v; } });
     return best;
+  }
+
+  /** Nombre de valeurs différentes d'une des colonnes citées (toutes les lignes). */
+  private valeursDistinctes(f: DriveSaveFile, noms: string[]): number {
+    return this.comptes(f, noms).size;
+  }
+
+  /** Occurrences des valeurs (en majuscules) de la première colonne citée présente dans le fichier. */
+  private comptes(f: DriveSaveFile, noms: string[], limite?: number): Map<string, number> {
+    const counts = new Map<string, number>();
+    const rows = f.rows || [];
+    if (!rows.length) return counts;
+    const cols = f.columns?.length ? f.columns : Object.keys(rows[0] || {});
+    const norm = (s: string) => s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z]/g, '');
+    const col = cols.find(c => noms.some(n => norm(c) === norm(n)));
+    if (!col) return counts;
+    for (const r of limite ? rows.slice(0, limite) : rows) {
+      const v = String(r[col] ?? '').trim().toUpperCase();
+      if (v) counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    return counts;
   }
 
   /** Service partenaire : nom du modèle (« Modèle basé sur AIRTELGA.csv » → AIRTELGA), sinon début du nom du fichier. */
@@ -216,17 +230,27 @@ export class DriveSaveDialogComponent implements OnInit, OnChanges, OnDestroy {
   get cheminApercu(): string {
     const d = this.destination;
     if (!d) return '';
-    const pays = (this.form.pays || '…').toUpperCase();
-    const env = this.form.env.trim();
-    const parts = this.isPartner
-      ? [d.dossier, pays, this.form.service || '…', ...(env ? [env] : []), this.moisLabel]
-      : [d.dossier, pays, this.moisLabel, ...(env ? [env] : [])];
+    const env = this.form.env.trim().toUpperCase();
+    if (this.isPartner) {
+      const pays = (this.form.pays.trim() || '…').toUpperCase();
+      return [d.dossier, pays, this.form.service || '…', ...(env ? [env] : []), this.moisLabel].join(' › ');
+    }
+    // BO : pays › environnement › mois ; sans pays = fichier global (environnement › mois)
+    const pays = this.form.pays.trim().toUpperCase();
+    const parts = [d.dossier, ...(pays ? [pays] : []), ...(env ? [env] : pays ? [] : ['…']), this.moisLabel];
     return parts.join(' › ');
   }
 
   get canSave(): boolean {
-    return !!this.destination?.lienRenseigne && !!this.form.pays.trim() && !!this.form.date
-      && (!this.isPartner || !!this.form.service.trim()) && !this.saving;
+    const pays = !!this.form.pays.trim();
+    const env = !!this.form.env.trim();
+    return !!this.destination?.lienRenseigne && !!this.form.date && !this.saving
+      && (this.isPartner ? pays && !!this.form.service.trim() : pays || env);
+  }
+
+  /** Fichier BO sans pays : rangé comme fichier global (tous pays). */
+  get isGlobal(): boolean {
+    return !this.isPartner && !this.form.pays.trim();
   }
 
   save(): void {

@@ -61,7 +61,9 @@ import java.util.regex.Pattern;
  * </ul>
  *
  * <p>Groupe « Modèles transaction » : rien n'est copié. Les onglets décrivent où sont les fichiers sur le
- * drive (BO : {@code TRXGU1 › pays › mois › environnement › fichier daté} ; partenaires :
+ * drive (BO : {@code TRXGU1 › pays › environnement › mois › fichier daté}, ou {@code TRXGU1 › environnement ›
+ * mois › fichier} pour un fichier global tous pays ; l'ancien rangement {@code pays › mois › environnement}
+ * reste lu ; partenaires :
  * {@code PARTENAIRE › pays › service › environnement › mois › fichier ou dossier daté}). Le Lanceur les
  * lit directement ({@link #driveListing}, {@link #driveFileCsv}) sous un nom reconnu par leur modèle. Le
  * job d'un onglet BO vérifie, par pays et par date, que le BO et des fichiers partenaires sont présents
@@ -444,6 +446,17 @@ public class SharepointOpGu1Service {
     private static final String[] MOIS_FR = {"Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août",
             "Septembre", "Octobre", "Novembre", "Décembre"};
 
+    /** Pays d'un fichier BO global (rangé {@code TRXGU1 › environnement › mois}, sans dossier pays). */
+    static final String PAYS_GLOBAL = "GLOBAL";
+
+    /** Noms de dossier qui désignent un environnement (liste ENV commune), jamais un pays. */
+    private static final Set<String> ENVIRONNEMENTS = Set.of("BET", "HT", "T-E", "TE", "TOTAL", "HUBAO", "TOP20", "GU2", "GU3");
+
+    /** Dossier d'environnement (BET, HT, TOTAL…) : à la racine d'un onglet BO, il porte les fichiers globaux. */
+    static boolean estDossierEnvironnement(String name) {
+        return name != null && ENVIRONNEMENTS.contains(name.trim().toUpperCase(Locale.ROOT));
+    }
+
     /** Onglets du groupe transaction (TRXGU1, USSDGU1, PARTENAIRE…) où un fichier traité peut être rangé. */
     public List<DriveDestination> driveDestinations() {
         List<DriveDestination> out = new ArrayList<>();
@@ -457,8 +470,8 @@ public class SharepointOpGu1Service {
 
     /**
      * Range un fichier traité dans l'arborescence de l'onglet (dossiers créés s'ils manquent) :
-     * BO : dossier › pays › mois › environnement › fichier ; partenaire : dossier › pays › service ›
-     * environnement › mois › fichier. Le nom porte la date (ajoutée sinon), pour être repris par la
+     * BO : dossier › pays › environnement › mois › fichier, ou dossier › environnement › mois › fichier
+     * sans pays (fichier global, tous pays) ; partenaire : dossier › pays › service › environnement › mois › fichier. Le nom porte la date (ajoutée sinon), pour être repris par la
      * synchronisation. Un fichier de même nom est remplacé. Le contenu est envoyé en flux depuis
      * {@code content} (fichier temporaire de l'appelant).
      */
@@ -467,14 +480,19 @@ public class SharepointOpGu1Service {
         SharepointOpGu1ConfigEntity c = require(configId);
         if (!isTransaction(c)) throw new IllegalArgumentException("Cet onglet n'est pas un onglet « Modèles transaction ».");
         if (c.getFolderUrl() == null) throw new IllegalArgumentException("Lien du site ou du dossier non renseigné pour « " + c.getLibelle() + " ».");
-        String code = trimToNull(pays);
-        if (code == null) throw new IllegalArgumentException("Choisissez le pays.");
-        String normalized = CountryNormalizationUtil.normalizeToCode(code);
-        code = limit((normalized == null || normalized.isBlank() ? code : normalized).toUpperCase(Locale.ROOT), 50);
         boolean partenaire = isPartenaire(c);
+        String environnement = trimToNull(env);
+        String code = trimToNull(pays);
+        if (code == null && partenaire) throw new IllegalArgumentException("Choisissez le pays.");
+        if (code == null && environnement == null) {
+            throw new IllegalArgumentException("Choisissez le pays, ou l'environnement pour un fichier global (tous pays).");
+        }
+        if (code != null) {
+            String normalized = CountryNormalizationUtil.normalizeToCode(code);
+            code = limit((normalized == null || normalized.isBlank() ? code : normalized).toUpperCase(Locale.ROOT), 50);
+        }
         String svc = trimToNull(service);
         if (partenaire && svc == null) throw new IllegalArgumentException("Choisissez le service (ex. AIRTELGA).");
-        String environnement = trimToNull(env);
         if (date == null) throw new IllegalArgumentException("Choisissez la date du fichier.");
         if (content == null || sizeOf(content) == 0) throw new IllegalArgumentException("Fichier vide.");
         String nom = driveFileName(fileName, date);
@@ -491,9 +509,13 @@ public class SharepointOpGu1Service {
         final String codePays = code;
         YearMonth mois = YearMonth.from(date);
         List<String> chemin = new ArrayList<>(List.of(root.name()));
-        GraphClient.DriveChild dossier = graph.ensureFolder(creds, root, codePays,
-                n -> codePays.equalsIgnoreCase(CountryNormalizationUtil.normalizeToCode(n)));
-        chemin.add(dossier.name());
+        GraphClient.DriveChild dossier = root;
+        if (codePays != null) {
+            // Dossier pays : un dossier d'environnement (BET…) n'est jamais pris pour un pays
+            dossier = graph.ensureFolder(creds, root, codePays, n -> !estDossierEnvironnement(n)
+                    && codePays.equalsIgnoreCase(CountryNormalizationUtil.normalizeToCode(n)));
+            chemin.add(dossier.name());
+        }
         if (partenaire) {
             dossier = graph.ensureFolder(creds, dossier, svc, null);
             chemin.add(dossier.name());
@@ -505,13 +527,14 @@ public class SharepointOpGu1Service {
                     n -> SharepointLink.nameHasMonth(n, mois) && !SharepointLink.nameHasDay(n, date));
             chemin.add(dossier.name());
         } else {
-            dossier = graph.ensureFolder(creds, dossier, MOIS_FR[mois.getMonthValue() - 1],
-                    n -> SharepointLink.nameHasMonth(n, mois));
-            chemin.add(dossier.name());
+            // BO : pays › environnement › mois, ou environnement › mois (fichier global, sans pays)
             if (environnement != null) {
                 dossier = graph.ensureFolder(creds, dossier, environnement, null);
                 chemin.add(dossier.name());
             }
+            dossier = graph.ensureFolder(creds, dossier, MOIS_FR[mois.getMonthValue() - 1],
+                    n -> SharepointLink.nameHasMonth(n, mois));
+            chemin.add(dossier.name());
         }
         GraphClient.DriveChild depose = graph.upload(creds, dossier, nom, content);
         log.info("Fichier traité rangé sur le drive : {}/{}", String.join("/", chemin), nom);
@@ -793,6 +816,12 @@ public class SharepointOpGu1Service {
      * est traité lui-même (environnement vide).
      */
     private List<Unit> units(Context ctx, GraphClient.DriveChild paysFolder) {
+        if (ctx.transaction() && !isPartenaire(ctx.config()) && estDossierEnvironnement(paysFolder.name())) {
+            // Onglet BO, dossier d'environnement à la racine (TRXGU1 › BET › mois) : fichier global, tous pays
+            String env = paysFolder.name().trim();
+            return List.of(new Unit(paysFolder, PAYS_GLOBAL, limit(PAYS_GLOBAL + "/" + env.toUpperCase(Locale.ROOT), 150),
+                    env + " (global)", null, env));
+        }
         String code = countryCode(paysFolder);
         if (!ctx.transaction() || !isPartenaire(ctx.config())) {
             return List.of(new Unit(paysFolder, code, code, paysFolder.name(), null, null));
@@ -874,7 +903,13 @@ public class SharepointOpGu1Service {
                     if (SharepointLink.nameHasMonth(sub.name(), currentMonth)) monthFolders.add(sub.name());
                     List<GraphClient.DriveChild> duMois = graph.listChildren(ctx.creds(), sub.driveId(), sub.itemId());
                     candidates.addAll(duMois);
-                    // Fichiers BO (TRXGU1, USSDGU1) et opérations bancaires : pays › mois › environnement
+                    // Fichier global (TRXGU1 › BET › mois › fichier) : l'environnement est le dossier du dessus
+                    if (unit.env() != null && !isPartenaire(ctx.config())) {
+                        for (GraphClient.DriveChild f : duMois) {
+                            if (!f.folder()) ctx.envParFichier().put(f.itemId(), unit.env());
+                        }
+                    }
+                    // Ancien rangement BO (TRXGU1, USSDGU1) et opérations bancaires : pays › mois › environnement
                     // (BET, HT…) › fichier daté. Le nom du sous-dossier est l'environnement des lignes.
                     if (!isPartenaire(ctx.config())) {
                         for (GraphClient.DriveChild env : duMois) {
@@ -886,8 +921,28 @@ public class SharepointOpGu1Service {
                             }
                         }
                     }
+                } else if (ctx.transaction() && !isPartenaire(ctx.config()) && unit.env() == null) {
+                    // BO : pays › environnement (BET, HT…) › mois › fichier daté
+                    boolean moisTrouve = false;
+                    for (GraphClient.DriveChild m : graph.listChildren(ctx.creds(), sub.driveId(), sub.itemId())) {
+                        if (!m.folder() || months.stream().noneMatch(x -> SharepointLink.nameHasMonth(m.name(), x))) continue;
+                        moisTrouve = true;
+                        if (SharepointLink.nameHasMonth(m.name(), currentMonth)) monthFolders.add(sub.name() + "/" + m.name());
+                        for (GraphClient.DriveChild f : graph.listChildren(ctx.creds(), m.driveId(), m.itemId())) {
+                            if (f.folder()) continue;
+                            candidates.add(f);
+                            ctx.envParFichier().put(f.itemId(), sub.name());
+                        }
+                    }
+                    if (!moisTrouve) otherFolders.add(sub.name());
                 } else {
                     otherFolders.add(sub.name());
+                }
+            }
+            if (unit.env() != null && !isPartenaire(ctx.config())) {
+                // Fichier global posé directement dans le dossier d'environnement
+                for (GraphClient.DriveChild f : children) {
+                    if (!f.folder()) ctx.envParFichier().putIfAbsent(f.itemId(), unit.env());
                 }
             }
             List<GraphClient.DriveChild> workbooks = candidates.stream()
@@ -1068,14 +1123,15 @@ public class SharepointOpGu1Service {
         }
         List<Listed> partners;
         try {
-            partners = partnersOf(ctx, unit.code(), day);
+            // Fichier global : prêt dès qu'un fichier partenaire (de n'importe quel pays) existe
+            partners = partnersOf(ctx, PAYS_GLOBAL.equals(unit.code()) ? null : unit.code(), day);
         } catch (RuntimeException e) {
             return new CountryReport(unit.libelle(), unit.code(), day.toString(), SharepointSyncRunEntity.STATUS_ERREUR,
                     reports, "Fichiers partenaires illisibles : " + e.getMessage(), List.of());
         }
         if (partners.isEmpty()) {
             return new CountryReport(unit.libelle(), unit.code(), day.toString(), STATUS_AUCUN_FICHIER, reports,
-                    "BO présent, aucun fichier partenaire " + unit.code() + " du " + day.format(DM)
+                    "BO présent, aucun fichier partenaire " + (PAYS_GLOBAL.equals(unit.code()) ? "" : unit.code() + " ") + "du " + day.format(DM)
                             + " : réconciliation pas encore prête.", List.of());
         }
         List<String> services = partners.stream().map(l -> l.unit().service() + (l.env() != null ? "/" + l.env() : ""))
@@ -1115,7 +1171,9 @@ public class SharepointOpGu1Service {
         List<String> erreurs = new ArrayList<>();
         for (GraphClient.DriveChild folder : graph.listChildren(creds, root.driveId(), root.itemId())) {
             if (!folder.folder()) continue;
-            if (pays != null && !pays.equalsIgnoreCase(countryCode(folder))) continue;
+            // Filtre pays : un dossier d'environnement d'un onglet BO (fichier global) vaut pour tous les pays
+            boolean global = !isPartenaire(c) && estDossierEnvironnement(folder.name());
+            if (pays != null && !global && !pays.equalsIgnoreCase(countryCode(folder))) continue;
             List<Unit> units;
             try {
                 units = units(ctx, folder);
@@ -1159,6 +1217,7 @@ public class SharepointOpGu1Service {
         List<String> erreurs = new ArrayList<>();
         purgeJetons();
         Long tenant = TenantContext.get();
+        List<GlobalListe> globaux = new ArrayList<>();
         for (SharepointOpGu1ConfigEntity c : configRepository.findAllByOrderByIdAsc()) {
             if (!isTransaction(c) || c.getFolderUrl() == null) continue;
             ListResult r;
@@ -1170,15 +1229,43 @@ public class SharepointOpGu1Service {
             }
             erreurs.addAll(r.erreurs());
             for (Listed l : r.listes()) {
-                String jeton = java.util.UUID.randomUUID().toString();
-                jetons.put(jeton, new Jeton(tenant, l.item(), l.nomLanceur(), java.time.Instant.now().plus(JETON_DUREE)));
-                DriveFile f = new DriveFile(jeton, c.getId(), c.getLibelle(), isPartenaire(c) ? ROLE_PARTENAIRE : ROLE_BO,
-                        l.unit().code(), l.unit().service(), l.env(), date.toString(), l.item().name(), l.item().folder(),
-                        l.nomLanceur(), l.modele(), l.item().webUrl());
-                (isPartenaire(c) ? partners : bo).add(f);
+                if (!isPartenaire(c) && PAYS_GLOBAL.equals(l.unit().code())) {
+                    globaux.add(new GlobalListe(c, l, r.racine()));
+                    continue;
+                }
+                (isPartenaire(c) ? partners : bo).add(driveFile(c, l, l.unit().code(), l.nomLanceur(), date, tenant));
+            }
+        }
+        // Fichier BO global (TRXGU1 › BET › mois) : proposé dans chaque pays qui a des fichiers partenaires
+        // (ou le pays filtré), sous un nom qui porte ce pays ; sans partenaire, il reste sous « GLOBAL ».
+        List<String> paysPartenaires = code != null ? List.of(code)
+                : partners.stream().map(DriveFile::pays).filter(java.util.Objects::nonNull).distinct().sorted().toList();
+        for (GlobalListe g : globaux) {
+            SharepointOpGu1ConfigEntity c = g.onglet();
+            Listed l = g.liste();
+            if (paysPartenaires.isEmpty()) {
+                bo.add(driveFile(c, l, PAYS_GLOBAL, l.nomLanceur(), date, tenant));
+                continue;
+            }
+            String base = l.item().folder() ? l.item().name() : l.item().name().replaceAll("\\.[^.]+$", "");
+            for (String p : paysPartenaires) {
+                bo.add(driveFile(c, l, p, boDepositName(g.racine(), l.env(), p, date, base), date, tenant));
             }
         }
         return new DriveListing(date.toString(), code, bo, partners, erreurs);
+    }
+
+    /** Fichier BO global listé, en attente des pays où le proposer. */
+    private record GlobalListe(SharepointOpGu1ConfigEntity onglet, Listed liste, String racine) {}
+
+    /** Fichier listé proposé au Lanceur, avec son jeton de téléchargement. */
+    private DriveFile driveFile(SharepointOpGu1ConfigEntity c, Listed l, String pays, String nomLanceur,
+                                LocalDate date, Long tenant) {
+        String jeton = java.util.UUID.randomUUID().toString();
+        jetons.put(jeton, new Jeton(tenant, l.item(), nomLanceur, java.time.Instant.now().plus(JETON_DUREE)));
+        return new DriveFile(jeton, c.getId(), c.getLibelle(), isPartenaire(c) ? ROLE_PARTENAIRE : ROLE_BO,
+                pays, l.unit().service(), l.env(), date.toString(), l.item().name(), l.item().folder(),
+                nomLanceur, l.modele(), l.item().webUrl());
     }
 
     /** Contenu CSV (« ; ») d'un fichier listé pour le Lanceur ; un dossier daté est compilé. */

@@ -103,7 +103,7 @@ export class DriveSaveService {
   save(req: DriveSaveRequest): Observable<DriveSaveResult> {
     const form = new FormData();
     form.append('destination', String(req.destination));
-    form.append('pays', req.pays);
+    if (req.pays) form.append('pays', req.pays);
     if (req.service) form.append('service', req.service);
     if (req.env) form.append('env', req.env);
     form.append('date', req.date);

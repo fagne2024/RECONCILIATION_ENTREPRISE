@@ -68,4 +68,16 @@ class TransactionDepotTest {
         assertEquals(2, SharepointOpGu1Service.dataLines("a;b\r\n1;2\n\n3;4\n"));
         assertEquals(0, SharepointOpGu1Service.dataLines(""));
     }
+
+    @Test
+    void dossierEnvironnementALaRacineDesigneUnFichierGlobal() {
+        // TRXGU1 › BET › Décembre › fichier : fichier global ; TRXGU1 › GA › BET › Décembre : Gabon
+        for (String env : List.of("BET", "bet", " HT ", "TOTAL", "T-E", "HUBAO", "TOP20", "GU3")) {
+            assertTrue(SharepointOpGu1Service.estDossierEnvironnement(env), env);
+        }
+        for (String pays : List.of("GA", "SN", "SENEGAL", "Côte d'Ivoire", "Décembre", "")) {
+            assertFalse(SharepointOpGu1Service.estDossierEnvironnement(pays), pays);
+        }
+        assertFalse(SharepointOpGu1Service.estDossierEnvironnement(null));
+    }
 }
