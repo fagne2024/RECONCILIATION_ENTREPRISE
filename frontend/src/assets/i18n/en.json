@@ -8895,7 +8895,7 @@
       "save": "Save",
       "configSaved": "Configuration saved.",
       "sourcesTitle": "SharePoint links",
-      "sourcesHint": "For each link, the most recent workbook of the site whose name contains the pattern is opened (YYYYMM month in the name, then modification date).",
+      "sourcesHint": "For each link, the workbook of the current month (current year) whose name contains the pattern is opened: month in the name (202612, 2026-12), otherwise the year folder then the month folder (2026 › December). A workbook of another month or year is never used.",
       "addSource": "Add a link",
       "label": "Label",
       "url": "SharePoint link",

@@ -8895,7 +8895,7 @@
       "save": "Enregistrer",
       "configSaved": "Configuration enregistrée.",
       "sourcesTitle": "Liens SharePoint",
-      "sourcesHint": "Pour chaque lien, le classeur le plus récent du site dont le nom contient le motif est ouvert (mois AAAAMM du nom, puis date de modification).",
+      "sourcesHint": "Pour chaque lien, le classeur du mois en cours (année en cours) dont le nom contient le motif est ouvert : mois dans le nom (202612, 2026-12), sinon dossier de l'année puis du mois (2026 › Décembre). Un classeur d'un autre mois ou d'une autre année n'est jamais pris.",
       "addSource": "Ajouter un lien",
       "label": "Libellé",
       "url": "Lien SharePoint",

@@ -359,17 +359,17 @@ public class SharepointSyncService {
             SharepointLink.Site site = SharepointLink.parseSite(s.getUrl());
             List<SharepointLink.FileItem> files = graph.searchFiles(creds, site, s.getFilePattern());
             found = (int) files.stream().filter(f -> SharepointLink.matches(f.name(), s.getFilePattern())).count();
-            SharepointLink.FileItem latest = (day == null
-                    ? SharepointLink.latest(files, s.getFilePattern())
-                    : SharepointLink.latestOfMonth(files, s.getFilePattern(), YearMonth.from(day)))
+            // Toujours le classeur du mois de l'année en cours (ou du mois du jour demandé) : jamais un
+            // classeur d'un mois à venir (ex. 202701 en décembre 2026), même s'il existe déjà.
+            YearMonth moisCherche = day != null ? YearMonth.from(day) : YearMonth.now();
+            SharepointLink.FileItem latest = SharepointLink.latestOfMonth(files, s.getFilePattern(), moisCherche)
                     .orElseThrow(() -> new GraphClient.GraphException("Aucun classeur Excel contenant « "
-                            + s.getFilePattern() + " »" + (day == null ? "" : " pour le mois " + YearMonth.from(day))
+                            + s.getFilePattern() + " » pour le mois " + moisCherche
                             + " sur le site " + site.host() + site.sitePath() + "."));
             fileName = latest.name();
             fileUrl = latest.webUrl();
             fileModified = latest.lastModified();
-            YearMonth month = day != null ? YearMonth.from(day)
-                    : SharepointLink.monthFromName(latest.name()).orElse(YearMonth.now());
+            YearMonth month = moisCherche;
             mois = month.toString();
             boolean newFile = !latest.itemId().equals(s.getLastFileId());
 

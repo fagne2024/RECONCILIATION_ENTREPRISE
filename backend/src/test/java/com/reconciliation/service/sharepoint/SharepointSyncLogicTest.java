@@ -60,8 +60,49 @@ class SharepointSyncLogicTest {
         assertThat(SharepointLink.monthFromName("SUIVI_OPS.xlsx")).isEmpty();
     }
 
+    @Test
+    void moisCherche_jamaisUnClasseurDUneAutreAnnee() {
+        OffsetDateTime t = OffsetDateTime.of(2026, 12, 1, 8, 0, 0, 0, ZoneOffset.UTC);
+        YearMonth dec = YearMonth.of(2026, 12);
+        List<SharepointLink.FileItem> files = List.of(
+                file("202701_BJ_SUIVI_OPS.xlsx", t.plusDays(4)),   // mois à venir, modifié plus récemment
+                file("2026-12_BJ_SUIVI_OPS.xlsx", t),
+                file("202612_CI_SUIVI_OPS.xlsx", t.plusDays(5)));
+        assertThat(SharepointLink.latestOfMonth(files, "bj_suivi_ops", dec)).get()
+                .extracting(SharepointLink.FileItem::name).isEqualTo("2026-12_BJ_SUIVI_OPS.xlsx");
+        assertThat(SharepointLink.monthFromName("2026-12_BJ_SUIVI_OPS.xlsx")).contains(dec);
+        assertThat(SharepointLink.monthFromName("2026_12 suivi.xlsx")).contains(dec);
+        assertThat(SharepointLink.monthFromName("export 20261204.xlsx")).isEmpty();
+        // Seul un classeur de 2027 : rien n'est pris en décembre 2026
+        assertThat(SharepointLink.latestOfMonth(List.of(files.get(0)), "bj_suivi_ops", dec)).isEmpty();
+    }
+
+    @Test
+    void moisCherche_dossierAnneePuisMois() {
+        OffsetDateTime t = OffsetDateTime.of(2026, 12, 1, 8, 0, 0, 0, ZoneOffset.UTC);
+        String base = "https://x.sharepoint.com/sites/S/Documents%20partages/Suivi/";
+        List<SharepointLink.FileItem> files = List.of(
+                file("BJ_SUIVI_OPS.xlsx", t.plusDays(5), base + "2027/Janvier/BJ_SUIVI_OPS.xlsx"),
+                file("BJ_SUIVI_OPS.xlsx", t, base + "2026/D%C3%A9cembre/BJ_SUIVI_OPS.xlsx"),
+                file("BJ_SUIVI_OPS.xlsx", t.plusDays(1), base + "2026/Novembre/BJ_SUIVI_OPS.xlsx"));
+        assertThat(SharepointLink.latestOfMonth(files, "bj_suivi_ops", YearMonth.of(2026, 12))).get()
+                .extracting(SharepointLink.FileItem::webUrl).asString().contains("2026/D%C3%A9cembre");
+        assertThat(SharepointLink.folderHasMonth(List.of("Suivi", "2026-12"), YearMonth.of(2026, 12))).isTrue();
+        assertThat(SharepointLink.folderHasMonth(List.of("Suivi", "2026", "12 - Décembre"), YearMonth.of(2026, 12))).isTrue();
+        assertThat(SharepointLink.folderHasMonth(List.of("Suivi", "2027", "Décembre"), YearMonth.of(2026, 12))).isFalse();
+        // Mois en cours, dernier recours : un fichier rangé sous 2027 n'est pas pris
+        YearMonth now = YearMonth.now();
+        String autreAnnee = Integer.toString(now.getYear() + 1);
+        assertThat(SharepointLink.latestOfMonth(List.of(
+                file("BJ_SUIVI_OPS.xlsx", t, base + autreAnnee + "/BJ_SUIVI_OPS.xlsx")), "bj_suivi_ops", now)).isEmpty();
+    }
+
     private static SharepointLink.FileItem file(String name, OffsetDateTime modified) {
         return new SharepointLink.FileItem("d", name, name, modified, null);
+    }
+
+    private static SharepointLink.FileItem file(String name, OffsetDateTime modified, String webUrl) {
+        return new SharepointLink.FileItem("d", webUrl, name, modified, webUrl);
     }
 
     // ------------------------------------------------------------ Curseur

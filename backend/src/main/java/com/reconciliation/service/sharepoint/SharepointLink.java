@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  */
 public final class SharepointLink {
 
-    private static final Pattern YEAR_MONTH = Pattern.compile("(?<!\\d)(20\\d{2})(0[1-9]|1[0-2])(?!\\d)");
+    private static final Pattern YEAR_MONTH = Pattern.compile("(?<!\\d)(20\\d{2})[-_.]?(0[1-9]|1[0-2])(?!\\d)");
 
     private SharepointLink() {}
 
@@ -281,19 +281,100 @@ public final class SharepointLink {
     }
 
     /**
-     * Classeur d'un mois donné (lancement manuel sur un jour antérieur) : fichier dont le nom porte ce
-     * mois (AAAAMM), le plus récemment modifié. Pour le mois en cours, un fichier sans mois dans le nom
-     * est accepté en dernier recours (il est alors considéré comme le classeur du mois en cours).
+     * Classeur d'un mois donné (le mois de l'année en cours pour un lancement du jour) :
+     * <ol>
+     *   <li>fichier dont le nom porte ce mois (202612, 2026-12, 2026_12), le plus récemment modifié ;</li>
+     *   <li>sinon fichier sans mois dans le nom, rangé dans le dossier de l'année puis du mois
+     *       (… › 2026 › Décembre › fichier, ou … › 2026-12 › fichier) ;</li>
+     *   <li>pour le mois en cours seulement, en dernier recours : fichier sans mois dans le nom et dont
+     *       le chemin ne désigne pas une autre année.</li>
+     * </ol>
+     * Un classeur d'un autre mois ou d'une autre année (ex. 202701 en décembre 2026) n'est jamais pris.
      */
     public static Optional<FileItem> latestOfMonth(List<FileItem> files, String pattern, YearMonth month) {
         Comparator<FileItem> byDate = Comparator.comparing(
                 FileItem::lastModified, Comparator.nullsFirst(Comparator.naturalOrder()));
-        Optional<FileItem> named = files.stream()
-                .filter(f -> matches(f.name(), pattern))
+        List<FileItem> candidates = files.stream().filter(f -> matches(f.name(), pattern)).toList();
+        Optional<FileItem> named = candidates.stream()
                 .filter(f -> month.equals(monthFromName(f.name()).orElse(null)))
                 .max(byDate);
-        if (named.isPresent() || !month.equals(YearMonth.now())) return named;
-        return latest(files, pattern).filter(f -> monthFromName(f.name()).isEmpty());
+        if (named.isPresent()) return named;
+        List<FileItem> unnamed = candidates.stream().filter(f -> monthFromName(f.name()).isEmpty()).toList();
+        Optional<FileItem> inFolder = unnamed.stream()
+                .filter(f -> folderHasMonth(folders(f.webUrl()), month))
+                .max(byDate);
+        if (inFolder.isPresent() || !month.equals(YearMonth.now())) return inFolder;
+        return unnamed.stream()
+                .filter(f -> !folderHasOtherYear(folders(f.webUrl()), month.getYear()))
+                .max(byDate);
+    }
+
+    /** Dossiers du chemin d'un fichier (lien SharePoint décodé), sans le nom du fichier. */
+    static List<String> folders(String webUrl) {
+        if (webUrl == null || webUrl.isBlank()) return List.of();
+        String path;
+        try {
+            path = URI.create(webUrl.replace(" ", "%20")).getRawPath();
+        } catch (IllegalArgumentException e) {
+            path = webUrl;
+        }
+        if (path == null) return List.of();
+        path = URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8);
+        String[] parts = path.split("/");
+        List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (!parts[i].isBlank()) out.add(parts[i].trim());
+        }
+        return out;
+    }
+
+    /**
+     * Le chemin désigne-t-il le mois : dossier « 2026-12 » / « 202612 » / « Décembre 2026 », ou dossier
+     * de l'année (« 2026 ») suivi plus bas d'un dossier du mois (« Décembre », « 12 - Décembre ») ?
+     */
+    static boolean folderHasMonth(List<String> folders, YearMonth month) {
+        String y = Integer.toString(month.getYear());
+        boolean yearSeen = false;
+        for (String d : folders) {
+            Optional<YearMonth> ym = monthFromName(d);
+            if (ym.isPresent()) {
+                if (ym.get().equals(month)) return true;
+                continue;
+            }
+            boolean hasYear = YEAR.matcher(d).find();
+            if (d.equals(y)) {
+                yearSeen = true;
+            } else if (hasYear) {
+                if (nameHasMonth(d, month)) return true;
+            } else if (yearSeen && isMonthFolder(d) && nameHasMonth(d, month)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Nom de dossier qui ressemble à un mois (« Décembre », « 12 - Décembre », « 12 »). */
+    private static boolean isMonthFolder(String d) {
+        String n = java.text.Normalizer.normalize(d, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "").toLowerCase(Locale.ROOT);
+        if (n.matches("\\s*\\d{1,2}\\s*")) return true;
+        for (String word : n.split("[^a-z]+")) {
+            if (word.length() < 3) continue;
+            for (List<String> names : MONTH_NAMES) {
+                if (names.stream().anyMatch(m -> m.startsWith(word))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean folderHasOtherYear(List<String> folders, int year) {
+        for (String d : folders) {
+            Matcher m = YEAR.matcher(d);
+            while (m.find()) {
+                if (Integer.parseInt(m.group(1)) != year) return true;
+            }
+        }
+        return false;
     }
 
     /** Minuscules, sans accents ni ponctuation (comparaison de noms de fichiers et de feuilles). */
