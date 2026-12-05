@@ -1460,6 +1460,14 @@
           </select>
         </div>
         <div class="filter-group">
+          <label>{{ 'BQ.Environnement' | translate }}</label>
+          <select class="ds-select" [(ngModel)]="filters.environnement" (change)="applyFilters()">
+            <option value="">{{ 'FILT.allEnvs' | translate }}</option>
+            <option *ngFor="let env of envFilterOptions" [value]="env">{{ env }}</option>
+            <option [value]="envNonRenseigne">{{ 'FILT.envNotSet' | translate }}</option>
+          </select>
+        </div>
+        <div class="filter-group">
           <label>{{ 'TBL.agency' | translate }}</label>
           <mat-form-field appearance="fill" class="bq-multi-filter">
             <mat-select placeholder="{{ 'FILT.all' | translate }}" [(ngModel)]="opFilterAgences" multiple (selectionChange)="applyFilters()">

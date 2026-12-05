@@ -2492,7 +2492,8 @@
       "nonReconcilableVolume": "Volume non réconciliable",
       "nonReconcilableTransactions": "Transactions non réconciliables",
       "nonReconcilableServices": "Services non réconciliables"
-    }
+    },
+    "envNotSet": "(non renseigné)"
   },
   "FRS": {
     "Ajouterunfrais": "Ajouter un frais",

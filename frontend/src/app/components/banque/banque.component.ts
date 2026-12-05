@@ -46,6 +46,8 @@ interface OperationBancaireDisplay extends Omit<OperationBancaire, 'dateOperatio
 interface FiltresOperation {
   pays: string;
   typeOperation: string;
+  /** Environnement ('' = tous, ENV_NON_RENSEIGNE = sans environnement). */
+  environnement?: string;
   statut: string;
   traitement: string;
   dateDebut: string;
@@ -56,6 +58,9 @@ interface FiltresOperation {
   reference?: string;
   idGlpi?: string;
 }
+
+/** Valeur du filtre Environnement désignant les opérations sans environnement. */
+const ENV_NON_RENSEIGNE = '__aucun__';
 
 /** Filtre texte « contient », insensible à la casse. */
 function containsFilter(value: string | null | undefined, filter: string | null | undefined): boolean {
@@ -357,6 +362,7 @@ export class BanqueComponent implements OnInit {
   filters: FiltresOperation = {
     pays: '',
     typeOperation: '',
+    environnement: '',
     statut: '',
     traitement: '',
     dateDebut: '',
@@ -3321,6 +3327,23 @@ export class BanqueComponent implements OnInit {
   // ----- Environnement : liste déroulante dans le tableau des opérations -----
   /** Liste ENV commune aux autres écrans (BET, HT, T-E, HUBAO, TOP20, GU3). */
   readonly envOptions = RECONCILIATION_ENV_OPTIONS;
+  readonly envNonRenseigne = ENV_NON_RENSEIGNE;
+
+  /** Environnements proposés au filtre : la liste commune puis les autres valeurs présentes dans les opérations. */
+  get envFilterOptions(): string[] {
+    const autres = this.distinctValues('op.environnement', this.operations, o => o.environnement)
+      .filter(v => !this.envOptions.some(o => o.toUpperCase() === v.toUpperCase()));
+    return [...this.envOptions, ...autres];
+  }
+
+  /** Vrai si l'environnement d'une opération correspond au filtre Environnement (insensible à la casse). */
+  private matchEnvironnementFiltre(env: string | null | undefined): boolean {
+    const filtre = this.filters.environnement || '';
+    if (!filtre) return true;
+    const valeur = (env || '').trim();
+    if (filtre === ENV_NON_RENSEIGNE) return !valeur;
+    return valeur.toUpperCase() === filtre.toUpperCase();
+  }
   private savingEnvironnementIds = new Set<number>();
 
   isSavingEnvironnement(operation: OperationBancaireDisplay): boolean {
@@ -5698,6 +5721,7 @@ export class BanqueComponent implements OnInit {
     this.filteredOperations = this.operations.filter(operation => {
       const matchPays = !this.filters.pays || countriesMatch(operation.pays, this.filters.pays);
       const matchType = !this.filters.typeOperation || operation.typeOperation === this.filters.typeOperation;
+      const matchEnv = this.matchEnvironnementFiltre(operation.environnement);
       const matchStatut = !this.filters.statut || operation.statut === this.filters.statut;
       const matchTraitement = !this.filters.traitement || operation.traitement === this.filters.traitement;
       const matchReconStatut = !this.operationsReconStatusFilter || this.getOperationNiveauStatus(operation) === this.operationsReconStatusFilter;
@@ -5710,7 +5734,7 @@ export class BanqueComponent implements OnInit {
 
       const matchDate = this.dateDansIntervalle(operation.dateOperation, this.filters.dateDebut, this.filters.dateFin);
 
-      return matchPays && matchType && matchStatut && matchTraitement && matchDate && matchReconStatut && matchColonnes;
+      return matchPays && matchType && matchEnv && matchStatut && matchTraitement && matchDate && matchReconStatut && matchColonnes;
     });
 
     this.currentPage = 1;
@@ -5721,6 +5745,7 @@ export class BanqueComponent implements OnInit {
     this.filters = {
       pays: '',
       typeOperation: '',
+      environnement: '',
       statut: '',
       traitement: '',
       dateDebut: '',
