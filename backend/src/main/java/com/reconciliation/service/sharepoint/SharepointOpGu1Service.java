@@ -70,8 +70,10 @@ import java.util.regex.Pattern;
  * (réconciliation « prête ») et prévient par mail avec un lien qui ouvre le Lanceur prêt à réconcilier.</p>
  *
  * <p>Un pays chargé pour une date est mémorisé ({@code sharepoint_opgu1_chargement}) : il n'est plus
- * retraité pour cette date. Chaque exécution part de J et remonte les N jours précédents (rattrapage) :
- * les fichiers d'une date antérieure pas encore chargée pour un pays sont traités à leur tour. Le job lance chaque onglet aux heures configurées, puis le relance toutes les
+ * retraité pour cette date. Une exécution du jour J cherche en priorité les données de la veille (J-1 :
+ * le chargement du 5 charge les fichiers datés du 4) et remonte les N jours précédents (rattrapage) : les
+ * fichiers d'une date antérieure pas encore chargée pour un pays sont traités à leur tour. Les fichiers déjà
+ * datés de J sont chargés en plus s'ils existent ; leur absence n'est pas un manque. Le job lance chaque onglet aux heures configurées, puis le relance toutes les
  * N minutes jusqu'à l'heure de fin tant qu'un pays manque ({@link RelancePlanning}). Les créneaux sont
  * réservés par un UPDATE conditionnel sur {@code last_auto_run_at} (une seule instance).</p>
  *
@@ -865,7 +867,8 @@ public class SharepointOpGu1Service {
             if (subfolders.isEmpty()) {
                 throw new IllegalArgumentException("Aucun sous-dossier pays dans « " + root.name() + " ».");
             }
-            int rattrapage = rattrapage(c);
+            // Au moins J-1 : la veille est la date cherchée en priorité (jourCible)
+            int rattrapage = Math.max(1, rattrapage(c));
             // Pays déjà chargés de J-N à J (clé jour|pays)
             Map<String, SharepointOpGu1ChargementEntity> loaded = new HashMap<>();
             for (SharepointOpGu1ChargementEntity l
@@ -891,10 +894,11 @@ public class SharepointOpGu1Service {
             }
             if (!dryRun && countries.stream().allMatch(r -> STATUS_DEJA_CHARGE.equals(r.status())
                     || SharepointSyncRunEntity.STATUS_OK.equals(r.status()))) {
-                // Seul J arrête les relances : un lancement sur une date passée ne marque rien
+                // Seul un lancement du jour arrête les relances (veille chargée pour tous les pays ;
+                // J absent n'est pas un manque) : un lancement sur une date passée ne marque rien
                 if (day.equals(LocalDate.now())) c.setCompletLe(day);
             }
-            message = summary(countries, day, dryRun);
+            message = summary(countries, jourCible(day), dryRun);
             if (!dryRun) {
                 if (!transaction) {
                     notifications.addAll(mailNotifier.notify(c, modelName, banque, countries));
@@ -936,7 +940,7 @@ public class SharepointOpGu1Service {
                         message);
             }
         }
-        return new RunReport(c.getId(), c.getLibelle(), status, dossier, day.toString(), modelName, destination,
+        return new RunReport(c.getId(), c.getLibelle(), status, dossier, jourCible(day).toString(), modelName, destination,
                 countries, message, dryRun, notifications);
     }
 
@@ -1209,22 +1213,28 @@ public class SharepointOpGu1Service {
     }
 
     /**
-     * Traite un sous-dossier pays de J-N à J : chaque date pas encore chargée pour ce pays est cherchée
-     * (fichiers du dossier pays et des sous-dossiers des mois concernés). Retourne une ligne par date
-     * antérieure traitée (fichiers trouvés) puis la ligne de J, qui liste les dates antérieures sans fichier.
+     * Traite un sous-dossier pays pour un lancement le jour J. La date cherchée en priorité est la veille
+     * (J-1 : le chargement du 5 charge les données du 4) ; les dates du rattrapage avant J-1 encore non
+     * chargées sont reprises, et les fichiers déjà datés de J sont chargés en plus s'ils existent (J absent
+     * n'est pas un manque). Retourne une ligne par date antérieure traitée (fichiers trouvés), puis la
+     * ligne de J-1 (qui liste les dates antérieures sans fichier), puis éventuellement celle de J.
      */
     private List<CountryReport> processCountry(Context ctx, Unit unit,
                                                Map<String, SharepointOpGu1ChargementEntity> loaded) {
         GraphClient.DriveChild folder = unit.folder();
         String code = unit.code();
-        LocalDate today = ctx.day();
+        LocalDate jour = ctx.day();
+        LocalDate today = jourCible(jour);
         List<LocalDate> pastTodo = new ArrayList<>();
-        for (int i = ctx.rattrapage(); i >= 1; i--) {
-            LocalDate d = today.minusDays(i);
+        for (int i = ctx.rattrapage(); i >= 2; i--) {
+            LocalDate d = jour.minusDays(i);
             if (!loaded.containsKey(loadedKey(d, unit.cle()))) pastTodo.add(d);
         }
         SharepointOpGu1ChargementEntity doneToday = loaded.get(loadedKey(today, unit.cle()));
-        if (doneToday != null && pastTodo.isEmpty()) return List.of(dejaCharge(unit, today, doneToday, List.of()));
+        SharepointOpGu1ChargementEntity doneJour = loaded.get(loadedKey(jour, unit.cle()));
+        if (doneToday != null && doneJour != null && pastTodo.isEmpty()) {
+            return List.of(dejaCharge(unit, today, doneToday, List.of()), dejaCharge(unit, jour, doneJour, List.of()));
+        }
 
         List<CountryReport> out = new ArrayList<>();
         List<String> missing = new ArrayList<>();
@@ -1233,6 +1243,7 @@ public class SharepointOpGu1Service {
             Set<YearMonth> months = new LinkedHashSet<>();
             pastTodo.forEach(d -> months.add(YearMonth.from(d)));
             if (doneToday == null) months.add(YearMonth.from(today));
+            if (doneJour == null) months.add(YearMonth.from(jour));
             YearMonth currentMonth = YearMonth.from(today);
             // Fichiers du dossier pays et des sous-dossiers des mois concernés (ex. SN/202611/OPGU1_20261130.xlsx)
             List<GraphClient.DriveChild> children = unit.reste() != null ? List.of()
@@ -1244,6 +1255,7 @@ public class SharepointOpGu1Service {
             boolean dossiersDates = ctx.transaction() && isPartenaire(ctx.config());
             List<LocalDate> fenetre = new ArrayList<>(pastTodo);
             fenetre.add(today);
+            fenetre.add(jour);
             if (unit.reste() != null) {
                 // Arborescence configurée : niveaux restants puis mois
                 collecter(ctx, folder, unit.reste(), unit.env(), null, months, currentMonth,
@@ -1315,25 +1327,15 @@ public class SharepointOpGu1Service {
                 out.add(processDay(ctx, unit, d, files));
             }
 
-            if (doneToday != null) {
-                out.add(dejaCharge(unit, today, doneToday, missing));
-                return out;
+            // Priorité : la veille (J-1), puis les fichiers déjà datés de J s'il y en a
+            out.add(jourPrincipal(ctx, unit, today, doneToday, workbooks, missing, monthFolders, otherFolders,
+                    currentMonth, candidates, pattern, dossiersDates));
+            if (doneJour != null) {
+                out.add(dejaCharge(unit, jour, doneJour, List.of()));
+            } else {
+                List<GraphClient.DriveChild> duJour = filesOfDay(workbooks, jour);
+                if (!duJour.isEmpty()) out.add(processDay(ctx, unit, jour, duJour));
             }
-            List<GraphClient.DriveChild> files = filesOfDay(workbooks, today);
-            if (files.isEmpty()) {
-                String where = !monthFolders.isEmpty()
-                        ? " (sous-dossier du mois : " + String.join(", ", monthFolders) + ")"
-                        : otherFolders.isEmpty() ? "" : " (aucun sous-dossier du mois " + currentMonth + " parmi : "
-                            + String.join(", ", otherFolders.subList(0, Math.min(10, otherFolders.size())))
-                            + (otherFolders.size() > 10 ? "…" : "") + ")";
-                out.add(new CountryReport(unit.libelle(), code, today.toString(), STATUS_AUCUN_FICHIER, List.of(),
-                        "Aucun fichier " + (ctx.transaction() ? "Excel ou CSV" : "Excel")
-                                + (dossiersDates ? " ni dossier" : "") + " daté du " + today + (pattern == null ? "" : " contenant « " + pattern + " »")
-                                + where + "." + fichiersVus(candidates), missing));
-                return out;
-            }
-            CountryReport r = processDay(ctx, unit, today, files);
-            out.add(new CountryReport(r.dossier(), r.pays(), r.jour(), r.status(), r.fichiers(), r.message(), missing));
             return out;
         } catch (Exception e) {
             String msg = e instanceof GraphClient.GraphException ? e.getMessage()
@@ -1342,6 +1344,36 @@ public class SharepointOpGu1Service {
                     List.of(), msg, missing));
             return out;
         }
+    }
+
+    /** Date cherchée en priorité par un lancement le jour {@code jour} : la veille. */
+    static LocalDate jourCible(LocalDate jour) {
+        return jour.minusDays(1);
+    }
+
+    /** Ligne de la date principale (J-1) : déjà chargée, chargée maintenant ou sans fichier. */
+    private CountryReport jourPrincipal(Context ctx, Unit unit, LocalDate today, SharepointOpGu1ChargementEntity doneToday,
+                                        List<GraphClient.DriveChild> workbooks, List<String> missing,
+                                        List<String> monthFolders, List<String> otherFolders, YearMonth currentMonth,
+                                        List<GraphClient.DriveChild> candidates, String pattern, boolean dossiersDates) {
+        String code = unit.code();
+        if (doneToday != null) {
+            return dejaCharge(unit, today, doneToday, missing);
+        }
+        List<GraphClient.DriveChild> files = filesOfDay(workbooks, today);
+        if (files.isEmpty()) {
+            String where = !monthFolders.isEmpty()
+                    ? " (sous-dossier du mois : " + String.join(", ", monthFolders) + ")"
+                    : otherFolders.isEmpty() ? "" : " (aucun sous-dossier du mois " + currentMonth + " parmi : "
+                        + String.join(", ", otherFolders.subList(0, Math.min(10, otherFolders.size())))
+                        + (otherFolders.size() > 10 ? "…" : "") + ")";
+            return new CountryReport(unit.libelle(), code, today.toString(), STATUS_AUCUN_FICHIER, List.of(),
+                    "Aucun fichier " + (ctx.transaction() ? "Excel ou CSV" : "Excel")
+                            + (dossiersDates ? " ni dossier" : "") + " daté du " + today + (pattern == null ? "" : " contenant « " + pattern + " »")
+                            + where + "." + fichiersVus(candidates), missing);
+        }
+        CountryReport r = processDay(ctx, unit, today, files);
+        return new CountryReport(r.dossier(), r.pays(), r.jour(), r.status(), r.fichiers(), r.message(), missing);
     }
 
     /**

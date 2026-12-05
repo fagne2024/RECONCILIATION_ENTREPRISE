@@ -142,4 +142,12 @@ class TransactionDepotTest {
                 SharepointOpGu1Service.fichiersVus(List.of(vieux, sousDossier, recent)));
         assertEquals(" Dossier vide.", SharepointOpGu1Service.fichiersVus(List.of()));
     }
+
+    @Test
+    void unLancementDuJourChercheEnPrioriteLaVeille() {
+        // Synchronisation du 5 : données du 4 ; changement de mois et d'année compris
+        assertEquals(LocalDate.of(2026, 12, 4), SharepointOpGu1Service.jourCible(LocalDate.of(2026, 12, 5)));
+        assertEquals(LocalDate.of(2026, 11, 30), SharepointOpGu1Service.jourCible(LocalDate.of(2026, 12, 1)));
+        assertEquals(LocalDate.of(2026, 12, 31), SharepointOpGu1Service.jourCible(LocalDate.of(2027, 1, 1)));
+    }
 }
