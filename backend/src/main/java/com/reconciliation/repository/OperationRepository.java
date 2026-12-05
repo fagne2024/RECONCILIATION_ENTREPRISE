@@ -121,6 +121,14 @@ public interface OperationRepository extends JpaRepository<OperationEntity, Long
     
     @Query("SELECT o FROM OperationEntity o WHERE o.pays IN :paysCodes ORDER BY o.dateOperation DESC")
     List<OperationEntity> findByPaysInOrderByDateOperationDesc(@Param("paysCodes") List<String> paysCodes);
+
+    /** Opérations des types donnés (page Banque : évite de charger toute la table). */
+    @Query("SELECT o FROM OperationEntity o WHERE o.typeOperation IN :types ORDER BY o.dateOperation DESC")
+    List<OperationEntity> findByTypeOperationInOrderByDateOperationDesc(@Param("types") List<String> types);
+
+    @Query("SELECT o FROM OperationEntity o WHERE o.typeOperation IN :types AND o.pays IN :paysCodes ORDER BY o.dateOperation DESC")
+    List<OperationEntity> findByTypeOperationInAndPaysInOrderByDateOperationDesc(@Param("types") List<String> types,
+                                                                                 @Param("paysCodes") List<String> paysCodes);
     
     @Query("SELECT o FROM OperationEntity o WHERE o.statut = :statut ORDER BY o.dateOperation DESC")
     List<OperationEntity> findByStatutOrderByDateOperationDesc(@Param("statut") String statut);

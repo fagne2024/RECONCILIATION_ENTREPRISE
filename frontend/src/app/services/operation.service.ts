@@ -75,7 +75,11 @@ export class OperationService {
     }
 
     // Récupérer toutes les opérations
-    getAllOperations(): Observable<Operation[]> {
+    getAllOperations(types?: readonly string[]): Observable<Operation[]> {
+        // types : filtrage côté serveur (évite de charger toute la table pour n'en garder que quelques types)
+        if (types && types.length) {
+            return this.http.get<Operation[]>(this.apiUrl, { params: { types: types.join(',') } });
+        }
         return this.http.get<Operation[]>(this.apiUrl);
     }
 

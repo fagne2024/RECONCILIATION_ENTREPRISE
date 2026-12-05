@@ -4,7 +4,8 @@ import { Component, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { firstValueFrom, from } from 'rxjs';
+import { firstValueFrom, forkJoin, from, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { finalize } from 'rxjs/operators';
 import { OperationBancaire, OperationBancaireAudit } from '../../models/operation-bancaire.model';
 import { OperationBancaireService, OperationCheckResult, OperationCheckRow, OperationCheckSuiviRow } from '../../services/operation-bancaire.service';
@@ -58,6 +59,9 @@ interface FiltresOperation {
   reference?: string;
   idGlpi?: string;
 }
+
+/** Types des opérations générales (table operations) affichées avec les opérations bancaires. */
+const TYPES_OPERATIONS_GENERALES_BANQUE: readonly string[] = ['VIREMENT', 'RETRAIT', 'DEPOT', 'FRAIS', 'COMMISSION', 'AUTRE', 'APPROVISIONNEMENT', 'COMPENSATION', 'NIVELLEMENT', 'PAIEMENT'];
 
 /** Valeur du filtre Environnement désignant les opérations sans environnement. */
 const ENV_NON_RENSEIGNE = '__aucun__';
@@ -1241,7 +1245,7 @@ export class BanqueComponent implements OnInit {
       this.isSelectionModeMain = false;
     }
     this.loadOperations();
-    this.loadDashboardStats();
+    this.loadDashboardStats(false);
   }
 
   // Sélection multiple sur le relevé bancaire
@@ -2131,7 +2135,7 @@ export class BanqueComponent implements OnInit {
     } catch (e) { console.warn('[RECON] init load threw', e); }
     this.loadOperations();
     this.loadComptesBanque();
-    this.loadDashboardStats();
+    this.loadDashboardStats(false); // compteurs d'opérations calculés par loadOperations
     this.loadLatestReleveBatch();
   }
 
@@ -2255,7 +2259,12 @@ export class BanqueComponent implements OnInit {
   // Mapping numéro de compte -> pays pour cloisonnement par pays sur relevés
   private accountCountryMap: Record<string, string> = {};
 
-  loadDashboardStats() {
+  /**
+   * Compteurs du tableau de bord : comptes Banque et, si avecOperations, opérations bancaires.
+   * Juste après loadOperations, passer false : il recalcule déjà les compteurs d'opérations
+   * (évite un second téléchargement de toutes les opérations bancaires).
+   */
+  loadDashboardStats(avecOperations = true) {
     // Comptes Banque uniquement
     this.compteService.filterComptes({ categorie: 'Banque' }, 'BANQUE').subscribe({
       next: (comptes) => {
@@ -2265,10 +2274,15 @@ export class BanqueComponent implements OnInit {
       }
     });
 
+    if (!avecOperations) return;
     // Opérations bancaires uniquement
     this.operationBancaireService.getAllOperationsBancaires('BANQUE').subscribe({
-      next: (ops) => {
-        const list = ops || [];
+      next: (ops) => this.majStatsOperations(ops || [])
+    });
+  }
+
+  /** Compteurs « opérations », « en attente » et « tickets à créer » à partir des opérations bancaires. */
+  private majStatsOperations(list: Array<{ statut?: string; idGlpi?: string }>): void {
         this.totalOperations = list.length;
         this.totalEnAttente = list.filter(o => (o.statut || '').toLowerCase() === 'en attente' || (o.statut || '').toLowerCase() === 'en cours').length;
         // Compter les tickets à créer : 
@@ -2294,8 +2308,6 @@ export class BanqueComponent implements OnInit {
           return (hasNoIdGlpi || containsCreer) && isEnAttenteOuEnCours;
         }).length;
         console.log('[DASHBOARD] Tickets à créer:', this.totalTicketsACreer, 'sur', this.totalOperations, 'opérations');
-      }
-    });
   }
 
   /** Listes de la dernière réconciliation, avant prise en compte des commentaires. */
@@ -3230,7 +3242,7 @@ export class BanqueComponent implements OnInit {
         [this.operations, this.filteredOperations].forEach(list =>
           (list || []).filter(o => o.id === operation.id && o.source === operation.source).forEach(o => { o.idGlpi = idGlpi; }));
         operation.idGlpi = idGlpi;
-        this.loadDashboardStats(); // compteur « Tickets à créer »
+        this.majStatsOperations(this.operations.filter(o => o.source === 'bancaire')); // compteur « Tickets à créer »
         void this.proposerEmailTicket(operation, idGlpi);
       },
       error: (err) => {
@@ -3759,7 +3771,7 @@ export class BanqueComponent implements OnInit {
         this.showOperations = true;
         this.activeSection = 'operations';
         this.loadOperations();
-        this.loadDashboardStats();
+        this.loadDashboardStats(false);
         return;
       }
 
@@ -5538,22 +5550,30 @@ export class BanqueComponent implements OnInit {
   }
 
   loadOperations(onLoaded?: () => void) {
-    // Charger les opérations bancaires (table operations_bancaires)
-    this.operationBancaireService.getAllOperationsBancaires('BANQUE').subscribe({
-      next: (operationsBancaires) => {
+    // Opérations bancaires (table operations_bancaires) et opérations générales (table operations,
+    // créées via le formulaire) chargées EN PARALLÈLE ; les générales sont filtrées par type côté serveur.
+    // Une erreur sur les générales n'empêche pas l'affichage des opérations bancaires (null = échec).
+    forkJoin({
+      operationsBancaires: this.operationBancaireService.getAllOperationsBancaires('BANQUE'),
+      operationsGenerales: this.operationService.getAllOperations(TYPES_OPERATIONS_GENERALES_BANQUE).pipe(
+        catchError(error => {
+          console.error('Erreur lors du chargement des opérations générales:', error);
+          return of(null);
+        }))
+    }).subscribe({
+      next: ({ operationsBancaires, operationsGenerales }) => {
         // Convertir les dates string en objets Date
-        const opsBancaires = operationsBancaires.map(op => ({
+        const opsBancaires = (operationsBancaires || []).map(op => ({
           ...op,
           dateOperation: new Date(op.dateOperation),
           source: 'bancaire'
         }));
+        this.majStatsOperations(opsBancaires);
 
-        // Charger aussi les opérations générales (table operations) créées via le formulaire
-        this.operationService.getAllOperations().subscribe({
-          next: (operationsGenerales) => {
+        if (operationsGenerales) {
             // Convertir les opérations générales au format OperationBancaireDisplay
             const opsGenerales = operationsGenerales
-              .filter(op => op.typeOperation && ['VIREMENT', 'RETRAIT', 'DEPOT', 'FRAIS', 'COMMISSION', 'AUTRE', 'APPROVISIONNEMENT', 'COMPENSATION', 'NIVELLEMENT', 'PAIEMENT'].includes(op.typeOperation))
+              .filter(op => op.typeOperation && TYPES_OPERATIONS_GENERALES_BANQUE.includes(op.typeOperation))
               .map(op => ({
                 id: op.id,
                 pays: op.pays || '',
@@ -5621,10 +5641,8 @@ export class BanqueComponent implements OnInit {
             this.refreshReconIfVisible();
             console.log('Opérations bancaires chargées:', this.operations.length, '(bancaire:', opsBancaires.length, ', generale:', opsGenerales.length + ')');
             onLoaded?.();
-          },
-          error: (error) => {
-            console.error('Erreur lors du chargement des opérations générales:', error);
-            // En cas d'erreur, utiliser seulement les opérations bancaires
+        } else {
+            // En cas d'erreur sur les opérations générales, utiliser seulement les opérations bancaires
             this.rafraichirAuditOuvert();
             this.operations = opsBancaires;
             this.filteredOperations = [...this.operations];
@@ -5632,8 +5650,7 @@ export class BanqueComponent implements OnInit {
             this.updateTotalSuspensKO();
             console.log('Opérations bancaires chargées (fallback):', this.operations.length);
             onLoaded?.();
-          }
-        });
+        }
       },
       error: (error) => {
         console.error('Erreur lors du chargement des opérations bancaires:', error);
@@ -7907,7 +7924,7 @@ export class BanqueComponent implements OnInit {
         
         // Commentaire éventuellement modifié : reclasser les correspondances une fois rechargé
         this.loadOperations(() => this.refreshCommentCorrespondances());
-        this.loadDashboardStats(); // Mettre à jour le compteur de tickets
+        this.loadDashboardStats(false); // compteur de tickets recalculé par loadOperations
         this.closeEditPopup();
         const succes = this.popupService.showSuccess(message);
         if (nouveauTicket) {
@@ -7974,7 +7991,7 @@ export class BanqueComponent implements OnInit {
           }
           
           this.loadOperations();
-          this.loadDashboardStats(); // Mettre à jour le compteur de tickets
+          this.loadDashboardStats(false); // compteur de tickets recalculé par loadOperations
           this.popupService.showSuccess(message);
         },
         error: (error) => {
@@ -8000,7 +8017,7 @@ export class BanqueComponent implements OnInit {
           if (success) {
             console.log('Opération bancaire supprimée avec succès');
             this.loadOperations();
-            this.loadDashboardStats(); // Mettre à jour le compteur de tickets
+            this.loadDashboardStats(false); // compteur de tickets recalculé par loadOperations
             this.popupService.showSuccess(I18nService.t('TBL.msg.operationBancaireSupprimeeAvecSucces'));
           }
         },

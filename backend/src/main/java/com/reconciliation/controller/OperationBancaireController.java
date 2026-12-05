@@ -34,12 +34,8 @@ public class OperationBancaireController {
     @GetMapping
     public ResponseEntity<List<OperationBancaire>> getAllOperationsBancaires() {
         String username = RequestContextUtil.getUsernameFromRequest();
-        List<OperationBancaire> operations = operationBancaireService.getAllOperationsBancaires(username);
-        // Log pour déboguer le traitement
-        operations.stream()
-            .filter(op -> op.getTraitement() != null)
-            .forEach(op -> System.out.println("🔍 Opération ID: " + op.getId() + " - Traitement: " + op.getTraitement()));
-        return ResponseEntity.ok(operations);
+        // Plus de log console par opération : une ligne par opération ralentissait la réponse.
+        return ResponseEntity.ok(operationBancaireService.getAllOperationsBancaires(username));
     }
 
     // Mise à jour en lot des statuts

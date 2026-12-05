@@ -71,7 +71,24 @@ public class OperationService {
     public List<Operation> getAllOperations() {
         return getAllOperations(null);
     }
-    
+
+    /**
+     * Opérations des types donnés, cloisonnées par pays comme {@link #getAllOperations(String)}.
+     * Filtrées en base : la page Banque n'en garde que quelques types sur toute la table.
+     */
+    @Transactional(readOnly = true)
+    public List<Operation> getOperationsByTypes(String username, List<String> types) {
+        List<String> allowedPays = (username != null && !username.isEmpty())
+                ? paysFilterService.getAllowedPaysCodes(username) : null;
+        if (allowedPays != null && allowedPays.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<OperationEntity> operations = allowedPays == null
+                ? operationRepository.findByTypeOperationInOrderByDateOperationDesc(types)
+                : operationRepository.findByTypeOperationInAndPaysInOrderByDateOperationDesc(types, allowedPays);
+        return operations.stream().map(this::convertToModel).collect(Collectors.toList());
+    }
+
     public List<Operation> getAllOperations(String username) {
         try {
             List<OperationEntity> operations;

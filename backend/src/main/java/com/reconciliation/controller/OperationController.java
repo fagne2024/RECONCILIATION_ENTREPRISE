@@ -45,10 +45,15 @@ public class OperationController {
     private com.reconciliation.repository.CompteRepository compteRepository;
     
     @GetMapping
-    public ResponseEntity<List<Operation>> getAllOperations() {
+    public ResponseEntity<List<Operation>> getAllOperations(
+            @RequestParam(value = "types", required = false) List<String> types) {
         try {
             String username = RequestContextUtil.getUsernameFromRequest();
-            List<Operation> operations = operationService.getAllOperations(username);
+            List<String> typesDemandes = types == null ? List.of()
+                    : types.stream().filter(t -> t != null && !t.isBlank()).map(String::trim).distinct().toList();
+            List<Operation> operations = typesDemandes.isEmpty()
+                    ? operationService.getAllOperations(username)
+                    : operationService.getOperationsByTypes(username, typesDemandes);
             return ResponseEntity.ok(operations);
         } catch (Exception e) {
             logger.error("[API] Erreur dans /operations: {}", e.getMessage(), e);
