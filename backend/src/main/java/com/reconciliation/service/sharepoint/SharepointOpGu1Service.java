@@ -1438,11 +1438,12 @@ public class SharepointOpGu1Service {
         int read = 0;
         int kept = 0;
         try {
-            // Un classeur à la fois en mémoire ; seule la première feuille est lue
+            // Un classeur à la fois en mémoire. Toutes les feuilles de même structure sont lues :
+            // le fichier OPGU1 global porte une feuille par pays (seule la première était chargée).
             OpModelPipeline.Table table = taches.garde(null, () -> {
                 java.nio.file.Path tmp = graph.downloadToTemp(ctx.creds(), file.asFile());
-                try (ClasseurLeger classeur = ClasseurLeger.premiereFeuille(tmp)) {
-                    return OpModelPipeline.readFirstSheet(classeur.classeur(), ctx.expected());
+                try (ClasseurLeger classeur = ClasseurLeger.ouvrir(tmp, noms -> noms)) {
+                    return OpModelPipeline.readAllSheets(classeur.classeur(), ctx.expected());
                 } finally {
                     GraphClient.deleteQuietly(tmp);
                 }

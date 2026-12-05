@@ -76,9 +76,53 @@ public final class OpModelPipeline {
     public static Table readFirstSheet(Workbook wb, Collection<String> expectedColumns) {
         Sheet sheet = wb.getNumberOfSheets() > 0 ? wb.getSheetAt(0) : null;
         if (sheet == null) return new Table(List.of(), List.of());
+        return readSheet(sheet, expectedKeys(expectedColumns)).table();
+    }
+
+    /**
+     * Lit la première feuille puis les suivantes de même structure (ex. fichier OPGU1 global : une
+     * feuille par pays). Une feuille suivante est retenue quand son en-tête reconnaît au moins autant
+     * de colonnes attendues que la première (sans colonne attendue : mêmes en-têtes) ; les autres
+     * (récapitulatif, tableau croisé…) sont ignorées. Les lignes sont mises bout à bout.
+     */
+    public static Table readAllSheets(Workbook wb, Collection<String> expectedColumns) {
+        if (wb.getNumberOfSheets() == 0) return new Table(List.of(), List.of());
+        Set<String> expected = expectedKeys(expectedColumns);
+        SheetRead first = readSheet(wb.getSheetAt(0), expected);
+        List<String> headers = new ArrayList<>(first.table().headers());
+        List<Map<String, Object>> rows = new ArrayList<>(first.table().rows());
+        Set<String> firstKeys = new HashSet<>();
+        headers.forEach(h -> firstKeys.add(headerKey(h)));
+        for (int i = 1; i < wb.getNumberOfSheets(); i++) {
+            SheetRead next = readSheet(wb.getSheetAt(i), expected);
+            if (next.table().headers().isEmpty()) continue;
+            boolean memeStructure;
+            if (first.hits() > 0) {
+                memeStructure = next.hits() >= first.hits();
+            } else {
+                Set<String> keys = new HashSet<>();
+                next.table().headers().forEach(h -> keys.add(headerKey(h)));
+                memeStructure = !firstKeys.isEmpty() && keys.equals(firstKeys);
+            }
+            if (!memeStructure) continue;
+            for (String h : next.table().headers()) {
+                if (!headers.contains(h)) headers.add(h);
+            }
+            rows.addAll(next.table().rows());
+        }
+        return new Table(headers, rows);
+    }
+
+    private static Set<String> expectedKeys(Collection<String> expectedColumns) {
         Set<String> expected = new HashSet<>();
         expectedColumns.forEach(c -> expected.add(headerKey(c)));
+        return expected;
+    }
 
+    /** Feuille lue et nombre de colonnes attendues reconnues dans son en-tête. */
+    private record SheetRead(Table table, int hits) {}
+
+    private static SheetRead readSheet(Sheet sheet, Set<String> expected) {
         int headerRow = -1;
         int best = 0;
         int firstNonEmpty = -1;
@@ -101,7 +145,7 @@ public final class OpModelPipeline {
             }
         }
         if (headerRow < 0) headerRow = firstNonEmpty;
-        if (headerRow < 0) return new Table(List.of(), List.of());
+        if (headerRow < 0) return new SheetRead(new Table(List.of(), List.of()), 0);
 
         Row header = sheet.getRow(headerRow);
         Map<Integer, String> names = new LinkedHashMap<>();
@@ -127,7 +171,7 @@ public final class OpModelPipeline {
             }
             if (any) rows.add(values);
         }
-        return new Table(new ArrayList<>(names.values()), rows);
+        return new SheetRead(new Table(new ArrayList<>(names.values()), rows), best);
     }
 
     private static Object cellValue(Cell cell) {

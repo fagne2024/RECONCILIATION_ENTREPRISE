@@ -241,4 +241,37 @@ class OpModelPipelineTest {
         assertThat(SharepointLink.nameHasMonth("Juin", java.time.YearMonth.of(2026, 6))).isTrue();
         assertThat(SharepointLink.nameHasMonth("Juillet", java.time.YearMonth.of(2026, 7))).isTrue();
     }
+
+    @Test
+    void fichierGlobalUneFeuilleParPaysToutesLesFeuillesSontLues() throws Exception {
+        Workbook wb = new XSSFWorkbook();
+        String[][] feuilles = {{"SN", "2"}, {"GA", "3"}, {"CI", "1"}};
+        for (String[] f : feuilles) {
+            Sheet s = wb.createSheet(f[0]);
+            Row h = s.createRow(0);
+            h.createCell(0).setCellValue("Reference");
+            h.createCell(1).setCellValue("Montant");
+            h.createCell(2).setCellValue("Pays");
+            for (int i = 1; i <= Integer.parseInt(f[1]); i++) {
+                Row r = s.createRow(i);
+                r.createCell(0).setCellValue(f[0] + "-" + i);
+                r.createCell(1).setCellValue(100 * i);
+                r.createCell(2).setCellValue(f[0]);
+            }
+        }
+        // Récapitulatif : autre structure, ignoré
+        Sheet recap = wb.createSheet("Recap");
+        Row h = recap.createRow(0);
+        h.createCell(0).setCellValue("Total");
+        h.createCell(1).setCellValue("Nombre");
+        recap.createRow(1).createCell(0).setCellValue(600);
+
+        List<String> expected = List.of("Reference", "Montant", "Pays");
+        assertThat(OpModelPipeline.readFirstSheet(wb, expected).rows()).hasSize(2);
+        OpModelPipeline.Table all = OpModelPipeline.readAllSheets(wb, expected);
+        assertThat(all.headers()).containsExactly("Reference", "Montant", "Pays");
+        assertThat(all.rows()).extracting(r -> r.get("Pays"))
+                .containsExactly("SN", "SN", "GA", "GA", "GA", "CI");
+        wb.close();
+    }
 }
