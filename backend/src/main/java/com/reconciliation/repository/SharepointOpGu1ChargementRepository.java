@@ -12,4 +12,10 @@ public interface SharepointOpGu1ChargementRepository extends JpaRepository<Share
 
     /** Pays déjà chargés par un onglet sur une période (J-N à J). */
     List<SharepointOpGu1ChargementEntity> findByConfigIdAndJourBetween(Long configId, LocalDate debut, LocalDate fin);
+
+    /** Derniers jours chargés d'un onglet (écran de configuration, suppression par l'admin). */
+    List<SharepointOpGu1ChargementEntity> findTop300ByConfigIdOrderByJourDescPaysAsc(Long configId);
+
+    /** Marqueurs choisis, limités à l'onglet (et à l'entreprise courante par le tenant). */
+    List<SharepointOpGu1ChargementEntity> findByConfigIdAndIdIn(Long configId, java.util.Collection<Long> ids);
 }

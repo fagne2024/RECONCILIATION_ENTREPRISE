@@ -739,6 +739,75 @@
       </section>
     </div>
 
+    <!-- Jours déjà chargés (marqueurs) : l'admin les supprime pour faire retraiter un jour -->
+    <section class="card wide" *ngIf="opgu1Config">
+      <div class="card-head">
+        <i class="fas fa-calendar-check"></i>
+        <div>
+          <h2>{{ 'CFG.sharepoint.opgu1.chargements.title' | translate }}</h2>
+          <p>{{ 'CFG.sharepoint.opgu1.chargements.hint' | translate }}</p>
+        </div>
+        <button type="button" class="icon-btn sm" (click)="loadOpGu1Chargements()" [title]="'CFG.sharepoint.refresh' | translate">
+          <i class="fas fa-rotate"></i>
+        </button>
+      </div>
+      <p class="empty" *ngIf="!opgu1Chargements.length">{{ 'CFG.sharepoint.opgu1.chargements.empty' | translate }}</p>
+      <ng-container *ngIf="opgu1Chargements.length">
+        <div class="chargements-actions">
+          <button type="button" class="btn ghost danger" (click)="supprimerChargements()"
+                  [disabled]="!chargementsSelection.size || chargementsBusy || !!opgu1Busy">
+            <i class="fas" [ngClass]="chargementsBusy ? 'fa-spinner fa-spin' : 'fa-trash'"></i>
+            {{ 'CFG.sharepoint.opgu1.chargements.deleteSelection' | translate:{ n: chargementsSelection.size } }}
+          </button>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th class="chk">
+                  <input type="checkbox" [checked]="tousChargementsAffichesCoches"
+                         (change)="toggleTousChargements($any($event.target).checked)"
+                         [attr.aria-label]="'CFG.sharepoint.opgu1.chargements.selectAll' | translate">
+                </th>
+                <th>{{ 'CFG.sharepoint.opgu1.chargements.day' | translate }}</th>
+                <th>{{ 'CFG.sharepoint.opgu1.chargements.unit' | translate }}</th>
+                <th>{{ 'CFG.sharepoint.file' | translate }}</th>
+                <th class="num">{{ 'CFG.sharepoint.loaded' | translate }}</th>
+                <th>{{ 'CFG.sharepoint.opgu1.chargements.loadedAt' | translate }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of chargementsAffiches">
+                <td class="chk">
+                  <input type="checkbox" [checked]="chargementsSelection.has(c.id)"
+                         (change)="toggleChargement(c.id, $any($event.target).checked)"
+                         [attr.aria-label]="c.jour + ' ' + c.pays">
+                </td>
+                <td>{{ c.jour | date:'dd/MM/yyyy' }}</td>
+                <td>{{ c.pays }}</td>
+                <td><div class="msg" [title]="c.fichiers || ''">{{ c.fichiers || '—' }}</div></td>
+                <td class="num">{{ c.lignes }}</td>
+                <td>{{ c.chargeLe | date:'dd/MM/yyyy HH:mm' }}</td>
+                <td>
+                  <button type="button" class="icon-btn sm" (click)="supprimerChargements([c.id])"
+                          [disabled]="chargementsBusy || !!opgu1Busy"
+                          [title]="'CFG.sharepoint.opgu1.chargements.deleteOne' | translate">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="chargements-actions" *ngIf="opgu1Chargements.length > chargementsVisibles">
+          <button type="button" class="btn ghost" (click)="chargementsVisibles = chargementsVisibles + 20">
+            {{ 'CFG.sharepoint.opgu1.chargements.showMore' | translate:{ n: opgu1Chargements.length - chargementsVisibles } }}
+          </button>
+        </div>
+      </ng-container>
+    </section>
+
     <!-- Historique de l'onglet -->
     <section class="card wide" *ngIf="opgu1Config">
       <div class="card-head">

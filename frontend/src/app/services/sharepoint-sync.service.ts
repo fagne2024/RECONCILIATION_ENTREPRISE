@@ -219,6 +219,16 @@ export interface SharepointOpGu1ModelOption {
   parDefaut: boolean;
 }
 
+/** Jour chargé d'un pays (ou d'une unité) pour un onglet : empêche de le retraiter. */
+export interface SharepointOpGu1Chargement {
+  id: number;
+  jour: string;
+  pays: string;
+  fichiers: string | null;
+  lignes: number;
+  chargeLe: string;
+}
+
 export interface SharepointOpGu1FileReport {
   fichier: string;
   fichierUrl: string | null;
@@ -405,5 +415,16 @@ export class SharepointSyncService {
 
   opGu1History(id: number): Observable<SharepointSyncRun[]> {
     return this.http.get<SharepointSyncRun[]>(`${this.apiUrl}/opgu1/${id}/historique`);
+  }
+
+  /** Jours déjà chargés de l'onglet (marqueurs « déjà chargé »). */
+  opGu1Chargements(id: number): Observable<SharepointOpGu1Chargement[]> {
+    return this.http.get<SharepointOpGu1Chargement[]>(`${this.apiUrl}/opgu1/${id}/chargements`);
+  }
+
+  /** Supprime des marqueurs : ces jours seront retraités au prochain lancement. */
+  deleteOpGu1Chargements(id: number, ids: number[]): Observable<{ deleted: number }> {
+    return this.http.delete<{ deleted: number }>(`${this.apiUrl}/opgu1/${id}/chargements`,
+      { params: { ids: ids.join(',') } });
   }
 }

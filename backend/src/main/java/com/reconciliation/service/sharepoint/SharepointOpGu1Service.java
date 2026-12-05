@@ -726,6 +726,43 @@ public class SharepointOpGu1Service {
                 SharepointSyncRunEntity.ONGLET_OPGU1, require(id).getId());
     }
 
+    /** Jour chargé (marqueur « déjà chargé ») d'un pays ou d'une unité, pour un onglet. */
+    public record ChargementView(Long id, LocalDate jour, String pays, String fichiers, int lignes, LocalDateTime chargeLe) {}
+
+    /** Derniers marqueurs « déjà chargé » de l'onglet (300 au plus), du jour le plus récent au plus ancien. */
+    public List<ChargementView> chargements(Long id) {
+        SharepointOpGu1ConfigEntity c = require(id);
+        return chargementRepository.findTop300ByConfigIdOrderByJourDescPaysAsc(c.getId()).stream()
+                .map(l -> new ChargementView(l.getId(), l.getJour(), l.getPays(), l.getFichiers(),
+                        l.getLignes() == null ? 0 : l.getLignes(), l.getChargeLe()))
+                .toList();
+    }
+
+    /**
+     * Supprime des marqueurs « déjà chargé » (synchronisation mal passée) : la prochaine exécution, ou
+     * un lancement manuel sur la date, retraite ces jours. Les lignes déjà chargées restent en base et
+     * seront écartées comme doublons. L'indicateur « complet » de l'onglet est remis à zéro pour que les
+     * relances reprennent. Refusé pendant un chargement de l'onglet.
+     */
+    public int supprimerChargements(Long id, List<Long> ids, String username) {
+        SharepointOpGu1ConfigEntity c = require(id);
+        if (ids == null || ids.isEmpty()) throw new IllegalArgumentException("Aucun jour chargé sélectionné.");
+        if (running.contains(c.getId())) {
+            throw new IllegalStateException("Chargement en cours pour cet onglet : réessayez dans quelques instants.");
+        }
+        List<SharepointOpGu1ChargementEntity> found = chargementRepository.findByConfigIdAndIdIn(c.getId(), ids);
+        if (found.isEmpty()) throw new NoSuchElementException("Jours chargés introuvables pour cet onglet.");
+        chargementRepository.deleteAll(found);
+        if (c.getCompletLe() != null) {
+            c.setCompletLe(null);
+            configRepository.save(c);
+        }
+        log.info("Synchronisation SharePoint « {} » : {} marqueur(s) « déjà chargé » supprimé(s) par {} ({})",
+                c.getLibelle(), found.size(), username,
+                String.join(", ", found.stream().map(l -> l.getJour() + " " + l.getPays()).toList()));
+        return found.size();
+    }
+
     // ============================================================ Exécution
 
     /**

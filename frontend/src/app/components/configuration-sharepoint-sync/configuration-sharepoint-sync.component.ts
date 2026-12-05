@@ -6,6 +6,7 @@ import { DsPaginationComponent } from '../../shared/ui/pagination/ds-pagination.
 import { Subject, finalize, takeUntil } from 'rxjs';
 import {
   SharepointGroupe,
+  SharepointOpGu1Chargement,
   SharepointOpGu1Config,
   SharepointOpGu1ModelOption, SharepointOpGu1ProfilOption,
   SharepointOpGu1RunReport,
@@ -189,6 +190,8 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     this.tab = tab;
     this.opgu1Report = null;
     this.opgu1History = [];
+    this.opgu1Chargements = [];
+    this.chargementsSelection.clear();
     if (tab === 'suivi' || tab === 'vide') return;
     if (tab === 'new') {
       this.opgu1Config = null;
@@ -199,6 +202,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     this.opgu1Config = cfg;
     this.applyOpGu1Form(cfg);
     this.loadOpGu1History();
+    this.loadOpGu1Chargements();
   }
 
   ngOnDestroy(): void {
@@ -532,6 +536,70 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ------------------------------------------------------------ Jours déjà chargés (marqueurs)
+
+  opgu1Chargements: SharepointOpGu1Chargement[] = [];
+  chargementsSelection = new Set<number>();
+  chargementsBusy = false;
+  /** Nombre de jours affichés avant « Afficher plus ». */
+  chargementsVisibles = 20;
+
+  get chargementsAffiches(): SharepointOpGu1Chargement[] {
+    return this.opgu1Chargements.slice(0, this.chargementsVisibles);
+  }
+
+  get tousChargementsAffichesCoches(): boolean {
+    const vus = this.chargementsAffiches;
+    return vus.length > 0 && vus.every(c => this.chargementsSelection.has(c.id));
+  }
+
+  loadOpGu1Chargements(): void {
+    const id = this.opgu1Config?.id;
+    if (id == null) return;
+    this.service.opGu1Chargements(id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        if (this.opgu1Config?.id === id) {
+          this.opgu1Chargements = list || [];
+          const ids = new Set(this.opgu1Chargements.map(c => c.id));
+          this.chargementsSelection.forEach(s => { if (!ids.has(s)) this.chargementsSelection.delete(s); });
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => { /* liste facultative */ }
+    });
+  }
+
+  toggleChargement(id: number, checked: boolean): void {
+    if (checked) this.chargementsSelection.add(id); else this.chargementsSelection.delete(id);
+  }
+
+  toggleTousChargements(checked: boolean): void {
+    this.chargementsAffiches.forEach(c => this.toggleChargement(c.id, checked));
+  }
+
+  /** Supprime les marqueurs choisis (ou un seul) après confirmation : ces jours seront retraités. */
+  async supprimerChargements(ids?: number[]): Promise<void> {
+    const cfg = this.opgu1Config;
+    const choix = ids ?? Array.from(this.chargementsSelection);
+    if (!cfg || !choix.length) return;
+    const lignes = this.opgu1Chargements.filter(c => choix.includes(c.id));
+    const detail = lignes.slice(0, 8).map(c => c.jour.split('-').reverse().join('/') + ' ' + c.pays).join(', ')
+      + (lignes.length > 8 ? '…' : '');
+    if (!(await this.popupService.showConfirm(this.t('opgu1.chargements.confirmDelete', { n: choix.length, detail })))) return;
+    this.chargementsBusy = true;
+    this.service.deleteOpGu1Chargements(cfg.id, choix).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.chargementsBusy = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: res => {
+        choix.forEach(id => this.chargementsSelection.delete(id));
+        this.popupService.showSuccess(this.t('opgu1.chargements.deleted', { n: res?.deleted ?? choix.length }));
+        this.loadOpGu1Chargements();
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
   private applyOpGu1Form(cfg: SharepointOpGu1Config | null): void {
     if (!cfg) {
       this.opgu1Form = this.emptyOpGu1Form();
@@ -761,6 +829,7 @@ export class ConfigurationSharepointSyncComponent implements OnInit, OnDestroy {
     this.service.runOpGu1(cfg.id, date).pipe(takeUntil(this.destroy$), finalize(() => {
       this.opgu1Busy = null;
       this.loadOpGu1History();
+      this.loadOpGu1Chargements();
       this.service.opGu1Configs().pipe(takeUntil(this.destroy$)).subscribe({
         next: list => {
           const fresh = (list || []).find(c => c.id === cfg.id);

@@ -822,3 +822,15 @@
 .history-pager {
   margin-top: 12px;
 }
+
+/* Jours déjà chargés (marqueurs supprimables par l'admin) */
+.chargements-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+.tbl th.chk,
+.tbl td.chk {
+  width: 32px;
+  text-align: center;
+}

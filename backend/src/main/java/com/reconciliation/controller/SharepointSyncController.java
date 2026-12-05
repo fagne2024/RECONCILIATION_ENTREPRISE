@@ -202,6 +202,18 @@ public class SharepointSyncController {
         return handle(() -> opgu1.history(id));
     }
 
+    /** Jours déjà chargés de l'onglet (marqueurs qui empêchent de retraiter un pays pour un jour). */
+    @GetMapping("/opgu1/{id}/chargements")
+    public ResponseEntity<?> opGu1Chargements(@PathVariable Long id) {
+        return handle(() -> opgu1.chargements(id));
+    }
+
+    /** Supprime des marqueurs « déjà chargé » : ces jours seront retraités au prochain lancement. */
+    @DeleteMapping("/opgu1/{id}/chargements")
+    public ResponseEntity<?> deleteOpGu1Chargements(@PathVariable Long id, @RequestParam("ids") List<Long> ids) {
+        return handle(() -> Map.of("deleted", opgu1.supprimerChargements(id, ids, currentUser())));
+    }
+
     private ResponseEntity<?> handle(Supplier<?> action) {
         return handle(action, HttpStatus.OK);
     }
