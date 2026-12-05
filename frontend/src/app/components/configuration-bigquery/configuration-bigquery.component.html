@@ -135,6 +135,50 @@
           <span class="row-text"><b>{{ 'CFG.bigquery.queryEnabled' | translate }}</b></span>
           <input type="checkbox" name="enabled" [(ngModel)]="editing.enabled">
         </label>
+        <!-- Dépôt sur le drive (onglet « Modèles transaction » de la synchronisation SharePoint) -->
+        <div class="fld span-all drive-dest">
+          <span><i class="fas fa-cloud-arrow-up"></i> {{ 'CFG.bigquery.driveTitle' | translate }}</span>
+          <small>{{ 'CFG.bigquery.driveHint' | translate }}</small>
+          <p class="warn" *ngIf="!destinations.length">
+            <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.bigquery.driveNoDest' | translate }}
+          </p>
+          <div class="drive-grid" *ngIf="destinations.length">
+            <label class="fld">
+              <span>{{ 'CFG.bigquery.driveOnglet' | translate }}</span>
+              <select name="driveOngletId" [(ngModel)]="editing.driveOngletId">
+                <option [ngValue]="null">{{ 'CFG.bigquery.driveNone' | translate }}</option>
+                <option *ngFor="let d of destinations" [ngValue]="d.id">
+                  {{ d.libelle }} ({{ d.roleFichiers === 'PARTENAIRE' ? ('CFG.bigquery.drivePartner' | translate) : 'BO' }}){{ d.lienRenseigne ? '' : ' — ' + ('CFG.bigquery.driveNoLink' | translate) }}
+                </option>
+              </select>
+            </label>
+            <ng-container *ngIf="editing.driveOngletId != null">
+              <label class="fld">
+                <span>{{ 'CFG.bigquery.drivePays' | translate }}</span>
+                <input type="text" name="drivePays" [(ngModel)]="editing.drivePays" maxlength="50" placeholder="SN">
+                <small *ngIf="!editingPartenaire">{{ 'CFG.bigquery.drivePaysHint' | translate }}</small>
+              </label>
+              <label class="fld" *ngIf="editingPartenaire">
+                <span>{{ 'CFG.bigquery.driveService' | translate }}</span>
+                <input type="text" name="driveService" [(ngModel)]="editing.driveService" maxlength="100" placeholder="AIRTELGA">
+              </label>
+              <label class="fld">
+                <span>{{ 'CFG.bigquery.driveEnv' | translate }}</span>
+                <input type="text" name="driveEnv" [(ngModel)]="editing.driveEnv" maxlength="50" placeholder="BET">
+              </label>
+              <p class="muted drive-tree" *ngIf="destination(editing.driveOngletId) as d">
+                {{ 'CFG.bigquery.driveTree' | translate: { tree: d.dossier + ' › ' + d.niveaux.join(' › ') } }}
+              </p>
+              <label class="row toggle drive-auto">
+                <span class="row-text">
+                  <b>{{ 'CFG.bigquery.driveAuto' | translate }}</b>
+                  <small>{{ 'CFG.bigquery.driveAutoHint' | translate }}</small>
+                </span>
+                <input type="checkbox" name="driveAuto" [(ngModel)]="editing.driveAuto">
+              </label>
+            </ng-container>
+          </div>
+        </div>
         <label class="fld span-all">
           <span>{{ 'CFG.bigquery.sql' | translate }}</span>
           <textarea name="sqlText" rows="9" class="mono" [(ngModel)]="editing.sqlText" spellcheck="false" required></textarea>
@@ -153,7 +197,7 @@
 
       <ng-container *ngIf="queries.length">
         <div class="row-inline dry-date">
-          <span>{{ 'CFG.bigquery.dryRunDate' | translate }}</span>
+          <span>{{ 'CFG.bigquery.opDateLabel' | translate }}</span>
           <input type="date" [(ngModel)]="dryRunDate">
         </div>
         <div class="tbl-wrap">
@@ -162,6 +206,7 @@
               <tr>
                 <th>{{ 'CFG.bigquery.label' | translate }}</th>
                 <th>{{ 'CFG.bigquery.prefix' | translate }}</th>
+                <th>{{ 'CFG.bigquery.driveCol' | translate }}</th>
                 <th>{{ 'CFG.bigquery.sql' | translate }}</th>
                 <th class="actions-col"></th>
               </tr>
@@ -170,8 +215,18 @@
               <tr *ngFor="let q of queries" [class.disabled]="!q.enabled">
                 <td><b>{{ q.libelle }}</b> <span class="tag" *ngIf="!q.enabled">{{ 'CFG.bigquery.inactive' | translate }}</span></td>
                 <td><code>{{ q.boFilePrefix }}_BQ_aaaammjj.csv</code></td>
+                <td>
+                  <ng-container *ngIf="driveLabel(q) as dl; else noDrive">
+                    {{ dl }}
+                    <span class="tag" *ngIf="q.driveAuto">{{ 'CFG.bigquery.driveAutoTag' | translate }}</span>
+                  </ng-container>
+                  <ng-template #noDrive><span class="muted">{{ 'CFG.bigquery.driveLauncherOnly' | translate }}</span></ng-template>
+                </td>
                 <td><div class="msg mono" [title]="q.sqlText">{{ q.sqlText }}</div></td>
                 <td class="actions-col">
+                  <button type="button" class="icon-btn sm" (click)="extractNow(q)" [disabled]="anyBusy" [title]="'CFG.bigquery.runNow' | translate">
+                    <i class="fas" [ngClass]="busy === 'run-' + q.id ? 'fa-spinner fa-spin' : 'fa-play'"></i>
+                  </button>
                   <button type="button" class="icon-btn sm" (click)="dryRun(q)" [disabled]="anyBusy" [title]="'CFG.bigquery.dryRun' | translate">
                     <i class="fas" [ngClass]="busy === 'dry-' + q.id ? 'fa-spinner fa-spin' : 'fa-vial'"></i>
                   </button>
@@ -222,6 +277,8 @@
               <th>{{ 'CFG.bigquery.opDate' | translate }}</th>
               <th class="num">{{ 'CFG.bigquery.rows' | translate }}</th>
               <th>{{ 'CFG.bigquery.status' | translate }}</th>
+              <th>{{ 'CFG.bigquery.driveCol' | translate }}</th>
+              <th class="actions-col"></th>
             </tr>
           </thead>
           <tbody>
@@ -235,6 +292,26 @@
               <td>
                 <span class="status" [class.ok]="h.status === 'OK'" [class.ko]="h.status === 'ERREUR'">{{ h.status }}</span>
                 <div class="msg" [title]="h.message || ''">{{ h.message || h.fileName }}</div>
+              </td>
+              <td>
+                <ng-container *ngIf="h.driveStatus; else noDep">
+                  <span class="status" [class.ok]="h.driveStatus === 'OK'" [class.ko]="h.driveStatus === 'ERREUR'">{{ h.driveStatus }}</span>
+                  <div class="msg" [title]="(h.driveStatus === 'OK' ? h.driveChemin : h.driveMessage) || ''">
+                    <a *ngIf="h.driveStatus === 'OK' && h.driveUrl; else depText" [href]="h.driveUrl" target="_blank" rel="noopener">{{ h.driveChemin }}</a>
+                    <ng-template #depText>{{ h.driveStatus === 'OK' ? h.driveChemin : h.driveMessage }}</ng-template>
+                  </div>
+                </ng-container>
+                <ng-template #noDep><span class="muted">—</span></ng-template>
+              </td>
+              <td class="actions-col">
+                <button type="button" class="icon-btn sm" (click)="downloadExtract(h)" *ngIf="h.status === 'OK' && h.fileName"
+                        [disabled]="anyBusy" [title]="'CFG.bigquery.download' | translate">
+                  <i class="fas" [ngClass]="busy === 'dl-' + h.id ? 'fa-spinner fa-spin' : 'fa-download'"></i>
+                </button>
+                <button type="button" class="icon-btn sm" (click)="depositExtract(h)" *ngIf="canDeposit(h)"
+                        [disabled]="anyBusy" [title]="(h.driveStatus === 'OK' ? 'CFG.bigquery.driveRedeposit' : 'CFG.bigquery.driveDeposit') | translate">
+                  <i class="fas" [ngClass]="busy === 'drive-' + h.id ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
+                </button>
               </td>
             </tr>
           </tbody>

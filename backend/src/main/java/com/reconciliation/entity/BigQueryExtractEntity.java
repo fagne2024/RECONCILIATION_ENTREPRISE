@@ -68,4 +68,21 @@ public class BigQueryExtractEntity {
 
     @Column(name = "message", length = 4000)
     private String message;
+
+    /** Dépôt sur le drive : OK, ERREUR ou null (pas de dépôt). */
+    @Column(name = "drive_status", length = 20)
+    private String driveStatus;
+
+    @Column(name = "drive_at")
+    private LocalDateTime driveAt;
+
+    /** Dossier du drive où le fichier a été rangé (racine › pays › … › mois). */
+    @Column(name = "drive_chemin", length = 1000)
+    private String driveChemin;
+
+    @Column(name = "drive_url", length = 2000)
+    private String driveUrl;
+
+    @Column(name = "drive_message", length = 2000)
+    private String driveMessage;
 }

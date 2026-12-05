@@ -38,7 +38,7 @@ public class BigQueryLauncherController {
         return service.listQueries().stream()
                 .filter(q -> Boolean.TRUE.equals(q.getEnabled()))
                 .map(q -> Map.<String, Object>of("id", q.getId(), "libelle", q.getLibelle(),
-                        "boFilePrefix", q.getBoFilePrefix()))
+                        "boFilePrefix", q.getBoFilePrefix(), "drive", q.getDriveOngletId() != null))
                 .toList();
     }
 
@@ -53,6 +53,12 @@ public class BigQueryLauncherController {
                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return BigQueryConfigController.handle(
                 () -> service.extractNow(id, date, BigQueryConfigController.currentUser()), HttpStatus.OK);
+    }
+
+    /** Dépose l'extraction sur le drive (destination de la requête) : la source « Drive » la propose ensuite. */
+    @PostMapping("/extractions/{id}/drive")
+    public ResponseEntity<?> depositExtract(@PathVariable Long id) {
+        return BigQueryConfigController.handle(() -> service.depositExtract(id), HttpStatus.OK);
     }
 
     @GetMapping("/extractions/{id}/fichier")

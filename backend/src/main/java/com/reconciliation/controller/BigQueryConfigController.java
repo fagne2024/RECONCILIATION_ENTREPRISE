@@ -84,9 +84,34 @@ public class BigQueryConfigController {
         return handle(() -> service.dryRun(id, date), HttpStatus.OK);
     }
 
+    /** Extraction à l'instant T depuis la configuration (dépôt drive automatique si la requête le prévoit). */
+    @PostMapping("/requetes/{id}/extraire")
+    public ResponseEntity<?> extractNow(@PathVariable Long id,
+                                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return handle(() -> service.extractNow(id, date, currentUser()), HttpStatus.OK);
+    }
+
+    /** Onglets « Modèles transaction » de la synchronisation SharePoint où déposer un résultat. */
+    @GetMapping("/drive-destinations")
+    public ResponseEntity<?> driveDestinations() {
+        return handle(service::driveDestinations, HttpStatus.OK);
+    }
+
     @GetMapping("/historique")
     public List<BigQueryExtractEntity> history() {
         return service.history();
+    }
+
+    /** Fichier CSV d'une extraction (récupération des données). */
+    @GetMapping("/extractions/{id}/fichier")
+    public ResponseEntity<?> downloadExtract(@PathVariable Long id) {
+        return BigQueryLauncherController.csv(() -> service.downloadExtract(id));
+    }
+
+    /** Dépose (ou redépose) une extraction réussie sur le drive, à la destination de sa requête. */
+    @PostMapping("/extractions/{id}/drive")
+    public ResponseEntity<?> depositExtract(@PathVariable Long id) {
+        return handle(() -> service.depositExtract(id), HttpStatus.OK);
     }
 
     static ResponseEntity<?> handle(Supplier<?> action, HttpStatus okStatus) {

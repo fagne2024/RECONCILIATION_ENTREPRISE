@@ -3205,7 +3205,13 @@
       "driveFolder": "Dated folder: its files are compiled into one",
       "driveModel": "Model: {{modele}}",
       "driveNoModel": "No model recognizes this file (check the file pattern)",
-      "driveLoad": "Put in the window"
+      "driveLoad": "Put in the window",
+      "onDrive": "On the drive:",
+      "driveDepositKo": "Drive upload failed: {{message}}",
+      "deposit": "Upload to the drive",
+      "redeposit": "Upload again",
+      "depositHint": "Files this extraction on the SharePoint drive; the \"Drive\" source then offers it with the country's partner files.",
+      "depositDone": "File uploaded to the drive: {{path}}"
     }
   },
   "LBL": {
@@ -9116,7 +9122,35 @@
       "opDate": "Operations date",
       "rows": "Rows",
       "status": "Status",
-      "errUnknown": "An error occurred."
+      "errUnknown": "An error occurred.",
+      "opDateLabel": "Operations date (check and run):",
+      "runNow": "Run now (fetch the data)",
+      "extractOk": "{{rows}} row(s) fetched — file {{file}}.",
+      "extractFailed": "The extraction failed.",
+      "extractDriveOk": "{{rows}} row(s) fetched and uploaded to the drive: {{path}}",
+      "extractDriveKo": "{{rows}} row(s) fetched, but the drive upload failed: {{message}}",
+      "download": "Download the data (CSV)",
+      "downloadFailed": "Extraction file unavailable: run the extraction again.",
+      "driveTitle": "Upload to the SharePoint drive",
+      "driveHint": "Like the SharePoint sync: the result is filed in the folder tree of a \"Transaction models\" tab (missing folders are created), then offered by the Launcher \"Drive\" source for reconciliation.",
+      "driveNoDest": "No \"Transaction models\" tab: create one in Configuration › SharePoint sync.",
+      "driveOnglet": "Destination tab",
+      "driveNone": "None (Launcher only)",
+      "drivePartner": "partner",
+      "driveNoLink": "link missing",
+      "drivePays": "Country",
+      "drivePaysHint": "Empty: global file (all countries), filed under the environment.",
+      "driveService": "Service",
+      "driveEnv": "Environment",
+      "driveTree": "Filing: {{tree}}",
+      "driveAuto": "Upload automatically after each extraction",
+      "driveAutoHint": "Scheduled and manual extractions; an extraction with no rows is not uploaded.",
+      "driveCol": "Drive",
+      "driveAutoTag": "auto",
+      "driveLauncherOnly": "Launcher only",
+      "driveDeposit": "Upload to the drive",
+      "driveRedeposit": "Upload to the drive again",
+      "driveDone": "File uploaded to the drive: {{path}}"
     }
   },
   "MOD": {

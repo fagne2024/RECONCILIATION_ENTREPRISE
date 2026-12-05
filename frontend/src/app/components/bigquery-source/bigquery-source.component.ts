@@ -79,6 +79,8 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
 
   extracting = false;
   loadingFiles = false;
+  /** Extraction en cours de dépôt sur le drive. */
+  depositing: number | null = null;
   expanded = true;
 
   constructor(
@@ -181,6 +183,9 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
       if (!extract.rowCount) {
         this.popupService.showWarning(extract.message || this.t('noRows'));
       }
+      if (extract.driveStatus === 'ERREUR') {
+        this.popupService.showWarning(this.t('driveDepositKo', { message: extract.driveMessage || '' }));
+      }
       this.refresh();
       const file = await firstValueFrom(this.service.extractFile(extract.id, extract.fileName));
       this.filesReady.emit({ boFile: file, partnerFiles: [], launch: false });
@@ -208,6 +213,33 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
       this.popupService.showError(this.errorMessage(err));
     } finally {
       this.loadingFiles = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  /**
+   * Dépose l'extraction sur le drive SharePoint (destination de sa requête) : elle est ensuite
+   * proposée par la source « Drive » ci-dessus, avec les fichiers partenaires du même pays.
+   */
+  async depositExtract(e: BigQueryReadyExtract): Promise<void> {
+    this.depositing = e.extractId;
+    this.cdr.markForCheck();
+    try {
+      const res = await firstValueFrom(this.service.depositExtract(e.extractId));
+      if (res.driveStatus === 'OK') {
+        this.popupService.showSuccess(this.t('depositDone', { path: res.driveChemin || '' }));
+        if (this.driveActif && e.dateParam) {
+          this.driveJour = e.dateParam;
+          this.chercherDrive();
+        }
+      } else {
+        this.popupService.showError(res.driveMessage || this.t('errUnknown'));
+      }
+      this.refresh();
+    } catch (err) {
+      this.popupService.showError(this.errorMessage(err));
+    } finally {
+      this.depositing = null;
       this.cdr.markForCheck();
     }
   }

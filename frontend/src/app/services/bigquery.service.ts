@@ -32,7 +32,19 @@ export interface BigQueryConfigRequest {
   maxRows: number;
 }
 
-export interface BigQueryQuery {
+/** Destination « drive » d'une requête : onglet « Modèles transaction » et dossiers de rangement. */
+export interface BigQueryDriveFields {
+  /** Onglet de la synchronisation SharePoint (null : pas de dépôt sur le drive). */
+  driveOngletId: number | null;
+  drivePays: string | null;
+  driveEnv: string | null;
+  /** Service (onglet partenaire uniquement). */
+  driveService: string | null;
+  /** Dépôt automatique après chaque extraction réussie. */
+  driveAuto: boolean;
+}
+
+export interface BigQueryQuery extends BigQueryDriveFields {
   id: number;
   libelle: string;
   sqlText: string;
@@ -40,11 +52,29 @@ export interface BigQueryQuery {
   enabled: boolean;
 }
 
-export interface BigQueryQueryRequest {
+export interface BigQueryQueryRequest extends BigQueryDriveFields {
   libelle: string;
   sqlText: string;
   boFilePrefix: string;
   enabled: boolean;
+}
+
+/** Onglet « Modèles transaction » (TRXGU1, USSDGU1, PARTENAIRE…) où ranger un fichier. */
+export interface BigQueryDriveDestination {
+  id: number;
+  libelle: string;
+  roleFichiers: 'BO' | 'PARTENAIRE';
+  dossier: string;
+  lienRenseigne: boolean;
+  niveaux: string[];
+}
+
+/** Résultat du dépôt d'une extraction sur le drive. */
+export interface BigQueryDriveState {
+  driveStatus: 'OK' | 'ERREUR' | null;
+  driveChemin: string | null;
+  driveUrl: string | null;
+  driveMessage: string | null;
 }
 
 export interface BigQueryDryRun {
@@ -53,7 +83,7 @@ export interface BigQueryDryRun {
   fichierBo: string;
 }
 
-export interface BigQueryExtract {
+export interface BigQueryExtract extends BigQueryDriveState {
   id: number;
   queryId: number | null;
   queryLibelle: string | null;
@@ -67,10 +97,11 @@ export interface BigQueryExtract {
   fileName: string | null;
   fileBytes: number | null;
   message: string | null;
+  driveAt?: string | null;
 }
 
 /** Extraction prête pour le Lanceur. */
-export interface BigQueryReadyExtract {
+export interface BigQueryReadyExtract extends BigQueryDriveState {
   extractId: number;
   queryId: number;
   libelle: string;
@@ -80,12 +111,16 @@ export interface BigQueryReadyExtract {
   fileBytes: number | null;
   preparedAt: string;
   declencheur: string;
+  /** La requête a une destination drive. */
+  driveConfigure: boolean;
 }
 
 export interface BigQueryLauncherQuery {
   id: number;
   libelle: string;
   boFilePrefix: string;
+  /** La requête a une destination drive. */
+  drive: boolean;
 }
 
 export interface BigQueryPartnerFile {
@@ -140,6 +175,27 @@ export class BigQueryService {
     return this.http.get<BigQueryExtract[]>(`${this.configUrl}/historique`);
   }
 
+  /** Onglets « Modèles transaction » de la synchronisation SharePoint (destinations drive). */
+  driveDestinations(): Observable<BigQueryDriveDestination[]> {
+    return this.http.get<BigQueryDriveDestination[]>(`${this.configUrl}/drive-destinations`);
+  }
+
+  /** Extraction à l'instant T depuis la configuration (dépôt drive automatique si prévu). */
+  configExtractNow(queryId: number, date: string | null): Observable<BigQueryExtract> {
+    const params = date ? new HttpParams().set('date', date) : undefined;
+    return this.http.post<BigQueryExtract>(`${this.configUrl}/requetes/${queryId}/extraire`, {}, { params });
+  }
+
+  /** Données d'une extraction (CSV « ; ») depuis la configuration. */
+  configExtractFile(extractId: number): Observable<Blob> {
+    return this.http.get(`${this.configUrl}/extractions/${extractId}/fichier`, { responseType: 'blob' });
+  }
+
+  /** Dépose (ou redépose) une extraction sur le drive, depuis la configuration. */
+  configDepositExtract(extractId: number): Observable<BigQueryExtract> {
+    return this.http.post<BigQueryExtract>(`${this.configUrl}/extractions/${extractId}/drive`, {});
+  }
+
   // ----------------------------------------------------------------- Lanceur
 
   launcherQueries(): Observable<BigQueryLauncherQuery[]> {
@@ -159,6 +215,11 @@ export class BigQueryService {
   extractFile(extractId: number, fileName: string): Observable<File> {
     return this.http.get(`${this.launcherUrl}/extractions/${extractId}/fichier`, { responseType: 'blob' })
       .pipe(map(blob => new File([blob], fileName, { type: 'text/csv' })));
+  }
+
+  /** Dépose une extraction sur le drive (destination de sa requête), depuis le Lanceur. */
+  depositExtract(extractId: number): Observable<BigQueryExtract> {
+    return this.http.post<BigQueryExtract>(`${this.launcherUrl}/extractions/${extractId}/drive`, {});
   }
 
   partnerFiles(): Observable<BigQueryPartnerFile[]> {

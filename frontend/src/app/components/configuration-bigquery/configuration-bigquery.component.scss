@@ -70,3 +70,37 @@
     }
   }
 }
+
+/* Dépôt sur le drive (onglet « Modèles transaction ») */
+.drive-dest {
+  border-top: 1px dashed var(--line);
+
+  > span i {
+    margin-right: 4px;
+    color: var(--primary);
+  }
+
+  .warn {
+    margin: 4px 0 0;
+  }
+}
+
+.drive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  column-gap: 16px;
+
+  .fld {
+    padding: 6px 0;
+  }
+
+  .drive-tree,
+  .drive-auto {
+    grid-column: 1 / -1;
+  }
+
+  .drive-tree {
+    margin: 2px 0 0;
+    font-size: 12px;
+  }
+}

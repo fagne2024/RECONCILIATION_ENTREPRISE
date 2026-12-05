@@ -3205,7 +3205,13 @@
       "driveFolder": "Dossier daté : ses fichiers sont compilés en un seul",
       "driveModel": "Modèle : {{modele}}",
       "driveNoModel": "Aucun modèle ne reconnaît ce fichier (motif de fichier à vérifier)",
-      "driveLoad": "Placer dans la fenêtre"
+      "driveLoad": "Placer dans la fenêtre",
+      "onDrive": "Sur le drive :",
+      "driveDepositKo": "Dépôt sur le drive en échec : {{message}}",
+      "deposit": "Déposer sur le drive",
+      "redeposit": "Redéposer",
+      "depositHint": "Range ce fichier sur le drive SharePoint ; la source « Drive » le propose ensuite avec les partenaires du pays.",
+      "depositDone": "Fichier déposé sur le drive : {{path}}"
     }
   },
   "LBL": {
@@ -9116,7 +9122,35 @@
       "opDate": "Date des opérations",
       "rows": "Lignes",
       "status": "Statut",
-      "errUnknown": "Une erreur est survenue."
+      "errUnknown": "Une erreur est survenue.",
+      "opDateLabel": "Date des opérations (vérification et exécution) :",
+      "runNow": "Exécuter maintenant (récupérer les données)",
+      "extractOk": "{{rows}} ligne(s) récupérée(s) — fichier {{file}}.",
+      "extractFailed": "L'extraction a échoué.",
+      "extractDriveOk": "{{rows}} ligne(s) récupérée(s) et déposée(s) sur le drive : {{path}}",
+      "extractDriveKo": "{{rows}} ligne(s) récupérée(s), mais le dépôt sur le drive a échoué : {{message}}",
+      "download": "Télécharger les données (CSV)",
+      "downloadFailed": "Fichier d'extraction indisponible : relancez l'extraction.",
+      "driveTitle": "Dépôt sur le drive SharePoint",
+      "driveHint": "Comme la synchronisation SharePoint : le résultat est rangé dans l'arborescence d'un onglet « Modèles transaction » (dossiers créés s'ils manquent) et proposé ensuite par la source « Drive » du Lanceur pour la réconciliation.",
+      "driveNoDest": "Aucun onglet « Modèles transaction » : créez-en un dans Configuration › Synchronisation SharePoint.",
+      "driveOnglet": "Onglet de destination",
+      "driveNone": "Aucun (Lanceur uniquement)",
+      "drivePartner": "partenaire",
+      "driveNoLink": "lien non renseigné",
+      "drivePays": "Pays",
+      "drivePaysHint": "Vide : fichier global (tous pays), rangé sous l'environnement.",
+      "driveService": "Service",
+      "driveEnv": "Environnement",
+      "driveTree": "Rangement : {{tree}}",
+      "driveAuto": "Déposer automatiquement après chaque extraction",
+      "driveAutoHint": "Extractions planifiées et manuelles ; une extraction sans ligne n'est pas déposée.",
+      "driveCol": "Drive",
+      "driveAutoTag": "auto",
+      "driveLauncherOnly": "Lanceur uniquement",
+      "driveDeposit": "Déposer sur le drive",
+      "driveRedeposit": "Redéposer sur le drive",
+      "driveDone": "Fichier déposé sur le drive : {{path}}"
     }
   },
   "MOD": {

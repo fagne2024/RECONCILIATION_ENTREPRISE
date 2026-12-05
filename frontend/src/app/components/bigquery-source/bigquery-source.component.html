@@ -86,8 +86,22 @@
             <span>{{ e.fileName }} · {{ 'LNC.bq.rows' | translate: { count: e.rowCount } }} · {{ formatSize(e.fileBytes) }}</span>
             <small>{{ 'LNC.bq.preparedAt' | translate }} {{ e.preparedAt | date:'dd/MM/yyyy HH:mm' }}
               ({{ (e.declencheur === 'AUTO' ? 'LNC.bq.auto' : 'LNC.bq.manual') | translate }})</small>
+            <small *ngIf="e.driveStatus === 'OK'" [title]="e.driveChemin || ''">
+              <i class="fas fa-cloud"></i> {{ 'LNC.bq.onDrive' | translate }}
+              <a *ngIf="e.driveUrl" [href]="e.driveUrl" target="_blank" rel="noopener">{{ e.driveChemin }}</a>
+              <ng-container *ngIf="!e.driveUrl">{{ e.driveChemin }}</ng-container>
+            </small>
+            <small class="err" *ngIf="e.driveStatus === 'ERREUR'" [title]="e.driveMessage || ''">
+              <i class="fas fa-triangle-exclamation"></i> {{ 'LNC.bq.driveDepositKo' | translate: { message: e.driveMessage || '' } }}
+            </small>
           </div>
           <div class="acts">
+            <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" *ngIf="e.driveConfigure" (click)="depositExtract(e)"
+                    [disabled]="loadingFiles || extracting || depositing !== null"
+                    [title]="'LNC.bq.depositHint' | translate">
+              <i class="fas" [ngClass]="depositing === e.extractId ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
+              {{ (e.driveStatus === 'OK' ? 'LNC.bq.redeposit' : 'LNC.bq.deposit') | translate }}
+            </button>
             <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" (click)="useExtract(e)" [disabled]="loadingFiles || extracting">
               {{ 'LNC.bq.useAsBo' | translate }}
             </button>

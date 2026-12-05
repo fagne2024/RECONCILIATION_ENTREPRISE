@@ -7,6 +7,8 @@ import com.reconciliation.repository.BigQueryConfigRepository;
 import com.reconciliation.repository.BigQueryExtractRepository;
 import com.reconciliation.repository.BigQueryQueryRepository;
 import com.reconciliation.service.EntrepriseWatchFolderService;
+import com.reconciliation.service.sharepoint.GraphClient;
+import com.reconciliation.service.sharepoint.SharepointOpGu1Service;
 import com.reconciliation.service.sharepoint.SecretCipher;
 import com.reconciliation.tenant.TenantContext;
 import com.reconciliation.util.HeuresLancement;
@@ -64,6 +66,10 @@ import java.util.regex.Pattern;
  *       dans le Lanceur, l'utilisateur les charge d'un clic comme fichier BO, avec les fichiers
  *       partenaires du sous-dossier du dossier surveillé, puis lance la réconciliation.</li>
  *   <li>Un lancement manuel exécute la requête à l'instant T pour la date choisie.</li>
+ *   <li>Comme pour la synchronisation SharePoint, le résultat peut être <b>déposé sur le drive</b>
+ *       dans l'arborescence d'un onglet « Modèles transaction » (pays, environnement, service fixés
+ *       sur la requête) : automatiquement après chaque extraction réussie, ou à la demande. La source
+ *       « Drive » du Lanceur le propose ensuite pour la réconciliation.</li>
  * </ul>
  */
 @Service
@@ -78,6 +84,7 @@ public class BigQueryReconciliationService {
     private static final Pattern PARTNER_FILE = Pattern.compile("(?i).+\\.(csv|xlsx|xls)$");
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
     private static final int KEEP_EXTRACTS = 10;
+    private static final Pattern DOSSIER_DRIVE_INVALIDE = Pattern.compile(".*[\\\\/:*?\"<>|#%].*");
     private static final long MAX_PARTNER_BYTES = 300L * 1024 * 1024;
 
     private final BigQueryConfigRepository configRepository;
@@ -86,6 +93,7 @@ public class BigQueryReconciliationService {
     private final BigQueryClient client;
     private final SecretCipher cipher;
     private final EntrepriseWatchFolderService watchFolderService;
+    private final SharepointOpGu1Service drive;
     private final JdbcTemplate jdbcTemplate;
     private final boolean schedulerEnabled;
     private final Path extractRoot;
@@ -103,6 +111,7 @@ public class BigQueryReconciliationService {
                                          BigQueryClient client,
                                          SecretCipher cipher,
                                          EntrepriseWatchFolderService watchFolderService,
+                                         SharepointOpGu1Service drive,
                                          JdbcTemplate jdbcTemplate,
                                          @Value("${bigquery.scheduler-enabled:true}") boolean schedulerEnabled,
                                          @Value("${bigquery.extract-dir:${app.watch-folder.path:../watch-folder}-bigquery}") String extractDir) {
@@ -112,6 +121,7 @@ public class BigQueryReconciliationService {
         this.client = client;
         this.cipher = cipher;
         this.watchFolderService = watchFolderService;
+        this.drive = drive;
         this.jdbcTemplate = jdbcTemplate;
         this.schedulerEnabled = schedulerEnabled;
         this.extractRoot = Paths.get(extractDir).toAbsolutePath().normalize();
@@ -133,13 +143,21 @@ public class BigQueryReconciliationService {
                                 String serviceAccountJson, Boolean effacerCle, String partnerSubfolder,
                                 Integer maxRows) {}
 
-    public record QueryRequest(String libelle, String sqlText, String boFilePrefix, Boolean enabled) {}
+    /**
+     * Requête et, facultativement, son dépôt sur le drive : onglet « Modèles transaction »
+     * ({@code driveOngletId}), pays, environnement, service (onglet partenaire) et dépôt automatique.
+     */
+    public record QueryRequest(String libelle, String sqlText, String boFilePrefix, Boolean enabled,
+                               Long driveOngletId, String drivePays, String driveEnv, String driveService,
+                               Boolean driveAuto) {}
 
     public record DryRunView(List<String> colonnes, long octetsLus, String fichierBo) {}
 
     /** Extraction prête pour le Lanceur (dernière extraction réussie d'une requête active). */
     public record ReadyExtract(Long extractId, Long queryId, String libelle, String fileName, LocalDate dateParam,
-                               long rowCount, Long fileBytes, LocalDateTime preparedAt, String declencheur) {}
+                               long rowCount, Long fileBytes, LocalDateTime preparedAt, String declencheur,
+                               boolean driveConfigure, String driveStatus, String driveChemin, String driveUrl,
+                               String driveMessage) {}
 
     public record PartnerFile(String fileName, long size, LocalDateTime lastModified) {}
 
@@ -266,7 +284,51 @@ public class BigQueryReconciliationService {
         q.setSqlText(sql);
         q.setBoFilePrefix(prefix.toUpperCase(Locale.ROOT));
         q.setEnabled(req.enabled() == null || req.enabled());
+        applyDrive(q, req);
         q.setUpdatedAt(LocalDateTime.now());
+    }
+
+    /** Destination drive de la requête, vérifiée contre les onglets « Modèles transaction ». */
+    private void applyDrive(BigQueryQueryEntity q, QueryRequest req) {
+        Long onglet = req.driveOngletId();
+        if (onglet == null) {
+            q.setDriveOngletId(null);
+            q.setDrivePays(null);
+            q.setDriveEnv(null);
+            q.setDriveService(null);
+            q.setDriveAuto(false);
+            return;
+        }
+        String pays = dossierDrive(req.drivePays(), 50);
+        String env = dossierDrive(req.driveEnv(), 50);
+        String service = dossierDrive(req.driveService(), 100);
+        SharepointOpGu1Service.DriveDestination dest = drive.driveDestinations().stream()
+                .filter(d -> d.id().equals(onglet)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Onglet du drive introuvable (Synchronisation SharePoint › Modèles transaction)."));
+        boolean partenaire = SharepointOpGu1Service.ROLE_PARTENAIRE.equals(dest.roleFichiers());
+        if (partenaire && (pays == null || service == null)) {
+            throw new IllegalArgumentException("Dépôt dans un onglet partenaire : le pays et le service sont obligatoires.");
+        }
+        if (!partenaire && pays == null && env == null) {
+            throw new IllegalArgumentException(
+                    "Dépôt sur le drive : choisissez le pays, ou l'environnement pour un fichier global (tous pays).");
+        }
+        q.setDriveOngletId(onglet);
+        q.setDrivePays(pays == null ? null : pays.toUpperCase(Locale.ROOT));
+        q.setDriveEnv(env == null ? null : env.toUpperCase(Locale.ROOT));
+        q.setDriveService(partenaire ? service : null);
+        q.setDriveAuto(Boolean.TRUE.equals(req.driveAuto()));
+    }
+
+    /** Nom de dossier du drive saisi (null si vide) ; caractères refusés par SharePoint exclus. */
+    private static String dossierDrive(String v, int max) {
+        String t = trimToNull(v);
+        if (t != null && (t.length() > max || DOSSIER_DRIVE_INVALIDE.matcher(t).matches())) {
+            throw new IllegalArgumentException("Nom de dossier du drive invalide : " + t
+                    + " (" + max + " caractères, sans \\ / : * ? \" < > | # %).");
+        }
+        return t;
     }
 
     /** Seules les requêtes de lecture (SELECT / WITH) sont acceptées. */
@@ -341,6 +403,9 @@ public class BigQueryReconciliationService {
             e.setFileName(name);
             e.setFileBytes(Files.size(target));
             e.setMessage(rows == 0 ? "Aucune ligne renvoyée pour le " + date + "." : null);
+            if (Boolean.TRUE.equals(q.getDriveAuto()) && q.getDriveOngletId() != null && rows > 0) {
+                depose(e, q, target);
+            }
         } catch (Exception ex) {
             e.setStatus(BigQueryExtractEntity.STATUS_ERREUR);
             e.setMessage(limit(ex instanceof BigQueryClient.BigQueryException || ex instanceof IllegalArgumentException
@@ -358,6 +423,63 @@ public class BigQueryReconciliationService {
         e = extractRepository.save(e);
         purgeOldExtracts(q.getId());
         return e;
+    }
+
+    // ============================================================ Dépôt sur le drive
+
+    /** Onglets « Modèles transaction » proposés comme destination d'une requête. */
+    public List<SharepointOpGu1Service.DriveDestination> driveDestinations() {
+        return drive.driveDestinations();
+    }
+
+    /**
+     * Dépôt à la demande d'une extraction réussie sur le drive, à la destination de sa requête.
+     * Un fichier de même nom déjà présent sur le drive est remplacé.
+     */
+    public BigQueryExtractEntity depositExtract(Long extractId) {
+        BigQueryExtractEntity e = extractRepository.findById(extractId)
+                .orElseThrow(() -> new NoSuchElementException("Extraction introuvable."));
+        if (!BigQueryExtractEntity.STATUS_OK.equals(e.getStatus()) || e.getFileName() == null || e.getQueryId() == null) {
+            throw new IllegalArgumentException("Seule une extraction réussie peut être déposée sur le drive.");
+        }
+        BigQueryQueryEntity q = findQuery(e.getQueryId());
+        if (q.getDriveOngletId() == null) {
+            throw new IllegalArgumentException("Aucune destination drive pour « " + q.getLibelle()
+                    + " » : renseignez-la dans Configuration › BigQuery.");
+        }
+        Path dir = queryFolder(q.getId());
+        Path f = dir.resolve(e.getFileName()).normalize();
+        if (!f.startsWith(dir) || !Files.isRegularFile(f)) {
+            throw new NoSuchElementException("Fichier d'extraction supprimé : relancez l'extraction.");
+        }
+        depose(e, q, f);
+        return extractRepository.save(e);
+    }
+
+    /** Range le fichier sur le drive et note le résultat sur l'extraction (sans la faire échouer). */
+    private void depose(BigQueryExtractEntity e, BigQueryQueryEntity q, Path file) {
+        e.setDriveAt(LocalDateTime.now());
+        try {
+            SharepointOpGu1Service.DriveSaveResult r = drive.saveToDrive(q.getDriveOngletId(), q.getDrivePays(),
+                    q.getDriveService(), q.getDriveEnv(), e.getDateParam(), e.getFileName(), file);
+            e.setDriveStatus(BigQueryExtractEntity.STATUS_OK);
+            e.setDriveChemin(limit(r.chemin() + " › " + r.fichier(), 1000));
+            e.setDriveUrl(limit(r.webUrl(), 2000));
+            e.setDriveMessage(null);
+        } catch (RuntimeException ex) {
+            boolean attendu = ex instanceof IllegalArgumentException || ex instanceof NoSuchElementException
+                    || ex instanceof GraphClient.GraphException;
+            e.setDriveStatus(BigQueryExtractEntity.STATUS_ERREUR);
+            e.setDriveChemin(null);
+            e.setDriveUrl(null);
+            e.setDriveMessage(limit(attendu ? ex.getMessage()
+                    : "Erreur inattendue : " + ex.getClass().getSimpleName(), 2000));
+            if (attendu) {
+                log.warn("Dépôt BigQuery « {} » sur le drive : {}", q.getLibelle(), ex.getMessage());
+            } else {
+                log.error("Dépôt BigQuery « {} » sur le drive : {}", q.getLibelle(), ex.getMessage(), ex);
+            }
+        }
     }
 
     /** Ne garde que les derniers fichiers d'une requête (les lignes d'historique restent). */
@@ -388,7 +510,9 @@ public class BigQueryReconciliationService {
                 if (e.getFileName() != null && Files.isRegularFile(queryFolder(q.getId()).resolve(e.getFileName()))) {
                     out.add(new ReadyExtract(e.getId(), q.getId(), q.getLibelle(), e.getFileName(), e.getDateParam(),
                             e.getRowCount() == null ? 0 : e.getRowCount(), e.getFileBytes(),
-                            e.getEndedAt() != null ? e.getEndedAt() : e.getStartedAt(), e.getDeclencheur()));
+                            e.getEndedAt() != null ? e.getEndedAt() : e.getStartedAt(), e.getDeclencheur(),
+                            q.getDriveOngletId() != null, e.getDriveStatus(), e.getDriveChemin(), e.getDriveUrl(),
+                            e.getDriveMessage()));
                     break;
                 }
             }
@@ -557,9 +681,11 @@ public class BigQueryReconciliationService {
             LocalDate veille = LocalDate.now().minusDays(1);
             for (BigQueryQueryEntity q : queryRepository.findByEnabledTrueOrderByIdAsc()) {
                 BigQueryExtractEntity e = extract(ctx, q, veille, BigQueryExtractEntity.DECLENCHEUR_AUTO, "job planifié");
-                log.info("Préparation BigQuery (entreprise {}) « {} » du {} : {} ({} lignes){}", entrepriseId,
+                log.info("Préparation BigQuery (entreprise {}) « {} » du {} : {} ({} lignes){}{}", entrepriseId,
                         q.getLibelle(), veille, e.getStatus(), e.getRowCount(),
-                        e.getMessage() != null ? " — " + e.getMessage() : "");
+                        e.getMessage() != null ? " — " + e.getMessage() : "",
+                        e.getDriveStatus() == null ? "" : " ; drive : " + e.getDriveStatus()
+                                + (e.getDriveMessage() != null ? " (" + e.getDriveMessage() + ")" : ""));
             }
         } finally {
             running.remove(entrepriseId);

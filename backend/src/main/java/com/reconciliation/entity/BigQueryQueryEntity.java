@@ -45,6 +45,26 @@ public class BigQueryQueryEntity {
     @Column(name = "enabled", nullable = false)
     private Boolean enabled = true;
 
+    /** Onglet « Modèles transaction » où déposer le résultat sur le drive (null = pas de dépôt). */
+    @Column(name = "drive_onglet_id")
+    private Long driveOngletId;
+
+    /** Pays du dossier de dépôt (vide = fichier global, rangé sous l'environnement). */
+    @Column(name = "drive_pays", length = 50)
+    private String drivePays;
+
+    /** Environnement du dossier de dépôt (BET, HT…), facultatif. */
+    @Column(name = "drive_env", length = 50)
+    private String driveEnv;
+
+    /** Service du dossier de dépôt (onglet partenaire, ex. AIRTELGA). */
+    @Column(name = "drive_service", length = 100)
+    private String driveService;
+
+    /** Dépôt automatique sur le drive après chaque extraction réussie. */
+    @Column(name = "drive_auto", nullable = false)
+    private Boolean driveAuto = false;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

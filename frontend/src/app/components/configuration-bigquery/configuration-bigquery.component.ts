@@ -5,6 +5,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, finalize, takeUntil } from 'rxjs';
 import {
   BigQueryConfig,
+  BigQueryDriveDestination,
   BigQueryDryRun,
   BigQueryExtract,
   BigQueryQuery,
@@ -18,7 +19,9 @@ import { PopupService } from '../../services/popup.service';
  *
  * <p>Compte de service Google (clé JSON), projet, heures de préparation automatique des
  * extractions de la veille, sous-dossier des fichiers partenaires et requêtes dont le résultat
- * sert de fichier BO dans le Lanceur (réconciliation magique).</p>
+ * sert de fichier BO dans le Lanceur (réconciliation magique). Comme pour la synchronisation
+ * SharePoint, une requête peut déposer son résultat sur le drive (onglet « Modèles transaction ») ;
+ * chaque extraction se télécharge ou se (re)dépose sur le drive depuis l'historique.</p>
  */
 @Component({
   selector: 'app-configuration-bigquery',
@@ -43,6 +46,8 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
   };
 
   queries: BigQueryQuery[] = [];
+  /** Onglets « Modèles transaction » de la synchronisation SharePoint. */
+  destinations: BigQueryDriveDestination[] = [];
   history: BigQueryExtract[] = [];
   editing: (BigQueryQueryRequest & { id: number | null }) | null = null;
 
@@ -97,6 +102,13 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
     });
     this.loadQueries();
     this.loadHistory();
+    this.service.driveDestinations().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.destinations = list || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { /* destinations drive facultatives */ }
+    });
   }
 
   private applyConfig(cfg: BigQueryConfig): void {
@@ -208,12 +220,40 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
       libelle: '',
       sqlText: 'SELECT *\nFROM `projet.dataset.transactions`\nWHERE DATE(date_transaction) = @date',
       boFilePrefix: 'TRXBO',
-      enabled: true
+      enabled: true,
+      driveOngletId: null,
+      drivePays: null,
+      driveEnv: null,
+      driveService: null,
+      driveAuto: true
     };
   }
 
   editQuery(q: BigQueryQuery): void {
-    this.editing = { id: q.id, libelle: q.libelle, sqlText: q.sqlText, boFilePrefix: q.boFilePrefix, enabled: q.enabled };
+    this.editing = {
+      id: q.id, libelle: q.libelle, sqlText: q.sqlText, boFilePrefix: q.boFilePrefix, enabled: q.enabled,
+      driveOngletId: q.driveOngletId ?? null,
+      drivePays: q.drivePays ?? null,
+      driveEnv: q.driveEnv ?? null,
+      driveService: q.driveService ?? null,
+      driveAuto: q.driveOngletId != null ? !!q.driveAuto : true
+    };
+  }
+
+  destination(id: number | null | undefined): BigQueryDriveDestination | undefined {
+    return id == null ? undefined : this.destinations.find(d => d.id === id);
+  }
+
+  /** L'onglet choisi range des fichiers partenaires (pays et service obligatoires). */
+  get editingPartenaire(): boolean {
+    return this.destination(this.editing?.driveOngletId)?.roleFichiers === 'PARTENAIRE';
+  }
+
+  /** Destination drive d'une requête, pour le tableau : onglet › pays › service › environnement. */
+  driveLabel(q: BigQueryQuery): string | null {
+    if (q.driveOngletId == null) return null;
+    const d = this.destination(q.driveOngletId);
+    return [d?.libelle || '#' + q.driveOngletId, q.drivePays, q.driveService, q.driveEnv].filter(Boolean).join(' › ');
   }
 
   cancelEdit(): void {
@@ -222,7 +262,14 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
 
   saveQuery(): void {
     if (!this.editing) return;
-    const { id, ...req } = this.editing;
+    const { id, ...form } = this.editing;
+    const clean = (v: string | null) => (v || '').trim() || null;
+    const req: BigQueryQueryRequest = {
+      ...form,
+      drivePays: clean(form.drivePays),
+      driveEnv: clean(form.driveEnv),
+      driveService: this.editingPartenaire ? clean(form.driveService) : null
+    };
     this.savingQuery = true;
     const call = id == null ? this.service.createQuery(req) : this.service.updateQuery(id, req);
     call.pipe(takeUntil(this.destroy$), finalize(() => {
@@ -258,6 +305,72 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
       next: res => this.dryRunResult = { ...res, libelle: q.libelle },
       error: err => this.popupService.showError(this.errorMessage(err))
     });
+  }
+
+  /** Exécute la requête maintenant pour la date choisie (récupération des données, dépôt drive si prévu). */
+  extractNow(q: BigQueryQuery): void {
+    this.busy = 'run-' + q.id;
+    this.service.configExtractNow(q.id, this.dryRunDate || null).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.loadHistory();
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: e => this.reportExtract(e),
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  private reportExtract(e: BigQueryExtract): void {
+    if (e.status !== 'OK') {
+      this.popupService.showError(e.message || this.t('extractFailed'));
+    } else if (e.driveStatus === 'ERREUR') {
+      this.popupService.showWarning(this.t('extractDriveKo', { rows: e.rowCount, message: e.driveMessage || '' }));
+    } else if (e.driveStatus === 'OK') {
+      this.popupService.showSuccess(this.t('extractDriveOk', { rows: e.rowCount, path: e.driveChemin || '' }));
+    } else {
+      this.popupService.showSuccess(e.message || this.t('extractOk', { rows: e.rowCount, file: e.fileName }));
+    }
+  }
+
+  /** Télécharge les données d'une extraction (CSV « ; »). */
+  downloadExtract(h: BigQueryExtract): void {
+    if (!h.fileName) return;
+    this.busy = 'dl-' + h.id;
+    this.service.configExtractFile(h.id).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = h.fileName || 'extraction.csv';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => this.popupService.showError(this.t('downloadFailed'))
+    });
+  }
+
+  /** Dépose (ou redépose) une extraction réussie sur le drive. */
+  depositExtract(h: BigQueryExtract): void {
+    this.busy = 'drive-' + h.id;
+    this.service.configDepositExtract(h.id).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.loadHistory();
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: e => e.driveStatus === 'OK'
+        ? this.popupService.showSuccess(this.t('driveDone', { path: e.driveChemin || '' }))
+        : this.popupService.showError(e.driveMessage || this.t('errUnknown')),
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  /** L'extraction peut être déposée : réussie, avec lignes, et sa requête a une destination drive. */
+  canDeposit(h: BigQueryExtract): boolean {
+    const q = this.queries.find(x => x.id === h.queryId);
+    return h.status === 'OK' && !!h.fileName && !!q && q.driveOngletId != null;
   }
 
   formatBytes(bytes: number | null | undefined): string {
