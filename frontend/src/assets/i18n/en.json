@@ -8941,7 +8941,7 @@
         "kept": "Kept",
         "rejected": "Rejected",
         "folderTitle": "Folder and model",
-        "folderHint": "Expected tree in the site: OPGU1 folder › one sub-folder per country (SN, GA, CM…) › month sub-folder › Excel file carrying today's date. Today's files are processed by the model then loaded into bank operations.",
+        "folderHint": "Expected tree in the site: OPGU1 folder › one sub-folder per country (SN, GA, CM…) › month sub-folder › Excel or CSV file carrying today's date. Today's files are processed by the model then loaded into bank operations.",
         "folderUrl": "Site link (or folder link)",
         "folderUrlHint": "The same link as for OP tracking is enough (site page): the folder is then looked up by name in the site libraries. A direct folder link or a sharing link also works.",
         "filePattern": "Name also contains (optional)",

@@ -8941,7 +8941,7 @@
         "kept": "Retenues",
         "rejected": "Rejetées",
         "folderTitle": "Dossier et modèle",
-        "folderHint": "Arborescence attendue dans le site : dossier OPGU1 › un sous-dossier par pays (SN, GA, CM…) › sous-dossier du mois › fichier Excel portant la date du jour. Les fichiers du jour sont traités par le modèle puis chargés dans les opérations bancaires.",
+        "folderHint": "Arborescence attendue dans le site : dossier OPGU1 › un sous-dossier par pays (SN, GA, CM…) › sous-dossier du mois › fichier Excel ou CSV portant la date du jour (ex. 04122026.xls, 04122026.csv). Les fichiers du jour sont traités par le modèle puis chargés dans les opérations bancaires.",
         "folderUrl": "Lien du site (ou du dossier)",
         "folderUrlHint": "Le même lien que pour Suivi OP suffit (page du site) : le dossier est alors cherché par son nom dans les bibliothèques du site. Un lien direct vers le dossier ou un lien de partage fonctionne aussi.",
         "filePattern": "Le nom contient aussi (facultatif)",

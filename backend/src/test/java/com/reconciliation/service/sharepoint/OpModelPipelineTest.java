@@ -274,4 +274,25 @@ class OpModelPipelineTest {
                 .containsExactly("SN", "SN", "GA", "GA", "GA", "CI");
         wb.close();
     }
+
+    @Test
+    void fichierCsvExportOpgu1() {
+        String csv = "ID Opération;Type Opération;Montant;Statut;Num bordereau;Date opération;groupe de réseau\r\n"
+                + "2939947207;APPROVISIONNEMENT_DISTRIBUTEUR;500;OK;EN0013-041226APR1;2026-12-04 21:50:48.0;SN\r\n"
+                + "2939838064;COMPENSE;-5,000,000;OK;null;2026-12-04 18:35:09.0;SN\r\n"
+                + "\r\n"
+                + "2939855402;APPROVISIONNEMENT_DISTRIBUTEUR;\"5,000,000\";OK;\"APS;ML\";2026-12-04 19:18:42.0;ML\r\n";
+        // Export Windows (ISO-8859-1 / Windows-1252)
+        byte[] latin = csv.getBytes(java.nio.charset.Charset.forName("windows-1252"));
+        OpModelPipeline.Table t = OpModelPipeline.readCsv(latin, List.of("Type Opération", "Statut", "groupe de réseau"));
+        assertThat(t.headers()).contains("Type Opération", "groupe de réseau");
+        assertThat(t.rows()).hasSize(3);
+        assertThat(t.rows()).extracting(r -> r.get("groupe de réseau")).containsExactly("SN", "SN", "ML");
+        assertThat(t.rows().get(2).get("Num bordereau")).isEqualTo("APS;ML");
+        // UTF-8 avec BOM, séparateur virgule
+        byte[] utf8 = "﻿Statut,Montant\nOK,12\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        OpModelPipeline.Table u = OpModelPipeline.readCsv(utf8, List.of("Statut"));
+        assertThat(u.headers()).containsExactly("Statut", "Montant");
+        assertThat(u.rows()).hasSize(1);
+    }
 }

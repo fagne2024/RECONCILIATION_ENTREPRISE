@@ -1312,7 +1312,7 @@ public class SharepointOpGu1Service {
             }
             List<GraphClient.DriveChild> workbooks = candidates.stream()
                     .filter(f -> f.folder() ? dossiersDates && fenetre.stream().anyMatch(d -> SharepointLink.nameHasDay(f.name(), d))
-                            : (SharepointLink.isWorkbook(f.name()) || (ctx.transaction() && isCsv(f.name()))))
+                            : (SharepointLink.isWorkbook(f.name()) || (accepteCsv(ctx) && isCsv(f.name()))))
                     .filter(f -> pattern == null || SharepointLink.normalize(f.name()).contains(SharepointLink.normalize(pattern)))
                     .sorted(Comparator.comparing(GraphClient.DriveChild::name, String.CASE_INSENSITIVE_ORDER))
                     .toList();
@@ -1368,7 +1368,7 @@ public class SharepointOpGu1Service {
                         + String.join(", ", otherFolders.subList(0, Math.min(10, otherFolders.size())))
                         + (otherFolders.size() > 10 ? "…" : "") + ")";
             return new CountryReport(unit.libelle(), code, today.toString(), STATUS_AUCUN_FICHIER, List.of(),
-                    "Aucun fichier " + (ctx.transaction() ? "Excel ou CSV" : "Excel")
+                    "Aucun fichier " + (accepteCsv(ctx) ? "Excel ou CSV" : "Excel")
                             + (dossiersDates ? " ni dossier" : "") + " daté du " + today + (pattern == null ? "" : " contenant « " + pattern + " »")
                             + where + "." + fichiersVus(candidates), missing);
         }
@@ -1442,8 +1442,11 @@ public class SharepointOpGu1Service {
             // le fichier OPGU1 global porte une feuille par pays (seule la première était chargée).
             OpModelPipeline.Table table = taches.garde(null, () -> {
                 java.nio.file.Path tmp = graph.downloadToTemp(ctx.creds(), file.asFile());
-                try (ClasseurLeger classeur = ClasseurLeger.ouvrir(tmp, noms -> noms)) {
-                    return OpModelPipeline.readAllSheets(classeur.classeur(), ctx.expected());
+                try {
+                    if (isCsv(file.name())) return OpModelPipeline.readCsv(Files.readAllBytes(tmp), ctx.expected());
+                    try (ClasseurLeger classeur = ClasseurLeger.ouvrir(tmp, noms -> noms)) {
+                        return OpModelPipeline.readAllSheets(classeur.classeur(), ctx.expected());
+                    }
                 } finally {
                     GraphClient.deleteQuietly(tmp);
                 }
@@ -1838,6 +1841,14 @@ public class SharepointOpGu1Service {
             out.append('\n');
         }
         return out.toString();
+    }
+
+    /**
+     * Fichiers CSV retenus en plus des classeurs : groupe transaction et onglets d'opérations (ex. OP GU1 :
+     * 04122026.csv à côté de 04122026.xls). Les relevés restent lus depuis les classeurs Excel.
+     */
+    private static boolean accepteCsv(Context ctx) {
+        return ctx.transaction() || !isReleves(ctx.config());
     }
 
     private static boolean isCsv(String name) {

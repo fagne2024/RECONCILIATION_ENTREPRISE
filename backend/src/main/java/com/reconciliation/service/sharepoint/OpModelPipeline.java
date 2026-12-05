@@ -113,6 +113,115 @@ public final class OpModelPipeline {
         return new Table(headers, rows);
     }
 
+    /**
+     * Lit un fichier CSV (ex. 04122026.csv à côté du 04122026.xls). Encodage UTF-8 (BOM accepté),
+     * sinon Windows-1252 / ISO-8859-1 ; séparateur de la ligne d'en-tête : « ; », sinon tabulation,
+     * sinon « , » (guillemets doubles respectés). La ligne d'en-tête est choisie comme pour un classeur :
+     * parmi les 20 premières, celle qui contient le plus de colonnes attendues. Valeurs gardées en texte
+     * (montants et dates sont interprétés à l'import).
+     */
+    public static Table readCsv(byte[] bytes, Collection<String> expectedColumns) {
+        String text = decode(bytes);
+        if (text.startsWith("﻿")) text = text.substring(1);
+        String[] lines = text.split("\r\n|\n|\r", -1);
+        Set<String> expected = expectedKeys(expectedColumns);
+        int headerRow = -1;
+        int firstNonEmpty = -1;
+        int best = 0;
+        char sep = ';';
+        for (int r = 0; r < lines.length && r < 20; r++) {
+            if (lines[r].isBlank()) continue;
+            char s = separator(lines[r]);
+            List<String> cols = splitCsv(lines[r], s);
+            long filled = cols.stream().filter(c -> !c.isBlank()).count();
+            if (filled >= 2 && firstNonEmpty < 0) {
+                firstNonEmpty = r;
+                sep = s;
+            }
+            int hits = 0;
+            for (String c : cols) if (expected.contains(headerKey(c.trim()))) hits++;
+            if (hits > best) {
+                best = hits;
+                headerRow = r;
+                sep = s;
+            }
+        }
+        if (headerRow < 0) headerRow = firstNonEmpty;
+        if (headerRow < 0) return new Table(List.of(), List.of());
+
+        List<String> raw = splitCsv(lines[headerRow], sep);
+        Map<Integer, String> names = new LinkedHashMap<>();
+        Set<String> used = new HashSet<>();
+        for (int i = 0; i < raw.size(); i++) {
+            String name = raw.get(i).trim();
+            if (name.isEmpty()) continue;
+            String unique = name;
+            for (int n = 2; !used.add(unique); n++) unique = name + " (" + n + ")";
+            names.put(i, unique);
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (int r = headerRow + 1; r < lines.length; r++) {
+            if (lines[r].isBlank()) continue;
+            List<String> values = splitCsv(lines[r], sep);
+            Map<String, Object> row = new LinkedHashMap<>();
+            boolean any = false;
+            for (Map.Entry<Integer, String> col : names.entrySet()) {
+                String v = col.getKey() < values.size() ? values.get(col.getKey()).trim() : "";
+                if (!v.isEmpty()) any = true;
+                row.put(col.getValue(), v);
+            }
+            if (any) rows.add(row);
+        }
+        return new Table(new ArrayList<>(names.values()), rows);
+    }
+
+    private static String decode(byte[] bytes) {
+        try {
+            return java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return new String(bytes, java.nio.charset.Charset.forName("windows-1252"));
+        }
+    }
+
+    private static char separator(String line) {
+        return line.indexOf(';') >= 0 ? ';' : line.indexOf('\t') >= 0 ? '\t' : ',';
+    }
+
+    /** Découpe une ligne CSV ; un champ entre guillemets peut contenir le séparateur ("" = guillemet). */
+    static List<String> splitCsv(String line, char sep) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (quoted) {
+                if (ch == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        cur.append('"');
+                        i++;
+                    } else {
+                        quoted = false;
+                    }
+                } else {
+                    cur.append(ch);
+                }
+            } else if (ch == '"' && cur.toString().isBlank()) {
+                cur.setLength(0);
+                quoted = true;
+            } else if (ch == sep) {
+                out.add(cur.toString());
+                cur.setLength(0);
+            } else {
+                cur.append(ch);
+            }
+        }
+        out.add(cur.toString());
+        return out;
+    }
+
     private static Set<String> expectedKeys(Collection<String> expectedColumns) {
         Set<String> expected = new HashSet<>();
         expectedColumns.forEach(c -> expected.add(headerKey(c)));
