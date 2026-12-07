@@ -221,6 +221,34 @@ export class CorbeilleComponent implements OnInit, OnDestroy {
     this.restaurer(Array.from(this.selection));
   }
 
+  /** Suppression définitive (irréversible) des lignes, ou de tout le type ({@code tout}). */
+  async supprimerDefinitivement(ids: number[], tout = false): Promise<void> {
+    if (!this.typeActif || this.restauration || (!tout && ids.length === 0)) return;
+    const type = this.libelleType(this.typeActif.code);
+    const message = tout
+      ? this.translate.instant('TRASH.purgeAllMessage', { count: this.typeActif.nombre, type })
+      : this.translate.instant('TRASH.purgeMessage', { count: ids.length, type });
+    const confirme = await this.popup.showConfirmDialog(message, this.translate.instant('TRASH.purgeTitle'));
+    if (!confirme) return;
+    this.restauration = true;
+    this.corbeille.supprimerDefinitivement(this.typeActif.code, tout ? [] : ids, tout).subscribe({
+      next: res => {
+        this.restauration = false;
+        this.popup.showSuccess(this.translate.instant('TRASH.purged', { count: res.supprimees }));
+        this.chargerResume();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.restauration = false;
+        this.popup.showError(err?.error?.message || this.translate.instant('TRASH.purgeError'));
+        this.chargerResume();
+      }
+    });
+  }
+
+  supprimerSelection(): void {
+    this.supprimerDefinitivement(Array.from(this.selection));
+  }
+
   libelleGroupe(groupe: CorbeilleGroupe): string {
     return this.traduire(`TRASH.groups.${groupe}`, groupe);
   }

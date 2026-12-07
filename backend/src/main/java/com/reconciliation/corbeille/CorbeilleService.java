@@ -54,6 +54,11 @@ public class CorbeilleService {
     public record PageCorbeille(String type, List<String> colonnes, long total, int page, int taille,
                                 List<LigneSupprimee> lignes) {}
 
+    /** Suppression définitive refusée : d'autres données référencent encore la ligne. */
+    public static class ConflitSuppressionException extends RuntimeException {
+        public ConflitSuppressionException(String message) { super(message); }
+    }
+
     /** Restauration refusée : une ligne active porte déjà la même clé métier. */
     public static class ConflitRestaurationException extends RuntimeException {
         public ConflitRestaurationException(String message) { super(message); }
@@ -193,6 +198,98 @@ public class CorbeilleService {
             }
         }
         return restaurees;
+    }
+
+    /**
+     * Supprime définitivement des lignes de la corbeille (DELETE physique, irréversible). Seules les
+     * lignes déjà supprimées ({@code supprime = 1}) de l'entreprise courante sont concernées. Arbre
+     * (nœuds SOP / guides) : les sous-nœuds supprimés partent avec le nœud, du plus profond au plus haut.
+     * Tout ou rien : si une autre donnée référence encore une ligne (clé étrangère), rien n'est supprimé.
+     *
+     * @param ids  lignes demandées ; ignoré si {@code tout}
+     * @param tout toutes les lignes supprimées de ce type (« Vider »)
+     * @return nombre de lignes supprimées définitivement
+     */
+    @Transactional
+    public int supprimerDefinitivement(CorbeilleType type, List<Long> ids, boolean tout, String auteur) {
+        Long entrepriseId = entrepriseCourante();
+        List<Long> cibles;
+        if (tout) {
+            cibles = jdbcTemplate.queryForList(
+                    "SELECT id FROM `" + type.table() + "` WHERE entreprise_id = ? AND supprime = 1",
+                    Long.class, entrepriseId);
+        } else {
+            Set<Long> demandes = ids == null ? new LinkedHashSet<>() : new LinkedHashSet<>(ids);
+            demandes.remove(null);
+            if (demandes.isEmpty()) {
+                throw new IllegalArgumentException("Aucune ligne à supprimer.");
+            }
+            if (demandes.size() > RESTAURATION_MAX) {
+                throw new IllegalArgumentException("Au plus " + RESTAURATION_MAX + " lignes par suppression.");
+            }
+            cibles = new ArrayList<>(demandes);
+        }
+        if (cibles.isEmpty()) return 0;
+
+        int supprimees;
+        try {
+            supprimees = type.colonneParent() != null
+                    ? supprimerArbre(type, cibles, entrepriseId)
+                    : supprimerParLots(type, cibles, entrepriseId);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new ConflitSuppressionException(
+                    "Suppression définitive impossible : d'autres données utilisent encore "
+                            + (cibles.size() > 1 ? "une de ces lignes" : "cette ligne")
+                            + " (ex. opérations rattachées à un compte, utilisateurs d'un profil)."
+                            + " Supprimez-les d'abord ou laissez la ligne dans la corbeille.");
+        }
+        if (supprimees > 0) {
+            log.info("Corbeille : {} ligne(s) de {} supprimée(s) définitivement par {} (entreprise {}{})",
+                    supprimees, type.code(), auteur, entrepriseId, tout ? ", corbeille vidée" : "");
+        }
+        return supprimees;
+    }
+
+    private int supprimerParLots(CorbeilleType type, List<Long> ids, Long entrepriseId) {
+        int supprimees = 0;
+        for (int i = 0; i < ids.size(); i += 500) {
+            List<Long> lot = ids.subList(i, Math.min(i + 500, ids.size()));
+            String marques = lot.stream().map(x -> "?").collect(Collectors.joining(", "));
+            List<Object> params = new ArrayList<>(lot);
+            params.add(entrepriseId);
+            supprimees += jdbcTemplate.update(
+                    "DELETE FROM `" + type.table() + "` WHERE id IN (" + marques + ") AND entreprise_id = ? AND supprime = 1",
+                    params.toArray());
+        }
+        return supprimees;
+    }
+
+    /** Arbre : chaque nœud après ses sous-nœuds supprimés (la clé étrangère parent_id l'exige). */
+    private int supprimerArbre(CorbeilleType type, List<Long> ids, Long entrepriseId) {
+        List<Long> ordre = new ArrayList<>();
+        Set<Long> vus = new HashSet<>();
+        for (Long id : ids) {
+            descendantsDabord(type, id, entrepriseId, vus, ordre);
+        }
+        int supprimees = 0;
+        for (Long id : ordre) {
+            supprimees += jdbcTemplate.update(
+                    "DELETE FROM `" + type.table() + "` WHERE id = ? AND entreprise_id = ? AND supprime = 1",
+                    id, entrepriseId);
+        }
+        return supprimees;
+    }
+
+    private void descendantsDabord(CorbeilleType type, Long id, Long entrepriseId, Set<Long> vus, List<Long> ordre) {
+        if (!vus.add(id)) return;
+        List<Long> enfants = jdbcTemplate.queryForList(
+                "SELECT id FROM `" + type.table() + "` WHERE `" + type.colonneParent() + "` = ?"
+                        + " AND entreprise_id = ? AND supprime = 1",
+                Long.class, id, entrepriseId);
+        for (Long enfant : enfants) {
+            descendantsDabord(type, enfant, entrepriseId, vus, ordre);
+        }
+        ordre.add(id);
     }
 
     private void verifierUnicite(CorbeilleType type, Map<String, Object> ligne, Long entrepriseId) {

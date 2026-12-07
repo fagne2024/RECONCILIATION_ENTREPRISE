@@ -29,6 +29,9 @@ public class CorbeilleController {
 
     public record RestaurationRequest(List<Long> ids) {}
 
+    /** {@code ids} : lignes à supprimer définitivement ; {@code tout} : vider ce type de la corbeille. */
+    public record SuppressionDefinitiveRequest(List<Long> ids, Boolean tout) {}
+
     @GetMapping
     public List<CorbeilleService.TypeResume> resume() {
         return corbeilleService.resume();
@@ -60,6 +63,31 @@ public class CorbeilleController {
             }
             return ResponseEntity.ok(Map.of("restaurees", restaurees));
         } catch (CorbeilleService.ConflitRestaurationException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    /** Suppression définitive (irréversible) de lignes de la corbeille. */
+    @PostMapping("/{type}/supprimer-definitivement")
+    public ResponseEntity<?> supprimerDefinitivement(@PathVariable String type,
+                                                     @RequestBody SuppressionDefinitiveRequest request,
+                                                     java.security.Principal principal) {
+        Optional<CorbeilleType> corbeilleType = CorbeilleType.parCode(type);
+        if (corbeilleType.isEmpty()) {
+            return typeInconnu(type);
+        }
+        boolean tout = request != null && Boolean.TRUE.equals(request.tout());
+        try {
+            int supprimees = corbeilleService.supprimerDefinitivement(corbeilleType.get(),
+                    request == null ? null : request.ids(), tout, principal == null ? null : principal.getName());
+            if (supprimees == 0) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("message", "Aucune ligne supprimée correspondante : elle a peut-être déjà été restaurée ou supprimée."));
+            }
+            return ResponseEntity.ok(Map.of("supprimees", supprimees));
+        } catch (CorbeilleService.ConflitSuppressionException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

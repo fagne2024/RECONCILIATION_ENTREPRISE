@@ -48,6 +48,18 @@
           <i class="fas" [ngClass]="restauration ? 'fa-spinner fa-spin' : 'fa-undo'" aria-hidden="true"></i>
           {{ 'TRASH.restoreSelection' | translate: { count: selection.size } }}
         </button>
+        <button type="button" class="ds-btn ds-btn--danger"
+                [disabled]="selection.size === 0 || restauration"
+                (click)="supprimerSelection()">
+          <i class="fas fa-trash-alt" aria-hidden="true"></i>
+          {{ 'TRASH.purgeSelection' | translate: { count: selection.size } }}
+        </button>
+        <button type="button" class="ds-btn ds-btn--secondary"
+                [disabled]="!typeActif.nombre || restauration"
+                (click)="supprimerDefinitivement([], true)">
+          <i class="fas fa-dumpster" aria-hidden="true"></i>
+          {{ 'TRASH.purgeAll' | translate }}
+        </button>
       </div>
 
       <p class="aide">{{ 'TRASH.restoreHint' | translate }}</p>
@@ -84,6 +96,11 @@
                         [disabled]="restauration" (click)="restaurer([l.id])">
                   <i class="fas fa-undo" aria-hidden="true"></i>
                   {{ 'TRASH.restore' | translate }}
+                </button>
+                <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm btn-purge"
+                        [disabled]="restauration" (click)="supprimerDefinitivement([l.id])"
+                        [title]="'TRASH.purge' | translate" [attr.aria-label]="'TRASH.purge' | translate">
+                  <i class="fas fa-trash-alt" aria-hidden="true"></i>
                 </button>
               </td>
             </tr>

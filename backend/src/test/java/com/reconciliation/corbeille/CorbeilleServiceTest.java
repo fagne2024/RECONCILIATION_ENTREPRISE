@@ -192,4 +192,62 @@ class CorbeilleServiceTest {
         assertThatThrownBy(() -> service.restaurer(CorbeilleType.OPERATION, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    // --- Suppression définitive -------------------------------------------------
+
+    private long nombre(String table) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Long.class);
+    }
+
+    @Test
+    void supprimeDefinitivementSeulementLesLignesDeLaCorbeilleDeLEntreprise() {
+        operation(1, ENTREPRISE, true, null, "2026-12-01 10:00:00");
+        operation(2, ENTREPRISE, false, null, "2026-12-01 10:00:00");      // active : intouchable
+        operation(3, AUTRE_ENTREPRISE, true, null, "2026-12-01 10:00:00"); // autre entreprise
+
+        int n = service.supprimerDefinitivement(CorbeilleType.OPERATION, List.of(1L, 2L, 3L), false, "admin");
+
+        assertThat(n).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT id FROM operation ORDER BY id", Long.class)).containsExactly(2L, 3L);
+    }
+
+    @Test
+    void viderSupprimeToutLeTypeDeLEntreprise() {
+        operation(1, ENTREPRISE, true, null, "2026-12-01 10:00:00");
+        operation(2, ENTREPRISE, true, null, "2026-12-01 10:00:00");
+        operation(3, ENTREPRISE, false, null, "2026-12-01 10:00:00");
+        operation(4, AUTRE_ENTREPRISE, true, null, "2026-12-01 10:00:00");
+
+        assertThat(service.supprimerDefinitivement(CorbeilleType.OPERATION, null, true, "admin")).isEqualTo(2);
+        assertThat(jdbc.queryForList("SELECT id FROM operation ORDER BY id", Long.class)).containsExactly(3L, 4L);
+    }
+
+    @Test
+    void arbreSupprimeLesSousNoeudsDAbord() {
+        jdbc.execute("ALTER TABLE sop_node ADD CONSTRAINT fk_parent FOREIGN KEY (parent_id) REFERENCES sop_node (id)");
+        noeud(1, null, true);
+        noeud(2, 1L, true);
+        noeud(3, 2L, true);
+
+        assertThat(service.supprimerDefinitivement(CorbeilleType.SOP_NOEUD, List.of(1L), false, "admin")).isEqualTo(3);
+        assertThat(nombre("sop_node")).isZero();
+    }
+
+    @Test
+    void refuseToutSiUneLigneEstEncoreReferencee() {
+        jdbc.execute("ALTER TABLE operation ADD CONSTRAINT fk_compte FOREIGN KEY (compte_id) REFERENCES compte (id)");
+        compte(10, ENTREPRISE, true, "C-10");
+        compte(11, ENTREPRISE, true, "C-11");
+        operation(1, ENTREPRISE, false, 10L, "2026-12-01 10:00:00");
+
+        assertThatThrownBy(() -> service.supprimerDefinitivement(CorbeilleType.COMPTE, List.of(11L, 10L), false, "admin"))
+                .isInstanceOf(CorbeilleService.ConflitSuppressionException.class)
+                .hasMessageContaining("d'autres données utilisent encore");
+    }
+
+    @Test
+    void refuseUneDemandeVide() {
+        assertThatThrownBy(() -> service.supprimerDefinitivement(CorbeilleType.OPERATION, List.of(), false, "admin"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

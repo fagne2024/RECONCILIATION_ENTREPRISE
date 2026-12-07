@@ -149,6 +149,11 @@
 .col-action {
   width: 1%;
   text-align: right;
+  white-space: nowrap;
+}
+
+.btn-purge {
+  margin-left: var(--space-1);
 }
 
 .nowrap {

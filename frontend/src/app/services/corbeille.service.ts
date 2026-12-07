@@ -52,4 +52,10 @@ export class CorbeilleService {
   restaurer(type: string, ids: number[]): Observable<{ restaurees: number }> {
     return this.http.post<{ restaurees: number }>(`${this.apiUrl}/${encodeURIComponent(type)}/restaurer`, { ids });
   }
+
+  /** Supprime définitivement (irréversible) les lignes, ou tout le type si {@code tout}. */
+  supprimerDefinitivement(type: string, ids: number[], tout = false): Observable<{ supprimees: number }> {
+    return this.http.post<{ supprimees: number }>(
+      `${this.apiUrl}/${encodeURIComponent(type)}/supprimer-definitivement`, { ids, tout });
+  }
 }
