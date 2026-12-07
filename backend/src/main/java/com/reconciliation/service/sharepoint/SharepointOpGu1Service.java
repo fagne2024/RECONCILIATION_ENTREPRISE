@@ -1730,7 +1730,7 @@ public class SharepointOpGu1Service {
                 continue;
             }
             erreurs.addAll(r.erreurs());
-            for (Listed l : r.listes()) {
+            for (Listed l : duJour(r.listes(), date)) {
                 if (!isPartenaire(c) && PAYS_GLOBAL.equals(l.unit().code())) {
                     globaux.add(new GlobalListe(c, l, r.racine()));
                     continue;
@@ -1755,6 +1755,14 @@ public class SharepointOpGu1Service {
             }
         }
         return new DriveListing(date.toString(), code, bo, partners, erreurs);
+    }
+
+    /**
+     * Fichiers de la date demandée seulement. Le listage reprend la logique de synchronisation, qui
+     * cherche aussi la veille (J-1) : sans ce filtre, le Lanceur proposait les fichiers de deux dates.
+     */
+    static List<Listed> duJour(List<Listed> listes, LocalDate date) {
+        return listes.stream().filter(l -> date.equals(l.jour())).toList();
     }
 
     /** Fichier BO global listé, en attente des pays où le proposer. */
