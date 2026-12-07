@@ -83,6 +83,13 @@ class BanquePaysScopeServiceTest {
     }
 
     @Test
+    void citchEstRameneACi() {
+        assertThat(BanquePaysScopeService.codePays("CITCH", REF)).isEqualTo("CI");
+        assertThat(BanquePaysScopeService.allowedCodes(java.util.List.of("CI"), REF)).contains("CI");
+        assertThat(BanquePaysScopeService.paysReleve("CITCH", null, REF)).isEqualTo("CI");
+    }
+
+    @Test
     void paysReleve_colonnePaysPuisSuffixeDeLaBanque() {
         assertThat(BanquePaysScopeService.paysReleve("ML", "ECOBANK SN", REF)).isEqualTo("ML");
         assertThat(BanquePaysScopeService.paysReleve("Mali", null, REF)).isEqualTo("ML");

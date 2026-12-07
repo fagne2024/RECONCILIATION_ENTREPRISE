@@ -131,7 +131,8 @@ public class PaysFilterService {
             return false;
         }
         
-        return allowedPays.contains(paysCode);
+        // CITCH = CI (Côte d'Ivoire)
+        return com.reconciliation.util.PaysAlias.contient(allowedPays, paysCode);
     }
     
     /**

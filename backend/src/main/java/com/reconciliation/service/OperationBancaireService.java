@@ -60,7 +60,7 @@ public class OperationBancaireService {
                     return new ArrayList<>();
                 } else {
                     // Filtrer par pays autorisés
-                    operations = operationBancaireRepository.findByPaysInOrderByDateOperationDesc(allowedPays);
+                    operations = operationBancaireRepository.findByPaysInOrderByDateOperationDesc(com.reconciliation.util.PaysAlias.avecAlias(allowedPays));
                 }
             } else {
                 // Pas de username, retourner toutes les opérations (comportement par défaut)
@@ -98,7 +98,14 @@ public class OperationBancaireService {
                 }
             }
             
-            return operationBancaireRepository.findByPaysOrderByDateOperationDesc(pays).stream()
+            // CI et CITCH désignent le même pays : les deux valeurs sont cherchées.
+            List<OperationBancaireEntity> operations = new ArrayList<>();
+            for (String valeur : com.reconciliation.util.PaysAlias.avecAlias(List.of(pays))) {
+                operations.addAll(operationBancaireRepository.findByPaysOrderByDateOperationDesc(valeur));
+            }
+            operations.sort(java.util.Comparator.comparing(OperationBancaireEntity::getDateOperation,
+                    java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+            return operations.stream()
                     .map(this::convertToModel)
                     .collect(Collectors.toList());
         } catch (Exception e) {
@@ -129,7 +136,7 @@ public class OperationBancaireService {
                     List<OperationBancaireEntity> allByAgence = operationBancaireRepository.findByAgenceOrderByDateOperationDesc(agence);
                     final List<String> finalAllowedPays = allowedPays;
                     operations = allByAgence.stream()
-                        .filter(op -> op.getPays() != null && finalAllowedPays.contains(op.getPays()))
+                        .filter(op -> com.reconciliation.util.PaysAlias.contient(finalAllowedPays, op.getPays()))
                         .collect(Collectors.toList());
                 }
             } else {
@@ -167,7 +174,7 @@ public class OperationBancaireService {
                     List<OperationBancaireEntity> allByStatut = operationBancaireRepository.findByStatutOrderByDateOperationDesc(statut);
                     final List<String> finalAllowedPays = allowedPays;
                     operations = allByStatut.stream()
-                        .filter(op -> op.getPays() != null && finalAllowedPays.contains(op.getPays()))
+                        .filter(op -> com.reconciliation.util.PaysAlias.contient(finalAllowedPays, op.getPays()))
                         .collect(Collectors.toList());
                 }
             } else {
@@ -205,7 +212,7 @@ public class OperationBancaireService {
                     List<OperationBancaireEntity> allByDate = operationBancaireRepository.findByDateOperationBetween(dateDebut, dateFin);
                     final List<String> finalAllowedPays = allowedPays;
                     operations = allByDate.stream()
-                        .filter(op -> op.getPays() != null && finalAllowedPays.contains(op.getPays()))
+                        .filter(op -> com.reconciliation.util.PaysAlias.contient(finalAllowedPays, op.getPays()))
                         .collect(Collectors.toList());
                 }
             } else {
@@ -259,7 +266,7 @@ public class OperationBancaireService {
                     .filter(op -> {
                         if (op.getPays() == null) return false;
                         // Vérifier si le pays de l'opération est dans la liste autorisée
-                        return finalAllowedPays.contains(op.getPays());
+                        return com.reconciliation.util.PaysAlias.contient(finalAllowedPays, op.getPays());
                     })
                     .collect(Collectors.toList());
             }
@@ -565,7 +572,7 @@ public class OperationBancaireService {
                     // Filtrer uniquement les pays autorisés
                     List<String> allPays = operationBancaireRepository.findDistinctPays();
                     return allPays.stream()
-                        .filter(allowedPays::contains)
+                        .filter(p -> com.reconciliation.util.PaysAlias.contient(allowedPays, p))
                         .collect(Collectors.toList());
                 }
             }
@@ -620,6 +627,7 @@ public class OperationBancaireService {
                 .map(v -> v.trim().toUpperCase(java.util.Locale.ROOT))
                 .distinct()
                 .collect(Collectors.toList());
+        values = com.reconciliation.util.PaysAlias.avecAlias(values);
         if (values.isEmpty()) {
             return new ArrayList<>();
         }

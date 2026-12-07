@@ -192,7 +192,8 @@ public class BanquePaysScopeService {
     static String codePays(String valeur, Map<String, String> codeParNom) {
         if (valeur == null || valeur.isBlank()) return null;
         String n = normalize(valeur);
-        return codeParNom.getOrDefault(n, n);
+        // CITCH = CI (Côte d'Ivoire)
+        return com.reconciliation.util.PaysAlias.canonique(codeParNom.getOrDefault(n, n));
     }
 
     static Set<String> allowedCodes(Collection<String> allowedPays, Map<String, String> codeParNom) {
