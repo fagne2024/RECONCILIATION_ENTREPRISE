@@ -11,6 +11,7 @@ import {
   PartnerConditionalKeysService
 } from './partner-conditional-keys.service';
 import { ReconciliationResponse } from '../models/reconciliation-response.model';
+import { COLONNE_COMPARAISON_MONTANT } from '../models/reconciliation-request.model';
 import { bruteForceReconciliationKeyMatch } from '../utils/reconciliation-key.util';
 import { AutoDiscoveryReconciliationService, ReconciliationPlan, ColumnProfile } from './auto-discovery-reconciliation.service';
 import { I18nService } from './i18n/i18n.service';
@@ -732,7 +733,8 @@ export class MagicReconciliationService {
       partnerFileContent: partnerData,
       boKeyColumn,
       partnerKeyColumn,
-      comparisonColumns: [{ boColumn: boKeyColumn, partnerColumn: partnerKeyColumn }],
+      // Clé trouvée + montant différent => écart (incohérence)
+      comparisonColumns: [{ boColumn: COLONNE_COMPARAISON_MONTANT, partnerColumn: COLONNE_COMPARAISON_MONTANT }],
       boColumnFilters: []
     };
     const response = await firstValueFrom(

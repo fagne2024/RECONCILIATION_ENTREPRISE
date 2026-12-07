@@ -1,3 +1,10 @@
+/**
+ * Colonne de comparaison « virtuelle » : le backend compare les montants résolus des deux fichiers
+ * (Montant, Débit/Crédit ou MontantCI/MontantCO), en valeur absolue avec une tolérance de 0,01.
+ * Une clé trouvée avec un montant différent sort en écart (incohérence).
+ */
+export const COLONNE_COMPARAISON_MONTANT = '__MONTANT__';
+
 export interface ReconciliationRequest {
     boFileContent: Record<string, string>[];
     partnerFileContent: Record<string, string>[];

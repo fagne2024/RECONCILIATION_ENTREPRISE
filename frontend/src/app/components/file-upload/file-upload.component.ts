@@ -73,6 +73,7 @@ import {
     templateCoverage
 } from '../../utils/model-column-normalization.util';
 import { ModelNormalizationService } from '../../services/model-normalization.service';
+import { COLONNE_COMPARAISON_MONTANT } from '../../models/reconciliation-request.model';
 import { discoverReconciliationKeyColumns } from '../../utils/reconciliation-key.util';
 import {
     ClientVolumeCheckResult,
@@ -10406,11 +10407,11 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     }
                 }
 
-                // Configurer les colonnes de comparaison
+                // Comparaison des montants : clé trouvée + montant différent => écart (incohérence)
                 const comparisonColumns = [{
-                    boColumn: boKeyColumn,
-                    partnerColumn: partnerKeyColumn
-            }];
+                    boColumn: COLONNE_COMPARAISON_MONTANT,
+                    partnerColumn: COLONNE_COMPARAISON_MONTANT
+                }];
 
                 
                 // 🔍 VÉRIFICATION CRITIQUE: Vérifier que les colonnes existent dans les données

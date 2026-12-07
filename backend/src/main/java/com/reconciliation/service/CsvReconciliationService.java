@@ -5,6 +5,8 @@ import com.reconciliation.dto.ReconciliationRequest;
 import com.reconciliation.dto.ReconciliationResponse;
 import com.reconciliation.model.ReconciliationProgress;
 import com.reconciliation.util.AmountComparator;
+import com.reconciliation.util.MontantResolver;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -57,6 +59,9 @@ implements DisposableBean {
     private final ColumnProcessingService columnProcessingService;
     private final ReconciliationProgressService progressService;
     private static final int BATCH_SIZE = 10000;
+    private static final BigDecimal TOLERANCE_MONTANT = new BigDecimal("0.01");
+    /** Colonne ajoutée aux lignes BO en écart : détail de l'incohérence (clé trouvée, valeurs différentes). */
+    static final String COLONNE_DETAIL_ECART = "Détail écart";
     // Types d'opérations OPPART et libellés de commentaires : surchargeables par modèle
     // via reconciliation_logic.parameters.trxboOppart (voir TrxboOppartConfig)
     // Nombre d'opérations partenaire attendu par défaut pour la logique SPECIAL_RATIO (TRXBO/OPPART)
@@ -947,7 +952,7 @@ implements DisposableBean {
                 } else {
                     // Groupe consommé mais non concordant : la ligne BO est un écart et les lignes
                     // partenaire sont remises en tête de liste pour apparaître en « uniquement partenaire ».
-                    response.getMismatches().add(boRecord);
+                    response.getMismatches().add(annoterEcart(boRecord, differences));
                     partnersForKey.addAll(0, group);
                 }
             } else {
@@ -1019,22 +1024,135 @@ implements DisposableBean {
             List<ColumnComparison> comparisonColumns) {
 
         List<ReconciliationResponse.Difference> differences = new ArrayList<>();
-        for (Map<String, String> partnerRecord : partnerGroup) {
-            for (ColumnComparison comparison : comparisonColumns) {
-                String boValue = boRecord.get(comparison.getBoColumn());
-                String partnerValue = partnerRecord.get(comparison.getPartnerColumn());
-                if (!AmountComparator.valuesMatch(boValue, partnerValue)) {
-                    ReconciliationResponse.Difference difference = new ReconciliationResponse.Difference();
-                    difference.setBoColumn(comparison.getBoColumn());
-                    difference.setPartnerColumn(comparison.getPartnerColumn());
-                    difference.setBoValue(boValue);
-                    difference.setPartnerValue(partnerValue);
-                    difference.setDifferent(true);
-                    differences.add(difference);
+        for (ColumnComparison comparison : comparisonColumns) {
+            if (MontantResolver.isColonneMontant(comparison.getBoColumn())) {
+                ReconciliationResponse.Difference d = compareMontantGroupe(boRecord, partnerGroup);
+                if (d != null) {
+                    differences.add(d);
+                }
+                continue;
+            }
+            for (Map<String, String> partnerRecord : partnerGroup) {
+                ReconciliationResponse.Difference d = compareColonne(boRecord, partnerRecord, comparison);
+                if (d != null) {
+                    differences.add(d);
                 }
             }
         }
         return differences;
+    }
+
+    /** Compare une ligne BO et une ligne partenaire sur toutes les colonnes de comparaison. */
+    private List<ReconciliationResponse.Difference> compareLignes(
+            Map<String, String> boRecord,
+            Map<String, String> partnerRecord,
+            List<ColumnComparison> comparisonColumns) {
+        List<ReconciliationResponse.Difference> differences = new ArrayList<>();
+        for (ColumnComparison comparison : comparisonColumns) {
+            ReconciliationResponse.Difference d = compareColonne(boRecord, partnerRecord, comparison);
+            if (d != null) {
+                differences.add(d);
+            }
+        }
+        return differences;
+    }
+
+    /**
+     * Compare une colonne ; la colonne virtuelle {@link MontantResolver#COLONNE_MONTANT} compare les
+     * montants résolus (Montant, Débit/Crédit, MontantCI/MontantCO). Si un côté n'a pas de montant
+     * exploitable, la comparaison est ignorée.
+     * @return la différence, ou {@code null} si les valeurs concordent
+     */
+    private ReconciliationResponse.Difference compareColonne(
+            Map<String, String> boRecord,
+            Map<String, String> partnerRecord,
+            ColumnComparison comparison) {
+        if (MontantResolver.isColonneMontant(comparison.getBoColumn())) {
+            BigDecimal bo = MontantResolver.resolve(boRecord);
+            BigDecimal partenaire = MontantResolver.resolve(partnerRecord);
+            if (bo == null || partenaire == null || montantsEgaux(bo, partenaire)) {
+                return null;
+            }
+            return differenceMontant(bo, partenaire);
+        }
+        String boValue = boRecord.get(comparison.getBoColumn());
+        String partnerValue = partnerRecord.get(comparison.getPartnerColumn());
+        if (AmountComparator.valuesMatch(boValue, partnerValue)) {
+            return null;
+        }
+        ReconciliationResponse.Difference difference = new ReconciliationResponse.Difference();
+        difference.setBoColumn(comparison.getBoColumn());
+        difference.setPartnerColumn(comparison.getPartnerColumn());
+        difference.setBoValue(boValue);
+        difference.setPartnerValue(partnerValue);
+        difference.setDifferent(true);
+        return difference;
+    }
+
+    /**
+     * Ratio 1-N : le montant BO concorde s'il est égal à la somme des montants du groupe
+     * (opération éclatée) ou à l'un d'eux (ex. montant principal + ligne de frais).
+     */
+    private ReconciliationResponse.Difference compareMontantGroupe(
+            Map<String, String> boRecord,
+            List<Map<String, String>> partnerGroup) {
+        BigDecimal bo = MontantResolver.resolve(boRecord);
+        if (bo == null) {
+            return null;
+        }
+        BigDecimal somme = BigDecimal.ZERO;
+        boolean auMoinsUn = false;
+        for (Map<String, String> partnerRecord : partnerGroup) {
+            BigDecimal p = MontantResolver.resolve(partnerRecord);
+            if (p == null) {
+                continue;
+            }
+            auMoinsUn = true;
+            if (montantsEgaux(bo, p)) {
+                return null;
+            }
+            somme = somme.add(p);
+        }
+        if (!auMoinsUn || montantsEgaux(bo, somme)) {
+            return null;
+        }
+        return differenceMontant(bo, somme);
+    }
+
+    private static boolean montantsEgaux(BigDecimal a, BigDecimal b) {
+        return a.subtract(b).abs().compareTo(TOLERANCE_MONTANT) <= 0;
+    }
+
+    private static ReconciliationResponse.Difference differenceMontant(BigDecimal bo, BigDecimal partenaire) {
+        ReconciliationResponse.Difference difference = new ReconciliationResponse.Difference();
+        difference.setBoColumn("Montant");
+        difference.setPartnerColumn("Montant");
+        difference.setBoValue(bo.stripTrailingZeros().toPlainString());
+        difference.setPartnerValue(partenaire.stripTrailingZeros().toPlainString());
+        difference.setDifferent(true);
+        return difference;
+    }
+
+    /**
+     * Copie de la ligne BO en écart avec le détail de l'incohérence (colonne {@link #COLONNE_DETAIL_ECART}),
+     * pour distinguer à l'écran « clé trouvée, valeurs différentes » de « absent chez le partenaire ».
+     */
+    private static Map<String, String> annoterEcart(Map<String, String> boRecord, List<ReconciliationResponse.Difference> differences) {
+        StringBuilder detail = new StringBuilder();
+        Set<String> dejaVus = new HashSet<>();
+        for (ReconciliationResponse.Difference d : differences) {
+            String ligne = d.getBoColumn() + " BO " + Objects.toString(d.getBoValue(), "")
+                    + " ≠ partenaire " + Objects.toString(d.getPartnerValue(), "");
+            if (dejaVus.add(ligne)) {
+                if (detail.length() > 0) {
+                    detail.append(" ; ");
+                }
+                detail.append(ligne);
+            }
+        }
+        Map<String, String> copie = new java.util.LinkedHashMap<>(boRecord);
+        copie.put(COLONNE_DETAIL_ECART, detail.toString());
+        return copie;
     }
 
     /**
@@ -1110,13 +1228,35 @@ implements DisposableBean {
                 ++processedCount;
                 continue;
             }
+            List<ColumnComparison> comparisonColumns = request.getComparisonColumns();
+            if (comparisonColumns == null) {
+                comparisonColumns = List.of();
+            }
             Map<String, String> partnerRecord = null;
+            List<ReconciliationResponse.Difference> differences = List.of();
             List<Map<String, String>> partnersForKey = partnerIndex.get(boKey);
             if (partnersForKey != null) {
-                List<Map<String, String>> list = partnersForKey;
-                synchronized (list) {
-                    if (!partnersForKey.isEmpty()) {
-                        partnerRecord = partnersForKey.remove(0);
+                synchronized (partnersForKey) {
+                    // Clés en double : on privilégie la première ligne partenaire concordante,
+                    // sinon la première ligne (écart) qui reste disponible côté partenaire.
+                    int retenu = -1;
+                    for (int idx = 0; idx < partnersForKey.size(); idx++) {
+                        List<ReconciliationResponse.Difference> diffs = compareLignes(boRecord, partnersForKey.get(idx), comparisonColumns);
+                        if (diffs.isEmpty()) {
+                            retenu = idx;
+                            differences = diffs;
+                            break;
+                        }
+                        if (retenu < 0) {
+                            retenu = idx;
+                            differences = diffs;
+                        }
+                    }
+                    if (retenu >= 0) {
+                        partnerRecord = partnersForKey.get(retenu);
+                        if (differences.isEmpty()) {
+                            partnersForKey.remove(retenu);
+                        }
                     }
                 }
             }
@@ -1125,38 +1265,17 @@ implements DisposableBean {
                 ++processedCount;
                 continue;
             }
-            ArrayList<ReconciliationResponse.Difference> differences = new ArrayList<ReconciliationResponse.Difference>();
-            boolean isMatch = true;
-            List<ColumnComparison> comparisonColumns = request.getComparisonColumns();
-            if (comparisonColumns == null) {
-                comparisonColumns = List.of();
-            }
-            for (ColumnComparison comparison : comparisonColumns) {
-                String partnerValue;
-                String boValue = boRecord.get(comparison.getBoColumn());
-                if (AmountComparator.valuesMatch(boValue, partnerValue = partnerRecord.get(comparison.getPartnerColumn()))) continue;
-                ReconciliationResponse.Difference difference = new ReconciliationResponse.Difference();
-                difference.setBoColumn(comparison.getBoColumn());
-                difference.setPartnerColumn(comparison.getPartnerColumn());
-                difference.setBoValue(boValue);
-                difference.setPartnerValue(partnerValue);
-                difference.setDifferent(true);
-                differences.add(difference);
-                isMatch = false;
-            }
-            if (isMatch) {
+            if (differences.isEmpty()) {
                 ReconciliationResponse.Match match = new ReconciliationResponse.Match();
                 match.setKey(boRecord.get(request.getBoKeyColumn()));
                 match.setBoData(boRecord);
                 match.setPartnerData(partnerRecord);
-                match.setDifferences(differences);
+                match.setDifferences(new ArrayList<>());
                 matches.add(match);
             } else {
-                mismatches.add(boRecord);
-                List<Map<String, String>> list = partnersForKey;
-                synchronized (list) {
-                    partnersForKey.add(0, partnerRecord);
-                }
+                // Clé trouvée mais valeurs incohérentes : écart BO, la ligne partenaire reste
+                // dans l'index et sortira en « uniquement partenaire » si rien d'autre ne la rapproche.
+                mismatches.add(annoterEcart(boRecord, differences));
             }
             ++processedCount;
         }
