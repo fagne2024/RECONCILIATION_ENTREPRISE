@@ -96,9 +96,9 @@ export class EcartBoComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     
     try {
-      const boOnly = this.response?.boOnly || [];
-      const allData = [...boOnly];
-      const total = boOnly.length;
+      // Écarts BO = clé trouvée avec valeurs différentes (mismatches) + sans correspondance (boOnly)
+      const allData = [...(this.response?.mismatches || []), ...(this.response?.boOnly || [])];
+      const total = allData.length;
       
       if (total === 0) {
         this.filteredBoOnly = [];

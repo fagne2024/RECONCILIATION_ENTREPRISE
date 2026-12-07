@@ -198,6 +198,7 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
     return [
       sessionId,
       this.response?.totalBoOnly ?? 0,
+      this.response?.totalMismatches ?? 0,
       this.appStateService.getSelectedMagicService(),
       this.appStateService.getSelectedMagicPartnerFile(),
       magicScopeSignature(this.appStateService.getEffectiveMagicDisplayScope())
@@ -208,19 +209,24 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
     const sessionId =
       this.response?.progressSessionId ||
       this.reconciliationService.getCurrentJobId();
-    const expectedTotal = this.response?.totalBoOnly ?? 0;
+    // Écarts BO = lignes sans correspondance (boOnly) + lignes dont la clé est trouvée mais
+    // les valeurs diffèrent (mismatches, ex. montant), comme le compteur de la page Résultats.
+    const expectedTotal = (this.response?.totalBoOnly ?? 0) + (this.response?.totalMismatches ?? 0);
     let boOnly = this.response?.boOnly || [];
+    let mismatches = this.response?.mismatches || [];
 
     if (
       sessionId &&
       (this.response?.resultsPaginated || expectedTotal > 0)
     ) {
+      const loaded = boOnly.length + mismatches.length;
       const needsServerLoad =
-        boOnly.length === 0 ||
-        (expectedTotal > 0 && boOnly.length !== expectedTotal);
+        loaded === 0 ||
+        (expectedTotal > 0 && loaded !== expectedTotal);
       if (needsServerLoad) {
         const ecarts = await this.reconciliationService.loadBoEcartsFromSession(sessionId);
         boOnly = ecarts.boOnly;
+        mismatches = ecarts.mismatches || [];
         if (this.response) {
           this.response = {
             ...this.response,
@@ -230,19 +236,21 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
         }
         this.reconciliationTabsService.setFilteredMismatches(ecarts.mismatches);
       }
-    } else if (boOnly.length === 0) {
+    } else if (boOnly.length === 0 && mismatches.length === 0) {
       const cached = this.reconciliationTabsService.getFilteredBoOnly();
       if (cached?.length) {
         boOnly = cached;
       }
     }
+    const ecartsBo = mismatches.length ? [...mismatches, ...boOnly] : boOnly;
 
     // Services cochés : les écarts de ces services, et eux seuls. La source est la réponse magique
     // complète (la liste reçue peut déjà être réduite au seul onglet actif).
     const scope = this.appStateService.getEffectiveMagicDisplayScope();
     if (scope.length) {
       const full = this.appStateService.getMagicFullResponse();
-      const source = full?.boOnly?.length ? full.boOnly : boOnly;
+      const fullEcarts = [...(full?.mismatches || []), ...(full?.boOnly || [])];
+      const source = fullEcarts.length ? fullEcarts : ecartsBo;
       this.magicServiceFilterLocked = describeMagicScope(scope);
       return filterRecordsByMagicScope(source, scope);
     }
@@ -254,13 +262,13 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
     });
 
     if (!ctx.service && !ctx.partnerFile) {
-      return boOnly;
+      return ecartsBo;
     }
 
     this.reconciliationTabsService.setMagicViewContext(ctx.service, ctx.partnerFile);
     this.magicServiceFilterLocked = ctx.service;
 
-    return partitionEcartRecords(boOnly, ctx);
+    return partitionEcartRecords(ecartsBo, ctx);
   }
 
   private loadBoOnly(forceReload = false): Promise<void> {
@@ -614,9 +622,6 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
   private getBoSelectionDataset(): Record<string, string>[] {
     if (this.filteredBoOnly && this.filteredBoOnly.length > 0) {
       return this.filteredBoOnly;
-    }
-    if (this.response?.boOnly && this.response.boOnly.length > 0) {
-      return this.response.boOnly;
     }
     const mismatches = this.response?.mismatches || [];
     const boOnly = this.response?.boOnly || [];
