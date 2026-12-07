@@ -28,6 +28,17 @@ public class ClientVolumeAlertRequest {
     private Integer minOccurrences;
     private Double minVolume;
 
+    /**
+     * Filtre par montant (facultatif) : numéros ayant utilisé ce montant, règle de seuils non appliquée.
+     * Nombre de transactions et volume total portant ce montant.
+     */
+    private Double amountFilter;
+    /** Fourchette de montants (bornes incluses), quand le filtre n'est pas un montant exact. */
+    private Double amountFilterMin;
+    private Double amountFilterMax;
+    private Integer amountFilterRows;
+    private Double amountFilterVolume;
+
     /** Nombre de lignes analysées et de numéros distincts (informatif). */
     private Integer analyzedRows;
     private Integer distinctPhones;

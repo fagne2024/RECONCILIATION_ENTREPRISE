@@ -315,7 +315,17 @@
 
             <!-- Étape 3 : résultats -->
             <ng-container *ngIf="clientVolumeStep === 'results' && clientVolumeResult">
-                <p class="client-volume-summary">
+                <p class="client-volume-summary" *ngIf="clientVolumeAmountUsage as usage">
+                    {{ 'FU.ClientVolume.AmountSummary' | translate: {
+                        amount: clientVolumeAmountLabel,
+                        count: usage.entries.length,
+                        tx: usage.matchedRows,
+                        volume: (usage.totalVolume | number:'1.0-2':'fr'),
+                        rows: usage.analyzedRows
+                    } }}
+                    <span class="client-volume-skipped">{{ 'FU.ClientVolume.AmountRuleOff' | translate }}</span>
+                </p>
+                <p class="client-volume-summary" *ngIf="!clientVolumeAmountUsage">
                     {{ 'FU.ClientVolume.Summary' | translate: {
                         count: clientVolumeResult.entries.length,
                         rows: clientVolumeResult.analyzedRows,
@@ -326,11 +336,40 @@
                     </span>
                 </p>
 
-                <div class="client-volume-empty" *ngIf="clientVolumeResult.entries.length === 0">
-                    <i class="fas fa-check-circle"></i> {{ 'FU.ClientVolume.NoMatch' | translate }}
-                </div>
-
-                <div class="client-volume-toolbar" *ngIf="clientVolumeResult.entries.length > 0">
+                <div class="client-volume-toolbar">
+                    <div class="client-volume-field client-volume-amount-filter" role="group"
+                         [attr.aria-label]="'FU.ClientVolume.FilterAmount' | translate">
+                        <span>{{ 'FU.ClientVolume.FilterAmount' | translate }}</span>
+                        <span class="client-volume-amount-input">
+                            <select class="ds-select" [ngModel]="clientVolumeAmountMode"
+                                    (ngModelChange)="setClientVolumeAmountMode($event)"
+                                    [attr.aria-label]="'FU.ClientVolume.AmountMode' | translate">
+                                <option value="exact">{{ 'FU.ClientVolume.AmountModeExact' | translate }}</option>
+                                <option value="range">{{ 'FU.ClientVolume.AmountModeRange' | translate }}</option>
+                            </select>
+                            <input *ngIf="clientVolumeAmountMode === 'exact'" type="text" class="ds-input" inputmode="decimal" autocomplete="off"
+                                   [(ngModel)]="clientVolumeAmountFilter"
+                                   (keyup.enter)="refreshClientVolumeView()" (change)="refreshClientVolumeView()"
+                                   [attr.aria-label]="'FU.ClientVolume.FilterAmount' | translate"
+                                   [placeholder]="'FU.ClientVolume.FilterAmountPlaceholder' | translate">
+                            <ng-container *ngIf="clientVolumeAmountMode === 'range'">
+                                <input type="text" class="ds-input" inputmode="decimal" autocomplete="off"
+                                       [(ngModel)]="clientVolumeAmountMin"
+                                       (keyup.enter)="refreshClientVolumeView()" (change)="refreshClientVolumeView()"
+                                       [attr.aria-label]="'FU.ClientVolume.AmountMin' | translate"
+                                       [placeholder]="'FU.ClientVolume.AmountMin' | translate">
+                                <input type="text" class="ds-input" inputmode="decimal" autocomplete="off"
+                                       [(ngModel)]="clientVolumeAmountMax"
+                                       (keyup.enter)="refreshClientVolumeView()" (change)="refreshClientVolumeView()"
+                                       [attr.aria-label]="'FU.ClientVolume.AmountMax' | translate"
+                                       [placeholder]="'FU.ClientVolume.AmountMax' | translate">
+                            </ng-container>
+                            <button type="button" class="ds-btn ds-btn--secondary" *ngIf="clientVolumeAmountFilterFilled"
+                                    (click)="clearClientVolumeAmountFilter()" [attr.aria-label]="'FU.ClientVolume.ClearAmount' | translate">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </span>
+                    </div>
                     <label class="client-volume-field" *ngIf="clientVolumeAvailableServices.length > 0">
                         <span>{{ 'FU.ClientVolume.FilterService' | translate }}</span>
                         <select class="ds-select" [(ngModel)]="clientVolumeServiceFilter" (ngModelChange)="refreshClientVolumeView()">
@@ -354,12 +393,19 @@
                             <option value="desc">{{ 'FU.ClientVolume.Desc' | translate }}</option>
                         </select>
                     </label>
-                    <span class="client-volume-count" *ngIf="clientVolumeServiceFilter">
+                    <span class="client-volume-count" *ngIf="clientVolumeServiceFilter && !clientVolumeAmountUsage">
                         {{ 'FU.ClientVolume.Filtered' | translate: { shown: clientVolumeView.length, total: clientVolumeResult.entries.length, rows: clientVolumeServiceRows } }}
                     </span>
                 </div>
 
-                <div class="client-volume-table-wrapper" *ngIf="clientVolumeResult.entries.length > 0">
+                <div class="client-volume-empty" *ngIf="clientVolumeView.length === 0">
+                    <i class="fas fa-check-circle"></i>
+                    {{ clientVolumeAmountUsage
+                        ? ('FU.ClientVolume.AmountNoMatch' | translate: { amount: clientVolumeAmountLabel })
+                        : ('FU.ClientVolume.NoMatch' | translate) }}
+                </div>
+
+                <div class="client-volume-table-wrapper" *ngIf="clientVolumeView.length > 0">
                     <table class="client-volume-table">
                         <thead>
                             <tr>

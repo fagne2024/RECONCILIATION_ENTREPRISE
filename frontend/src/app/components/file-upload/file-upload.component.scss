@@ -2456,6 +2456,20 @@
             font-size: 0.85rem;
         }
 
+        .client-volume-amount-input {
+            display: flex;
+            gap: var(--space-1);
+
+            .ds-input {
+                min-width: 120px;
+                width: 130px;
+            }
+
+            .ds-select {
+                width: auto;
+            }
+        }
+
         .client-volume-count {
             color: var(--color-text-muted);
             font-size: 0.85rem;

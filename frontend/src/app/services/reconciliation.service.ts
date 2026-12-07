@@ -21,6 +21,13 @@ export interface ClientVolumeAlertPayload {
     amountColumn?: string;
     minOccurrences: number;
     minVolume: number;
+    /** Filtre par montant actif : montant recherché, transactions et volume correspondants. */
+    amountFilter?: number;
+    /** Fourchette de montants (bornes incluses), quand le filtre n'est pas un montant exact. */
+    amountFilterMin?: number;
+    amountFilterMax?: number;
+    amountFilterRows?: number;
+    amountFilterVolume?: number;
     analyzedRows?: number;
     distinctPhones?: number;
     entries: { phone: string; occurrences: number; volume: number; services: string[] }[];

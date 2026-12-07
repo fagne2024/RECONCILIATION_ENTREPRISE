@@ -1,12 +1,15 @@
 import {
     ClientVolumeEntry,
     collectEntryServices,
+    collectRowServices,
+    computeAmountUsage,
     computeClientVolumes,
     filterAndSortClientVolumes,
     guessAmountColumn,
     guessPhoneColumn,
     guessServiceColumn,
     normalizePhone,
+    parseAmountFilter,
     parseFlexibleAmount
 } from './client-volume-check.util';
 
@@ -130,5 +133,71 @@ describe('client-volume-check.util', () => {
         expect(guessAmountColumn(['MSISDN', 'Amount'])).toBe('Amount');
         expect(guessServiceColumn(['Date', 'Service', 'Montant'])).toBe('Service');
         expect(guessServiceColumn(['Date', 'Montant'])).toBe('');
+    });
+    describe('filtre par montant', () => {
+        it('lit le montant saisi, null si vide', () => {
+            expect(parseAmountFilter('5 000')).toBe(5000);
+            expect(parseAmountFilter('2500,5')).toBe(2500.5);
+            expect(parseAmountFilter('-1000')).toBe(1000);
+            expect(parseAmountFilter('')).toBeNull();
+            expect(parseAmountFilter('abc')).toBeNull();
+        });
+
+        it('liste tous les numéros ayant utilisé le montant, sans appliquer la règle', () => {
+            const rows = [
+                { tel: '1', montant: '5 000' },
+                { tel: '1', montant: '5000' },
+                { tel: '1', montant: '7000' },
+                { tel: '2', montant: '-5000' },
+                { tel: '3', montant: '5000,01' },
+                { tel: '', montant: '5000' }
+            ];
+            const res = computeAmountUsage(rows, 'tel', 'montant', 5000);
+            expect(res.entries).toEqual([
+                { phone: '1', occurrences: 2, volume: 10000, services: [] },
+                { phone: '2', occurrences: 1, volume: 5000, services: [] }
+            ]);
+            expect(res.matchedRows).toBe(3);
+            expect(res.totalVolume).toBe(15000);
+            expect(res.distinctPhones).toBe(3);
+            expect(res.skippedRows).toBe(1);
+            expect(res.analyzedRows).toBe(6);
+        });
+
+        it('se limite au service filtré et regroupe les services', () => {
+            const rows = [
+                { tel: '1', montant: '1000', service: 'CASHIN' },
+                { tel: '1', montant: '1000', service: 'PAIEMENT' },
+                { tel: '2', montant: '1000', service: 'PAIEMENT' }
+            ];
+            const all = computeAmountUsage(rows, 'tel', 'montant', 1000, 'service');
+            expect(all.entries[0]).toEqual({ phone: '1', occurrences: 2, volume: 2000, services: ['CASHIN', 'PAIEMENT'] });
+            const paiement = computeAmountUsage(rows, 'tel', 'montant', 1000, 'service', 'PAIEMENT');
+            expect(paiement.entries.map(e => [e.phone, e.occurrences])).toEqual([['1', 1], ['2', 1]]);
+            expect(paiement.analyzedRows).toBe(2);
+        });
+
+        it('filtre sur une fourchette de montants, bornes incluses', () => {
+            const rows = [
+                { tel: '1', montant: '999,99' },
+                { tel: '1', montant: '1000' },
+                { tel: '2', montant: '-3000' },
+                { tel: '2', montant: '5000' },
+                { tel: '3', montant: '5000,01' }
+            ];
+            const res = computeAmountUsage(rows, 'tel', 'montant', { min: 1000, max: 5000 });
+            expect(res.entries.map(e => [e.phone, e.occurrences, e.volume])).toEqual([['2', 2, 8000], ['1', 1, 1000]]);
+            expect(res.amount).toBeNull();
+            expect([res.min, res.max]).toEqual([1000, 5000]);
+            expect(res.matchedRows).toBe(3);
+            // bornes inversées remises dans l'ordre ; borne absente = non bornée
+            expect(computeAmountUsage(rows, 'tel', 'montant', { min: 5000, max: 1000 }).matchedRows).toBe(3);
+            expect(computeAmountUsage(rows, 'tel', 'montant', { min: 5000, max: null }).matchedRows).toBe(2);
+            expect(computeAmountUsage(rows, 'tel', 'montant', { min: null, max: 999.99 }).matchedRows).toBe(1);
+        });
+
+        it('collecte les services du fichier', () => {
+            expect(collectRowServices([{ s: 'b' }, { s: 'A' }, { s: '' }, { s: 'b' }], 's')).toEqual(['A', 'b']);
+        });
     });
 });

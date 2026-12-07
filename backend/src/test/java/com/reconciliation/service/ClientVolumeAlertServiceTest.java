@@ -80,6 +80,38 @@ class ClientVolumeAlertServiceTest {
     }
 
     @Test
+    void decritLeFiltreParMontantAuLieuDeLaRegle() {
+        ClientVolumeAlertRequest r = request();
+        r.setAmountFilter(5000d);
+        r.setAmountFilterRows(14);
+        r.setAmountFilterVolume(70000d);
+        r.getEntries().get(0).setOccurrences(3);
+        r.getEntries().get(0).setVolume(15000d);
+        String body = ClientVolumeAlertService.buildBody(r);
+
+        assertTrue(body.contains("Critère retenu : numéros ayant effectué au moins une transaction d'un montant de 5 000\n"));
+        assertTrue(body.contains("Transactions concernées : 14, pour un volume total de 70 000\n"));
+        assertTrue(body.contains("237690000000 : 3 transactions concernées, volume de 15 000"));
+        assertTrue(!body.contains("apparaissant plus de"));
+    }
+
+    @Test
+    void decritLaFourchetteDeMontants() {
+        ClientVolumeAlertRequest r = request();
+        r.setAmountFilterMin(5000d);
+        r.setAmountFilterMax(1000d);
+        assertTrue(ClientVolumeAlertService.buildBody(r)
+            .contains("d'un montant compris entre 1 000 et 5 000\n"));
+
+        r.setAmountFilterMax(null);
+        assertTrue(ClientVolumeAlertService.buildBody(r).contains("d'un montant d'au moins 5 000\n"));
+
+        r.setAmountFilterMin(null);
+        r.setAmountFilterMax(2000d);
+        assertTrue(ClientVolumeAlertService.buildBody(r).contains("d'un montant d'au plus 2 000\n"));
+    }
+
+    @Test
     void ciblePartenaireQuandLeFichierEstPartenaire() {
         ClientVolumeAlertRequest r = request();
         r.setSource("partner");

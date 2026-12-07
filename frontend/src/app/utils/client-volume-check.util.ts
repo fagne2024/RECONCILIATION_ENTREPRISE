@@ -196,3 +196,132 @@ export function filterAndSortClientVolumes(
     };
     return filtered.sort((a, b) => (compare(a, b) || (a.volume - b.volume)) * factor);
 }
+
+/** Fourchette de montants (bornes incluses, valeur absolue) ; une borne null = non bornée. */
+export interface AmountRange {
+    min: number | null;
+    max: number | null;
+}
+
+/** Résultat du filtre par montant : numéros ayant utilisé un montant (ou une fourchette) donné. */
+export interface ClientAmountUsageResult extends ClientVolumeCheckResult {
+    /** Montant exact recherché (valeur absolue), null en mode fourchette. */
+    amount: number | null;
+    /** Bornes de la fourchette (égales au montant en mode exact). */
+    min: number | null;
+    max: number | null;
+    /** Nombre de transactions portant ce montant. */
+    matchedRows: number;
+    /** Volume total de ces transactions. */
+    totalVolume: number;
+}
+
+/**
+ * Lit le montant saisi dans le filtre (« 5 000 », « 5000,50 »…). Retourne null si la saisie
+ * est vide ou inexploitable, pour distinguer « pas de filtre » d'un montant 0.
+ */
+export function parseAmountFilter(raw: unknown): number | null {
+    if (raw === null || raw === undefined || !/\d/.test(String(raw))) {
+        return null;
+    }
+    const value = Math.abs(parseFlexibleAmount(raw));
+    return isFinite(value) ? Math.round(value * 100) / 100 : null;
+}
+
+/**
+ * Filtre par montant : liste TOUS les numéros ayant au moins une transaction de ce montant,
+ * ou comprise dans la fourchette (bornes incluses), comparaison au centime près en valeur absolue,
+ * sans appliquer la règle de seuils.
+ * Pour chaque numéro : nombre de transactions de ce montant et volume correspondant.
+ * Avec `serviceColumn` + `onlyService`, seules les transactions de ce service sont retenues.
+ */
+export function computeAmountUsage(
+    rows: Record<string, unknown>[],
+    phoneColumn: string,
+    amountColumn: string,
+    amount: number | AmountRange,
+    serviceColumn?: string | null,
+    onlyService?: string | null
+): ClientAmountUsageResult {
+    const exact = typeof amount === 'number';
+    const toCents = (v: number | null) => (v === null ? null : Math.round(Math.abs(v) * 100));
+    let minCents = exact ? toCents(amount) : toCents(amount.min);
+    let maxCents = exact ? minCents : toCents(amount.max);
+    if (minCents !== null && maxCents !== null && minCents > maxCents) {
+        [minCents, maxCents] = [maxCents, minCents];
+    }
+    const byPhone = new Map<string, { occurrences: number; volume: number; services: Set<string> }>();
+    let analyzedRows = 0;
+    let skippedRows = 0;
+    let matchedRows = 0;
+    let totalVolume = 0;
+    const phones = new Set<string>();
+    const serviceFilter = serviceColumn && onlyService ? onlyService : null;
+
+    for (const row of rows || []) {
+        if (serviceFilter && String((row && row[serviceColumn!]) ?? '').trim() !== serviceFilter) {
+            continue;
+        }
+        analyzedRows++;
+        const phone = normalizePhone(row ? row[phoneColumn] : null);
+        if (!phone) {
+            skippedRows++;
+            continue;
+        }
+        phones.add(phone);
+        const value = Math.abs(parseFlexibleAmount(row[amountColumn]));
+        const cents = Math.round(value * 100);
+        if ((minCents !== null && cents < minCents) || (maxCents !== null && cents > maxCents)) {
+            continue;
+        }
+        matchedRows++;
+        totalVolume += value;
+        let acc = byPhone.get(phone);
+        if (acc) {
+            acc.occurrences++;
+            acc.volume += value;
+        } else {
+            acc = { occurrences: 1, volume: value, services: new Set<string>() };
+            byPhone.set(phone, acc);
+        }
+        if (serviceColumn) {
+            const service = String(row[serviceColumn] ?? '').trim();
+            if (service) {
+                acc.services.add(service);
+            }
+        }
+    }
+
+    const entries: ClientVolumeEntry[] = [];
+    byPhone.forEach((acc, phone) => entries.push({
+        phone,
+        occurrences: acc.occurrences,
+        volume: Math.round(acc.volume * 100) / 100,
+        services: Array.from(acc.services)
+    }));
+    entries.sort((a, b) => b.volume - a.volume || b.occurrences - a.occurrences);
+
+    return {
+        entries,
+        analyzedRows,
+        skippedRows,
+        distinctPhones: phones.size,
+        amount: exact && minCents !== null ? minCents / 100 : null,
+        min: minCents === null ? null : minCents / 100,
+        max: maxCents === null ? null : maxCents / 100,
+        matchedRows,
+        totalVolume: Math.round(totalVolume * 100) / 100
+    };
+}
+
+/** Services distincts présents dans le fichier (triés alphabétiquement), pour le filtre. */
+export function collectRowServices(rows: Record<string, unknown>[], serviceColumn: string): string[] {
+    const set = new Set<string>();
+    for (const row of rows || []) {
+        const service = String((row && row[serviceColumn]) ?? '').trim();
+        if (service) {
+            set.add(service);
+        }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+}

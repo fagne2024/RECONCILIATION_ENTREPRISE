@@ -76,12 +76,16 @@ import { ModelNormalizationService } from '../../services/model-normalization.se
 import { COLONNE_COMPARAISON_MONTANT } from '../../models/reconciliation-request.model';
 import { discoverReconciliationKeyColumns } from '../../utils/reconciliation-key.util';
 import {
+    AmountRange,
+    ClientAmountUsageResult,
     ClientVolumeCheckResult,
     ClientVolumeEntry,
     ClientVolumeSortKey,
     SortDirection,
-    collectEntryServices,
+    collectRowServices,
+    computeAmountUsage,
     filterAndSortClientVolumes,
+    parseAmountFilter,
     DEFAULT_CLIENT_VOLUME_CHECK_OPTIONS,
     computeClientVolumes,
     guessAmountColumn,
@@ -287,6 +291,14 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     clientVolumeServiceRows = 0;
     clientVolumeSortKey: ClientVolumeSortKey = 'volume';
     clientVolumeSortDir: SortDirection = 'desc';
+    /** Filtre par montant (saisie libre) : liste les numéros ayant utilisé ce montant, règle non appliquée. */
+    clientVolumeAmountFilter = '';
+    /** Montant exact ou fourchette (bornes min / max incluses, l'une ou l'autre facultative). */
+    clientVolumeAmountMode: 'exact' | 'range' = 'exact';
+    clientVolumeAmountMin = '';
+    clientVolumeAmountMax = '';
+    /** Résultat du filtre par montant, null quand aucun montant n'est saisi. */
+    clientVolumeAmountUsage: ClientAmountUsageResult | null = null;
     readonly clientVolumeRule = DEFAULT_CLIENT_VOLUME_CHECK_OPTIONS;
     /** Fichiers pour lesquels le popup a déjà été proposé (une seule proposition par fichier chargé). */
     private clientVolumePromptedFiles = new WeakSet<File>();
@@ -11077,10 +11089,14 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             this.clientVolumeRule,
             this.clientVolumeServiceColumn || null
         );
+        // Tous les services du fichier : le filtre par montant peut viser un service sans numéro listé par la règle.
         this.clientVolumeAvailableServices = this.clientVolumeServiceColumn
-            ? collectEntryServices(this.clientVolumeResult.entries)
+            ? collectRowServices(data, this.clientVolumeServiceColumn)
             : [];
         this.clientVolumeServiceFilter = '';
+        this.clientVolumeAmountFilter = '';
+        this.clientVolumeAmountMin = '';
+        this.clientVolumeAmountMax = '';
         this.clientVolumeSortKey = 'volume';
         this.clientVolumeSortDir = 'desc';
         this.refreshClientVolumeView();
@@ -11096,7 +11112,30 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         }
         let entries = this.clientVolumeResult.entries;
         this.clientVolumeServiceRows = 0;
-        if (this.clientVolumeServiceFilter && this.clientVolumeServiceColumn) {
+        this.clientVolumeAmountUsage = null;
+        let amount: number | AmountRange | null = null;
+        if (this.clientVolumeAmountMode === 'exact') {
+            amount = parseAmountFilter(this.clientVolumeAmountFilter);
+        } else {
+            const range = {
+                min: parseAmountFilter(this.clientVolumeAmountMin),
+                max: parseAmountFilter(this.clientVolumeAmountMax)
+            };
+            amount = range.min !== null || range.max !== null ? range : null;
+        }
+        if (amount !== null) {
+            // Filtre par montant : tous les numéros ayant utilisé ce montant (service filtré compris).
+            const data = this.clientVolumeTarget === 'bo' ? this._boData : this._partnerData;
+            this.clientVolumeAmountUsage = computeAmountUsage(
+                data,
+                this.clientVolumePhoneColumn,
+                this.clientVolumeAmountColumn,
+                amount,
+                this.clientVolumeServiceColumn || null,
+                this.clientVolumeServiceFilter || null
+            );
+            entries = this.clientVolumeAmountUsage.entries;
+        } else if (this.clientVolumeServiceFilter && this.clientVolumeServiceColumn) {
             // Filtre service : nombre de transactions, volume et règle recalculés sur ce service seul.
             const data = this.clientVolumeTarget === 'bo' ? this._boData : this._partnerData;
             const perService = computeClientVolumes(
@@ -11116,6 +11155,58 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             this.clientVolumeSortKey,
             this.clientVolumeSortDir
         );
+    }
+
+    clearClientVolumeAmountFilter(): void {
+        this.clientVolumeAmountFilter = '';
+        this.clientVolumeAmountMin = '';
+        this.clientVolumeAmountMax = '';
+        this.refreshClientVolumeView();
+    }
+
+    get clientVolumeAmountFilterFilled(): boolean {
+        return this.clientVolumeAmountMode === 'exact'
+            ? !!this.clientVolumeAmountFilter
+            : !!(this.clientVolumeAmountMin || this.clientVolumeAmountMax);
+    }
+
+    /** Changement exact / fourchette : la saisie de l'autre mode est oubliée. */
+    setClientVolumeAmountMode(mode: 'exact' | 'range'): void {
+        if (this.clientVolumeAmountMode !== mode) {
+            this.clientVolumeAmountMode = mode;
+            this.clearClientVolumeAmountFilter();
+        }
+    }
+
+    /** Libellé du filtre montant pour l'écran : « de 5 000 », « entre 1 000 et 5 000 », « d'au moins 1 000 »… */
+    get clientVolumeAmountLabel(): string {
+        const u = this.clientVolumeAmountUsage;
+        if (!u) {
+            return '';
+        }
+        const f = (v: number | null) => (v === null ? '' : FileUploadComponent.AMOUNT_FORMAT.format(v));
+        if (u.amount !== null) {
+            return I18nService.t('FU.ClientVolume.AmountExact', { amount: f(u.amount) });
+        }
+        if (u.min !== null && u.max !== null) {
+            return I18nService.t('FU.ClientVolume.AmountBetween', { min: f(u.min), max: f(u.max) });
+        }
+        return u.min !== null
+            ? I18nService.t('FU.ClientVolume.AmountAtLeast', { min: f(u.min) })
+            : I18nService.t('FU.ClientVolume.AmountAtMost', { max: f(u.max) });
+    }
+
+    private static readonly AMOUNT_FORMAT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+
+    /** Filtre montant en texte brut (export CSV, nom de fichier) : « 5000 », « 1000-5000 », « >=1000 », « <=5000 ». */
+    private clientVolumeAmountPlain(u: ClientAmountUsageResult): string {
+        if (u.amount !== null) {
+            return String(u.amount);
+        }
+        if (u.min !== null && u.max !== null) {
+            return `${u.min}-${u.max}`;
+        }
+        return u.min !== null ? `>=${u.min}` : `<=${u.max}`;
     }
 
     /** Clic sur un en-tête : même colonne = inverse le sens, nouvelle colonne = décroissant (texte : croissant). */
@@ -11147,11 +11238,13 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         if (!this.clientVolumeResult || this.clientVolumeView.length === 0) {
             return;
         }
+        const usage = this.clientVolumeAmountUsage;
         const withServices = !!this.clientVolumeServiceColumn;
         // Export de la vue affichée (filtre service et tri appliqués).
         const csv = Papa.unparse(this.clientVolumeView.map(e => {
             const line: Record<string, string | number> = {
                 [this.clientVolumePhoneColumn]: e.phone,
+                ...(usage ? { 'Montant filtré': this.clientVolumeAmountPlain(usage) } : {}),
                 'Nombre de transactions': e.occurrences,
                 [`Volume (${this.clientVolumeAmountColumn})`]: e.volume
             };
@@ -11164,9 +11257,14 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        const suffix = this.clientVolumeServiceFilter
+        let suffix = this.clientVolumeServiceFilter
             ? '_' + this.clientVolumeServiceFilter.replace(/[^\w-]+/g, '_')
             : '';
+        if (this.clientVolumeAmountUsage) {
+            const plain = this.clientVolumeAmountPlain(this.clientVolumeAmountUsage)
+                .replace('>=', 'min_').replace('<=', 'max_');
+            suffix += '_montant_' + plain.replace(/[^\w-]+/g, '_');
+        }
         a.download = `volume_par_client_${this.clientVolumeTarget === 'bo' ? 'BO' : 'partenaire'}${suffix}.csv`;
         a.click();
         URL.revokeObjectURL(url);
@@ -11226,7 +11324,16 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             amountColumn: this.clientVolumeAmountColumn,
             minOccurrences: this.clientVolumeRule.minOccurrences,
             minVolume: this.clientVolumeRule.minVolume,
-            analyzedRows: this.clientVolumeServiceFilter ? this.clientVolumeServiceRows : this.clientVolumeResult.analyzedRows,
+            amountFilter: this.clientVolumeAmountUsage?.amount ?? undefined,
+            amountFilterMin: this.clientVolumeAmountUsage && this.clientVolumeAmountUsage.amount === null
+                ? this.clientVolumeAmountUsage.min ?? undefined : undefined,
+            amountFilterMax: this.clientVolumeAmountUsage && this.clientVolumeAmountUsage.amount === null
+                ? this.clientVolumeAmountUsage.max ?? undefined : undefined,
+            amountFilterRows: this.clientVolumeAmountUsage?.matchedRows,
+            amountFilterVolume: this.clientVolumeAmountUsage?.totalVolume,
+            analyzedRows: this.clientVolumeAmountUsage
+                ? this.clientVolumeAmountUsage.analyzedRows
+                : (this.clientVolumeServiceFilter ? this.clientVolumeServiceRows : this.clientVolumeResult.analyzedRows),
             distinctPhones: this.clientVolumeServiceFilter ? undefined : this.clientVolumeResult.distinctPhones,
             // Vue affichée (filtre service et tri appliqués)
             entries: this.clientVolumeView.map(e => ({
@@ -11267,6 +11374,11 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         this.clientVolumeStep = null;
         this.clientVolumeResult = null;
         this.clientVolumeView = [];
+        this.clientVolumeAmountFilter = '';
+        this.clientVolumeAmountMin = '';
+        this.clientVolumeAmountMax = '';
+        this.clientVolumeAmountMode = 'exact';
+        this.clientVolumeAmountUsage = null;
         this.clientVolumeMailOpen = false;
         this.clientVolumeMailFeedback = null;
         // Proposer le fichier suivant éventuellement en attente (ex. partenaire après BO).

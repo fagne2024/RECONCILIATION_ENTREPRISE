@@ -104,7 +104,18 @@ public class ClientVolumeAlertService {
         if (r.getAnalyzedRows() != null) {
             b.append("Lignes analysées : ").append(fmt(nf, r.getAnalyzedRows())).append("\n");
         }
-        if (r.getMinOccurrences() != null && r.getMinVolume() != null) {
+        String amountCriterion = amountCriterion(r, nf);
+        if (amountCriterion != null) {
+            b.append("Critère retenu : numéros ayant effectué au moins une transaction d'un montant ")
+                .append(amountCriterion).append("\n");
+            if (r.getAmountFilterRows() != null) {
+                b.append("Transactions concernées : ").append(fmt(nf, r.getAmountFilterRows()));
+                if (r.getAmountFilterVolume() != null) {
+                    b.append(", pour un volume total de ").append(fmt(nf, r.getAmountFilterVolume()));
+                }
+                b.append("\n");
+            }
+        } else if (r.getMinOccurrences() != null && r.getMinVolume() != null) {
             b.append("Critère retenu : numéro apparaissant plus de ").append(r.getMinOccurrences())
                 .append(" fois, avec un volume cumulé d'au moins ").append(fmt(nf, r.getMinVolume())).append("\n");
         }
@@ -117,7 +128,7 @@ public class ClientVolumeAlertService {
             b.append(sanitize(e.getPhone())).append(" : ")
                 .append(e.getOccurrences() == null ? "?" : String.valueOf(occ))
                 .append(occ > 1 ? " transactions" : " transaction")
-                .append(", volume cumulé de ")
+                .append(amountCriterion != null ? " concernée" + (occ > 1 ? "s" : "") + ", volume de " : ", volume cumulé de ")
                 .append(e.getVolume() == null ? "?" : fmt(nf, e.getVolume()));
             // Sans filtre de service, les services utilisés par le numéro aident à situer l'activité.
             if (service.isEmpty() && e.getServices() != null) {
@@ -143,6 +154,25 @@ public class ClientVolumeAlertService {
         b.append("Merci d'avance pour votre aide.\n\n");
         b.append("Bien cordialement,\nL'équipe ReconciliApp");
         return b.toString();
+    }
+
+    /**
+     * Filtre par montant décrit en clair : « de 5 000 », « compris entre 1 000 et 5 000 »,
+     * « d'au moins 1 000 », « d'au plus 5 000 » ; null sans filtre par montant.
+     */
+    private static String amountCriterion(ClientVolumeAlertRequest r, NumberFormat nf) {
+        if (r.getAmountFilter() != null) {
+            return "de " + fmt(nf, r.getAmountFilter());
+        }
+        Double min = r.getAmountFilterMin();
+        Double max = r.getAmountFilterMax();
+        if (min != null && max != null) {
+            return "compris entre " + fmt(nf, Math.min(min, max)) + " et " + fmt(nf, Math.max(min, max));
+        }
+        if (min != null) {
+            return "d'au moins " + fmt(nf, min);
+        }
+        return max != null ? "d'au plus " + fmt(nf, max) : null;
     }
 
     private static boolean isPartner(String source) {
