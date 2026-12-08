@@ -26,6 +26,8 @@ export interface OperationCheckRow {
     idGlpi?: string;
     /** Code pays de l'opération (le backend ne renvoie que les pays visibles de l'utilisateur). */
     pays?: string | null;
+    /** Compensation client rapprochée : agence du suivi compense, reportée sur l'opération à la validation. */
+    agenceRecuperee?: string | null;
 }
 
 export interface OperationCheckResult {
@@ -185,8 +187,8 @@ export class OperationBancaireService {
     return this.http.get<OperationCheckResult>(`${this.apiUrl}/check`, { params });
   }
 
-  /** Validation des seules correspondances de compensation : banque et référence reportées. */
-  applyCheck(items: { operationId: number; banque?: string; reference?: string; idGlpi?: string }[]): Observable<{ updated: number }> {
+  /** Validation des seules correspondances de compensation : banque et référence reportées (et agence en compensation client). */
+  applyCheck(items: { operationId: number; banque?: string; reference?: string; idGlpi?: string; agence?: string | null }[]): Observable<{ updated: number }> {
     return this.http.post<{ updated: number }>(`${this.apiUrl}/check/apply`, items);
   }
 

@@ -5428,9 +5428,14 @@ export class BanqueComponent implements OnInit {
     return true;
   }
 
+  /** Agence d'une ligne du check : agence récupérée du suivi (compensation client), sinon celle de l'opération. */
+  checkAgence(row: OperationCheckRow): string {
+    return row.agenceRecuperee || row.agence;
+  }
+
   /** Lignes d'opérations du check après filtres agence / banque. */
   get checkFilteredRows(): OperationCheckRow[] {
-    return (this.checkPopup.result?.rows ?? []).filter(r => this.checkLigneVisible(r.agence, r.banque, r.pays));
+    return (this.checkPopup.result?.rows ?? []).filter(r => this.checkLigneVisible(this.checkAgence(r), r.banque, r.pays));
   }
 
   /** Lignes du suivi compense du check après filtres agence / banque. */
@@ -5459,7 +5464,7 @@ export class BanqueComponent implements OnInit {
       if (t && !m.has(t.toUpperCase())) m.set(t.toUpperCase(), t);
     };
     for (const row of r?.rows ?? []) {
-      add(pays, row.pays); add(agences, row.agence); add(banques, row.banque);
+      add(pays, row.pays); add(agences, this.checkAgence(row)); add(banques, row.banque);
       if (!(row.banque || '').trim()) sansBanque = true;
     }
     for (const s of r?.suiviRows ?? []) {
@@ -5530,7 +5535,8 @@ export class BanqueComponent implements OnInit {
   }
 
   validateCheckMatches(): void {
-    const items = this.checkMatchedRows.map(r => ({ operationId: r.operationId, banque: r.banque, reference: r.reference, idGlpi: r.idGlpi }));
+    const items = this.checkMatchedRows.map(r => ({ operationId: r.operationId, banque: r.banque, reference: r.reference, idGlpi: r.idGlpi,
+      agence: r.agenceRecuperee }));
     if (!items.length) return;
     this.checkPopup = { ...this.checkPopup, applying: true, message: '' };
     this.operationBancaireService.applyCheck(items).subscribe({

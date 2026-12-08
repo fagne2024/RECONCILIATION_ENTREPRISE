@@ -21,7 +21,11 @@ import java.util.*;
  * <ul>
  *   <li>Compensation : chaque opération est comparée aux suivis compense OP sur date, agence
  *       et montant. Une correspondance fournit la banque, la référence et l'ID GLPI (colonne
- *       ID ticket du suivi), qui pourront être reportés sur l'opération via {@link #apply(List)}.</li>
+ *       ID ticket du suivi), qui pourront être reportés sur l'opération via {@link #apply(List)}.
+ *       Compensation client (COMPENSATION_CLIENT) : l'agence de l'opération est souvent absente ou
+ *       différente du code agence du suivi ; une opération restée sans correspondance sur date + agence
+ *       + montant est rapprochée sur date + montant seuls, et l'agence du suivi est récupérée en plus
+ *       de la banque, de la référence et de l'ID GLPI.</li>
  *   <li>Autres types (approvisionnement, appro-distributeur…) : simple contrôle de
  *       correspondance avec le relevé bancaire (date et montant), sans validation.</li>
  * </ul>
@@ -42,10 +46,14 @@ public class OperationBancaireCheckService {
     @Autowired
     private com.reconciliation.repository.PaysRepository paysRepository;
 
-    /** {@code pays} : code pays de l'opération (nom ramené au code), null si inconnu. */
+    /**
+     * {@code pays} : code pays de l'opération (nom ramené au code), null si inconnu.
+     * {@code agenceRecuperee} : compensation client rapprochée, agence (ou service) de la ligne de
+     * suivi, à reporter sur l'opération ; null sinon.
+     */
     public record CheckRow(Long operationId, String dateOperation, String agence, Double montant,
                            String typeOperation, String status, String banque, String reference,
-                           String idGlpi, String pays) {}
+                           String idGlpi, String pays, String agenceRecuperee) {}
 
     /**
      * Ligne de suivi compense OP de la période. {@code status} : MATCH (rapprochée d'une opération
@@ -66,11 +74,18 @@ public class OperationBancaireCheckService {
     /** Résultat interne du matching compense : lignes d'opérations + lignes du suivi. */
     private record CompenseMatch(List<CheckRow> rows, List<SuiviRow> suiviRows) {}
 
-    public record ApplyItem(Long operationId, String banque, String reference, String idGlpi) {}
+    /** {@code agence} : agence récupérée du suivi (compensation client uniquement), sinon ignorée. */
+    public record ApplyItem(Long operationId, String banque, String reference, String idGlpi, String agence) {}
 
     /** Vrai pour les types de compensation (même règle de libellé que le frontend). */
     public static boolean isCompensation(String type) {
         return normalize(type).contains("COMPENS");
+    }
+
+    /** Vrai pour la compensation client (ex. COMPENSATION_CLIENT, Compense_client). */
+    public static boolean isCompensationClient(String type) {
+        String n = normalize(type);
+        return n.contains("COMPENS") && n.contains("CLIENT");
     }
 
     public CheckResult check(String type) {
@@ -224,25 +239,49 @@ public class OperationBancaireCheckService {
                 .thenComparing(SuiviCompenseOpEntity::getId, Comparator.nullsLast(Comparator.naturalOrder())));
 
         Map<String, Deque<SuiviCompenseOpEntity>> suivis = new HashMap<>();
+        Map<String, Deque<SuiviCompenseOpEntity>> suivisSansAgence = new HashMap<>();
         for (SuiviCompenseOpEntity s : suivisPeriode) {
             if (s.getReference() != null && validatedRefs.contains(s.getReference())) continue;
             // Compense distributeur : code agence ; compense fournisseur : service (colonnes exclusives).
             suivis.computeIfAbsent(key(s.getDateOperation(), SuiviCompenseOpImportService.agenceOuService(s), s.getMontant()),
                     k -> new ArrayDeque<>()).add(s);
+            suivisSansAgence.computeIfAbsent(amountKey(s.getDateOperation(), s.getMontant()), k -> new ArrayDeque<>()).add(s);
         }
         Map<SuiviCompenseOpEntity, Long> matchedOps = new IdentityHashMap<>();
+        // 1re passe : date + agence + montant pour toutes les opérations.
+        Map<OperationBancaireEntity, SuiviCompenseOpEntity> matchParOp = new IdentityHashMap<>();
+        for (OperationBancaireEntity op : ops) {
+            if (op.getDateOperation() == null || op.getMontant() == null) continue;
+            SuiviCompenseOpEntity s = takeUnmatched(
+                    suivis.get(key(op.getDateOperation().toLocalDate(), op.getAgence(), op.getMontant())), matchedOps);
+            if (s != null) {
+                matchedOps.put(s, op.getId());
+                matchParOp.put(op, s);
+            }
+        }
+        // 2e passe (compensation client) : date + montant, l'agence étant récupérée du suivi.
+        for (OperationBancaireEntity op : ops) {
+            if (matchParOp.containsKey(op) || !isCompensationClient(op.getTypeOperation())
+                    || op.getDateOperation() == null || op.getMontant() == null) continue;
+            SuiviCompenseOpEntity s = takeUnmatched(
+                    suivisSansAgence.get(amountKey(op.getDateOperation().toLocalDate(), op.getMontant())), matchedOps);
+            if (s != null) {
+                matchedOps.put(s, op.getId());
+                matchParOp.put(op, s);
+            }
+        }
         List<CheckRow> rows = new ArrayList<>();
         for (OperationBancaireEntity op : ops) {
-            Deque<SuiviCompenseOpEntity> candidates = op.getDateOperation() == null || op.getMontant() == null
-                    ? null
-                    : suivis.get(key(op.getDateOperation().toLocalDate(), op.getAgence(), op.getMontant()));
-            if (candidates != null && !candidates.isEmpty()) {
-                SuiviCompenseOpEntity s = candidates.poll();
-                matchedOps.put(s, op.getId());
-                rows.add(row(op, "MATCH", s.getBanque(), s.getReference(), s.getIdTicket(), paysParOperation.get(op.getId())));
-            } else {
-                rows.add(row(op, "ECART", null, null, null, paysParOperation.get(op.getId())));
+            SuiviCompenseOpEntity s = matchParOp.get(op);
+            String pays = paysParOperation.get(op.getId());
+            if (s == null) {
+                rows.add(row(op, "ECART", null, null, null, pays));
+                continue;
             }
+            // Compensation client : l'agence du suivi est toujours proposée (rapprochement avec ou sans agence).
+            String agence = isCompensationClient(op.getTypeOperation())
+                    ? SuiviCompenseOpImportService.agenceOuService(s) : null;
+            rows.add(row(op, "MATCH", s.getBanque(), s.getReference(), s.getIdTicket(), pays, agence));
         }
         List<SuiviRow> suiviRows = new ArrayList<>();
         for (SuiviCompenseOpEntity s : suivisPeriode) {
@@ -298,6 +337,17 @@ public class OperationBancaireCheckService {
         return rows;
     }
 
+    /** Première ligne de suivi pas encore rapprochée (une ligne peut figurer dans deux index). */
+    private static SuiviCompenseOpEntity takeUnmatched(Deque<SuiviCompenseOpEntity> candidates,
+                                                       Map<SuiviCompenseOpEntity, Long> matched) {
+        if (candidates == null) return null;
+        while (!candidates.isEmpty()) {
+            SuiviCompenseOpEntity s = candidates.poll();
+            if (!matched.containsKey(s)) return s;
+        }
+        return null;
+    }
+
     private static ReleveBancaireEntity takeUnused(Deque<ReleveBancaireEntity> candidates, Set<Long> used) {
         if (candidates == null) return null;
         while (!candidates.isEmpty()) {
@@ -338,11 +388,15 @@ public class OperationBancaireCheckService {
             if (notBlank(item.banque())) op.setBo(item.banque());
             if (notBlank(item.reference())) op.setReference(item.reference());
             if (notBlank(item.idGlpi())) op.setIdGlpi(item.idGlpi().trim());
+            // L'agence n'est reprise du suivi que pour la compensation client (clé de doublon inchangée).
+            boolean agence = isCompensationClient(op.getTypeOperation()) && notBlank(item.agence());
+            if (agence) op.setAgence(item.agence().trim());
             op.setCheckValide(true);
             auditService.log(op, OperationBancaireAuditService.CONTROLE_BANQUE,
                     "Contrôle validé" + (notBlank(item.banque()) ? " — banque : " + item.banque() : "")
                             + (notBlank(item.reference()) ? " — référence : " + item.reference() : "")
-                            + (notBlank(item.idGlpi()) ? " — ID GLPI : " + item.idGlpi().trim() : ""));
+                            + (notBlank(item.idGlpi()) ? " — ID GLPI : " + item.idGlpi().trim() : "")
+                            + (agence ? " — agence : " + item.agence().trim() : ""));
             toUpdate.add(op);
         }
         operationRepository.saveAll(toUpdate);
@@ -355,9 +409,15 @@ public class OperationBancaireCheckService {
 
     private static CheckRow row(OperationBancaireEntity op, String status, String banque, String reference,
                                 String idGlpi, String pays) {
+        return row(op, status, banque, reference, idGlpi, pays, null);
+    }
+
+    private static CheckRow row(OperationBancaireEntity op, String status, String banque, String reference,
+                                String idGlpi, String pays, String agenceRecuperee) {
         return new CheckRow(op.getId(),
                 op.getDateOperation() == null ? null : op.getDateOperation().toLocalDate().toString(),
-                op.getAgence(), op.getMontant(), op.getTypeOperation(), status, banque, reference, idGlpi, pays);
+                op.getAgence(), op.getMontant(), op.getTypeOperation(), status, banque, reference, idGlpi, pays,
+                agenceRecuperee);
     }
 
     private static String key(LocalDate date, String agence, Double montant) {

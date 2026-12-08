@@ -2835,7 +2835,12 @@
               <tr *ngFor="let row of checkFilteredRows" [class.check-row-ko]="row.status !== 'MATCH'">
                 <td>{{ row.dateOperation }}</td>
                 <td>{{ row.pays || '—' }}</td>
-                <td>{{ row.agence }}</td>
+                <td>
+                  <ng-container *ngIf="row.agenceRecuperee && row.agenceRecuperee !== row.agence; else agenceOp">
+                    <span class="muted">{{ row.agence || '—' }} →</span> <strong>{{ row.agenceRecuperee }}</strong>
+                  </ng-container>
+                  <ng-template #agenceOp>{{ row.agence }}</ng-template>
+                </td>
                 <td class="num">{{ row.montant | number:'1.0-2' }}</td>
                 <td>
                   <span class="check-badge" [class.is-ok]="row.status === 'MATCH'" [class.is-ko]="row.status !== 'MATCH'">
