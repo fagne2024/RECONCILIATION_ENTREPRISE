@@ -463,6 +463,10 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (lowerPath.startsWith("/api/result8rec") && lowerPath.contains("/bulk") && "post".equals(lowerMethod)) {
             return "creer";
         }
+        // Mise à jour en masse du rapport : même droit que PUT /api/result8rec/{id}
+        if (lowerPath.startsWith("/api/result8rec") && lowerPath.contains("/bulk") && "put".equals(lowerMethod)) {
+            return "modifier";
+        }
         if (lowerPath.contains("/bulk") || lowerPath.endsWith("bulk")) return "bulk";
         if (lowerPath.contains("/recent") || lowerPath.endsWith("recent")) return "lire_recent";
         if (lowerPath.contains("/mark-ok") || lowerPath.contains("/mark") || lowerPath.endsWith("mark-ok") || lowerPath.endsWith("mark")) return "marquer";

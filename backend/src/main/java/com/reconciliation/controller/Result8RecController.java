@@ -62,10 +62,10 @@ public class Result8RecController {
 
     @PostMapping
     public ResponseEntity<?> save(@RequestBody Result8RecEntity body) {
-        if (repository.existsByDateAndAgencyAndServiceAndCountry(body.getDate(), body.getAgency(), body.getService(), body.getCountry())) {
-            Result8RecEntity existing = repository.findFirstByDateAndAgencyAndServiceAndCountryOrderByIdDesc(
-                    body.getDate(), body.getAgency(), body.getService(), body.getCountry()
-            );
+        Result8RecEntity existing = repository.findFirstByDateAndAgencyAndServiceAndCountryOrderByIdDesc(
+                body.getDate(), body.getAgency(), body.getService(), body.getCountry()
+        );
+        if (existing != null) {
             log.info("❌ Doublon détecté result8rec {}/{}/{}/{}", body.getDate(), body.getAgency(), body.getService(), body.getCountry());
             return ResponseEntity.status(HttpStatus.CONFLICT).body(existing);
         }
@@ -375,10 +375,9 @@ public class Result8RecController {
         int conflicts = 0;
 
         for (Result8RecEntity r : rows) {
-            if (repository.existsByDateAndAgencyAndServiceAndCountry(
-                    r.getDate(), r.getAgency(), r.getService(), r.getCountry())) {
-                Result8RecEntity existing = repository.findFirstByDateAndAgencyAndServiceAndCountryOrderByIdDesc(
-                        r.getDate(), r.getAgency(), r.getService(), r.getCountry());
+            Result8RecEntity existing = repository.findFirstByDateAndAgencyAndServiceAndCountryOrderByIdDesc(
+                    r.getDate(), r.getAgency(), r.getService(), r.getCountry());
+            if (existing != null) {
                 response.results.add(new Result8RecBulkSaveResponse.RowResult("CONFLICT", existing));
                 conflicts++;
                 continue;
@@ -665,69 +664,99 @@ public class Result8RecController {
 
     @PutMapping("/{id:\\d+}")
     public ResponseEntity<?> update(@PathVariable Long id, @RequestBody Result8RecEntity body) {
+        String username = RequestContextUtil.getUsernameFromRequest();
         return repository.findById(id)
-                .map(existing -> {
-                    Result8RecAuditService.Result8RecSnapshot snapshotBefore =
-                            Result8RecAuditService.Result8RecSnapshot.fromEntity(existing);
-
-                    // Mettre à jour tous les champs modifiables
-                    if (body.getDate() != null) existing.setDate(body.getDate());
-                    if (body.getAgency() != null) existing.setAgency(body.getAgency());
-                    if (body.getService() != null) existing.setService(body.getService());
-                    if (body.getCountry() != null) existing.setCountry(body.getCountry());
-                    if (body.getEnv() != null) existing.setEnv(body.getEnv());
-                    
-                    existing.setTotalTransactions(body.getTotalTransactions());
-                    existing.setTotalVolume(body.getTotalVolume());
-                    
-                    // Mettre à jour les champs de réconciliation
-                    existing.setMatches(body.getMatches());
-                    existing.setBoOnly(body.getBoOnly());
-                    existing.setPartnerOnly(body.getPartnerOnly());
-                    existing.setMismatches(body.getMismatches());
-                    existing.setMatchRate(body.getMatchRate());
-                    
-                    if (body.getStatus() != null) existing.setStatus(body.getStatus());
-                    log.info("📝 Update reçu - Commentaire dans body: '{}'", body.getComment());
-                    log.info("📝 Update reçu - Commentaire existant avant: '{}'", existing.getComment());
-                    if (body.getComment() != null) {
-                        existing.setComment(body.getComment());
-                        log.info("✅ Commentaire mis à jour avec: '{}'", body.getComment());
-                    } else {
-                        log.warn("⚠️ Commentaire reçu est null, conservation de l'existant: '{}'", existing.getComment());
-                    }
-                    
-                    // Définir le traitement par défaut si non spécifié lors de la mise à jour
-                    if (body.getTraitement() != null && !body.getTraitement().trim().isEmpty()) {
-                        existing.setTraitement(body.getTraitement());
-                    } else if (existing.getTraitement() == null || existing.getTraitement().trim().isEmpty()) {
-                        // Si le traitement n'est pas fourni et qu'il n'existe pas encore, définir la valeur par défaut
-                        existing.setTraitement(determineDefaultTraitement(existing));
-                    }
-                    
-                    if (body.getGlpiId() != null) existing.setGlpiId(body.getGlpiId());
-                    if (body.getEcartDecalageDeduit() != null) existing.setEcartDecalageDeduit(body.getEcartDecalageDeduit());
-                    
-                    // Mettre à jour le username depuis le contexte de la requête
-                    String username = RequestContextUtil.getUsernameFromRequest();
-                    if (username != null && !username.isEmpty()) {
-                        existing.setUsername(username);
-                    }
-
-                    try {
-                        result8RecAuditService.appendFromDiff(snapshotBefore, existing, username);
-                    } catch (Exception ex) {
-                        log.warn("⚠️ Journalisation audit ignorée pour result8rec {}: {}", id, ex.getMessage());
-                    }
-
-                    Result8RecEntity saved = repository.save(existing);
-                    log.info("✅ result8rec mis à jour id={} - Date: {}, Agency: {}, Service: {}, Country: {}, Env: {}, Transactions: {}, Volume: {}, Matches: {}, BoOnly: {}, PartnerOnly: {}, Mismatches: {}, MatchRate: {}, Comment: '{}'", 
-                            saved.getId(), saved.getDate(), saved.getAgency(), saved.getService(), 
-                            saved.getCountry(), saved.getEnv(), saved.getTotalTransactions(), saved.getTotalVolume(),
-                            saved.getMatches(), saved.getBoOnly(), saved.getPartnerOnly(), saved.getMismatches(), saved.getMatchRate(), saved.getComment());
-                    return ResponseEntity.ok(saved);
-                })
+                .map(existing -> ResponseEntity.ok(appliquerMiseAJour(existing, body, username)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * Mise à jour en masse (même règle que PUT /{id} pour chaque ligne) : remplace N PUT
+     * unitaires espacés pour rester sous le rate limiting. Chaque élément porte son {@code id} ;
+     * résultat par ligne dans l'ordre reçu : UPDATED (entité enregistrée) ou NOT_FOUND.
+     */
+    @PutMapping("/bulk")
+    @Transactional
+    public ResponseEntity<Result8RecBulkSaveResponse> updateBulk(@RequestBody List<Result8RecEntity> rows) {
+        Result8RecBulkSaveResponse response = new Result8RecBulkSaveResponse();
+        if (rows == null || rows.isEmpty()) {
+            return ResponseEntity.ok(response);
+        }
+        String username = RequestContextUtil.getUsernameFromRequest();
+        List<Long> ids = rows.stream().map(Result8RecEntity::getId).filter(java.util.Objects::nonNull).distinct().toList();
+        Map<Long, Result8RecEntity> existants = new HashMap<>();
+        repository.findAllById(ids).forEach(e -> existants.put(e.getId(), e));
+        int updated = 0;
+        for (Result8RecEntity body : rows) {
+            Result8RecEntity existing = body.getId() == null ? null : existants.get(body.getId());
+            if (existing == null) {
+                response.results.add(new Result8RecBulkSaveResponse.RowResult("NOT_FOUND", null));
+                continue;
+            }
+            response.results.add(new Result8RecBulkSaveResponse.RowResult("UPDATED", appliquerMiseAJour(existing, body, username)));
+            updated++;
+        }
+        log.info("✅ bulk update result8rec: {} lignes reçues, {} mises à jour", rows.size(), updated);
+        return ResponseEntity.ok(response);
+    }
+
+    /** Applique le corps d'un PUT à la ligne existante, journalise l'audit et enregistre. */
+    private Result8RecEntity appliquerMiseAJour(Result8RecEntity existing, Result8RecEntity body, String username) {
+        Result8RecAuditService.Result8RecSnapshot snapshotBefore =
+                Result8RecAuditService.Result8RecSnapshot.fromEntity(existing);
+
+        // Mettre à jour tous les champs modifiables
+        if (body.getDate() != null) existing.setDate(body.getDate());
+        if (body.getAgency() != null) existing.setAgency(body.getAgency());
+        if (body.getService() != null) existing.setService(body.getService());
+        if (body.getCountry() != null) existing.setCountry(body.getCountry());
+        if (body.getEnv() != null) existing.setEnv(body.getEnv());
+
+        existing.setTotalTransactions(body.getTotalTransactions());
+        existing.setTotalVolume(body.getTotalVolume());
+
+        // Mettre à jour les champs de réconciliation
+        existing.setMatches(body.getMatches());
+        existing.setBoOnly(body.getBoOnly());
+        existing.setPartnerOnly(body.getPartnerOnly());
+        existing.setMismatches(body.getMismatches());
+        existing.setMatchRate(body.getMatchRate());
+
+        if (body.getStatus() != null) existing.setStatus(body.getStatus());
+        if (body.getComment() != null) {
+            existing.setComment(body.getComment());
+        } else {
+            log.debug("Commentaire reçu null, conservation de l'existant pour result8rec {}", existing.getId());
+        }
+
+        // Définir le traitement par défaut si non spécifié lors de la mise à jour
+        if (body.getTraitement() != null && !body.getTraitement().trim().isEmpty()) {
+            existing.setTraitement(body.getTraitement());
+        } else if (existing.getTraitement() == null || existing.getTraitement().trim().isEmpty()) {
+            // Si le traitement n'est pas fourni et qu'il n'existe pas encore, définir la valeur par défaut
+            existing.setTraitement(determineDefaultTraitement(existing));
+        }
+
+        if (body.getGlpiId() != null) existing.setGlpiId(body.getGlpiId());
+        if (body.getEcartDecalageDeduit() != null) existing.setEcartDecalageDeduit(body.getEcartDecalageDeduit());
+
+        // Mettre à jour le username depuis le contexte de la requête
+        if (username != null && !username.isEmpty()) {
+            existing.setUsername(username);
+        }
+
+        try {
+            result8RecAuditService.appendFromDiff(snapshotBefore, existing, username);
+        } catch (Exception ex) {
+            log.warn("⚠️ Journalisation audit ignorée pour result8rec {}: {}", existing.getId(), ex.getMessage());
+        }
+
+        Result8RecEntity saved = repository.save(existing);
+        log.info("✅ result8rec mis à jour id={} - Date: {}, Agency: {}, Service: {}, Country: {}, Env: {}, Transactions: {}, Volume: {}, Matches: {}, BoOnly: {}, PartnerOnly: {}, Mismatches: {}, MatchRate: {}",
+                saved.getId(), saved.getDate(), saved.getAgency(), saved.getService(),
+                saved.getCountry(), saved.getEnv(), saved.getTotalTransactions(), saved.getTotalVolume(),
+                saved.getMatches(), saved.getBoOnly(), saved.getPartnerOnly(), saved.getMismatches(), saved.getMatchRate());
+        return saved;
     }
 
     @PostMapping("/migrate/add-traitement-column")

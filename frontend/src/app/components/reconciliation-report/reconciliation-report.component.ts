@@ -10817,6 +10817,44 @@ reportData: ReconciliationReportData[] = [];
         }
     }
 
+    /**
+     * Met à jour des lignes result8rec existantes par PUT /api/result8rec/bulk (lots de 350,
+     * même règle que le PUT unitaire). Un lot en échec compte toutes ses lignes en erreur.
+     */
+    private async putResult8RecBulk(
+        lignes: Array<{ id: number; item: ReconciliationReportData; env: string }>
+    ): Promise<{ updated: number; failures: Array<{ item: ReconciliationReportData; error: unknown }> }> {
+        const taille = 350;
+        let updated = 0;
+        const failures: Array<{ item: ReconciliationReportData; error: unknown }> = [];
+        for (let offset = 0; offset < lignes.length; offset += taille) {
+            const lot = lignes.slice(offset, offset + taille);
+            const bodies = lot.map(l => ({ ...this.buildFullUpdatePayloadFromItem(l.item, l.env), id: l.id }));
+            try {
+                const resp = await firstValueFrom(
+                    this.http.put<{ results: Array<{ status: string; entity: any }> }>('/api/result8rec/bulk', bodies, {
+                        headers: this.buildResultsHeaders()
+                    })
+                );
+                const results = resp?.results ?? [];
+                lot.forEach((l, i) => {
+                    if ((results[i]?.status || '').toUpperCase() === 'UPDATED') {
+                        updated++;
+                    } else {
+                        failures.push({
+                            item: l.item,
+                            error: { status: 404, error: { message: `id=${l.id} : ${results[i]?.status ?? '?'}` } }
+                        });
+                    }
+                });
+            } catch (e) {
+                console.error('❌ saveAll: erreur bulk update', e);
+                lot.forEach(l => failures.push({ item: l.item, error: e }));
+            }
+        }
+        return { updated, failures };
+    }
+
     async saveAll() {
         // Sauvegarder uniquement les lignes sélectionnées (checkbox)
         const selected = Array.from(this.selectedRows);
@@ -10964,29 +11002,19 @@ reportData: ReconciliationReportData[] = [];
             );
         };
 
-        // Mises à jour (lignes déjà persistées) : requêtes séquentielles avec léger espacement (évite le 429)
-        for (const row of prepared) {
-            if (row.mode !== 'update') {
-                continue;
-            }
-            const item = row.sourceItem;
-            try {
-                const id = item.id;
-                if (!id) {
-                    continue;
-                }
-                // Utiliser toutes les données de la ligne en mémoire (item) pour permettre la modification de tous les champs
-                // Règle métier conservée: si statut OK, le commentaire n'est pas modifié
-                const payload = this.buildFullUpdatePayloadFromItem(item, row.env);
-                await this.putResult8RecWithRetry<any>(id, payload, { maxRetries: 5, baseDelayMs: 600 });
-                updatedCount++;
-                this.appStateService.notifySummarySaved();
-            } catch (e) {
-                console.error('❌ saveAll: erreur mise à jour ligne', e);
-                errorCount++;
-                recordSaveFailure(item.agency, item.service, item.country, e);
-            }
-            await this.sleep(60);
+        // Mises à jour (lignes déjà persistées) : PUT /bulk par lots (au lieu d'un PUT espacé par ligne).
+        // Toutes les données de la ligne en mémoire ; règle conservée : statut OK = commentaire inchangé.
+        const updateRows = prepared.filter((r): r is PreparedUpdate => r.mode === 'update' && !!r.sourceItem.id);
+        const updateOutcome = await this.putResult8RecBulk(
+            updateRows.map(r => ({ id: r.sourceItem.id!, item: r.sourceItem, env: r.env }))
+        );
+        updatedCount += updateOutcome.updated;
+        if (updateOutcome.updated > 0) {
+            this.appStateService.notifySummarySaved();
+        }
+        for (const f of updateOutcome.failures) {
+            errorCount++;
+            recordSaveFailure(f.item.agency, f.item.service, f.item.country, f.error);
         }
 
         // Créations : un seul POST /bulk par lot (évite des centaines de requêtes → plus de 429)
@@ -11049,24 +11077,24 @@ reportData: ReconciliationReportData[] = [];
                 this.translateKey('RPT.bulk.duplicatesFoundTitle')
             );
             if (mergeAll) {
-                for (const { prepared: p, existing } of bulkConflicts) {
-                    const existingId = existing?.id;
-                    if (!existingId) {
-                        skippedDuplicates++;
-                        continue;
+                const aFusionner = bulkConflicts.filter(c => !!c.existing?.id);
+                skippedDuplicates += bulkConflicts.length - aFusionner.length;
+                // Données de la ligne source (p.sourceItem), qui porte toutes les modifications
+                const mergeOutcome = await this.putResult8RecBulk(
+                    aFusionner.map(c => ({ id: c.existing.id, item: c.prepared.sourceItem, env: selectedEnvAll }))
+                );
+                updatedCount += mergeOutcome.updated;
+                for (const c of aFusionner) {
+                    if (!mergeOutcome.failures.some(f => f.item === c.prepared.sourceItem)) {
+                        c.prepared.sourceItem.id = c.existing.id;
                     }
-                    try {
-                        // Utiliser les données de la ligne source (p.sourceItem) qui contient toutes les modifications
-                        const updatePayload = this.buildFullUpdatePayloadFromItem(p.sourceItem, selectedEnvAll);
-                        await this.putResult8RecWithRetry<any>(existingId, updatePayload, { maxRetries: 5, baseDelayMs: 600 });
-                        updatedCount++;
-                        p.sourceItem.id = existingId;
-                        this.appStateService.notifySummarySaved();
-                    } catch (e) {
-                        errorCount++;
-                        recordSaveFailure(p.payloadItem.agency, p.payloadItem.service, p.payloadItem.country, e);
-                    }
-                    await this.sleep(80);
+                }
+                if (mergeOutcome.updated > 0) {
+                    this.appStateService.notifySummarySaved();
+                }
+                for (const f of mergeOutcome.failures) {
+                    errorCount++;
+                    recordSaveFailure(f.item.agency, f.item.service, f.item.country, f.error);
                 }
             } else {
                 skippedDuplicates += bulkConflicts.length;
