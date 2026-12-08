@@ -1479,6 +1479,21 @@
           </mat-form-field>
         </div>
         <div class="filter-group">
+          <label>{{ 'TBL.bank' | translate }}</label>
+          <mat-form-field appearance="fill" class="bq-multi-filter">
+            <mat-select placeholder="{{ 'FILT.all' | translate }}" [(ngModel)]="opFilterBanques" multiple (selectionChange)="applyFilters()">
+              <mat-option>
+                <ngx-mat-select-search [(ngModel)]="opBanqueSearch" [placeholderLabel]="'SEARCH.bank' | translate" [noEntriesFoundLabel]="'SEARCH.noResult' | translate"></ngx-mat-select-search>
+              </mat-option>
+              <mat-option *ngFor="let v of opBanqueFiltered" [value]="v">{{ v }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+        <div class="filter-group">
+          <label>{{ 'TBL.reference' | translate }}</label>
+          <input class="ds-input" type="text" [ngModel]="filters.reference" (ngModelChange)="filters.reference = $event; applyFilters()">
+        </div>
+        <div class="filter-group">
           <label>{{ 'TBL.ticketId' | translate }}</label>
           <input class="ds-input" type="text" [ngModel]="filters.idGlpi" (ngModelChange)="filters.idGlpi = $event; applyFilters()">
         </div>

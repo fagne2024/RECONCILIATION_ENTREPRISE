@@ -416,6 +416,9 @@ export class BanqueComponent implements OnInit {
   // ---- Filtres à sélection multiple avec recherche (comme le module Comptes) ----
   opFilterAgences: string[] = [];
   opAgenceSearch = '';
+  /** Filtre Banque des opérations (colonne Banque = champ bo). */
+  opFilterBanques: string[] = [];
+  opBanqueSearch = '';
   releveFilterNumeroComptes: string[] = [];
   releveCompteSearch = '';
   releveFilterBanques: string[] = [];
@@ -428,6 +431,9 @@ export class BanqueComponent implements OnInit {
     return options.filter(o => o.toLowerCase().includes(q) || (selected || []).includes(o));
   }
   get opAgenceFiltered(): string[] { return this.searchOptions(this.opAgenceOptions, this.opAgenceSearch, this.opFilterAgences); }
+  /** Banques présentes dans les opérations chargées (sans le référentiel : seules les valeurs filtrables). */
+  get opBanqueFilterOptions(): string[] { return this.distinctValues('op.banque', this.operations, o => o.bo); }
+  get opBanqueFiltered(): string[] { return this.searchOptions(this.opBanqueFilterOptions, this.opBanqueSearch, this.opFilterBanques); }
   get releveNumeroCompteFiltered(): string[] { return this.searchOptions(this.releveCompteFilterOptions, this.releveCompteSearch, this.releveFilterNumeroComptes); }
   get releveBanqueFiltered(): string[] { return this.searchOptions(this.releveBanqueFilterOptions, this.releveBanqueSearch, this.releveFilterBanques); }
 
@@ -5745,6 +5751,7 @@ export class BanqueComponent implements OnInit {
       const f = this.filters;
       const matchColonnes =
         (!this.opFilterAgences.length || this.opFilterAgences.includes((operation.agence || '').trim())) &&
+        (!this.opFilterBanques.length || this.opFilterBanques.includes((operation.bo || '').trim())) &&
         containsFilter(operation.reference, f.reference) &&
         containsFilter(operation.idGlpi, f.idGlpi) &&
         (f.montant == null || Number(operation.montant) === Number(f.montant));
@@ -5774,6 +5781,7 @@ export class BanqueComponent implements OnInit {
     };
     this.operationsReconStatusFilter = '';
     this.opFilterAgences = [];
+    this.opFilterBanques = [];
     this.filteredOperations = [...this.operations];
     this.currentPage = 1;
     this.updatePagedOperations();
