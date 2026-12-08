@@ -7,13 +7,15 @@ import java.util.Map;
 /**
  * Résout le montant d'une ligne de réconciliation quel que soit le format du fichier :
  * <ul>
- *   <li>colonne unique {@code Montant} ;</li>
+ *   <li>colonne {@code Montant brute} (prioritaire), sinon colonne unique {@code Montant} ;</li>
  *   <li>colonnes {@code Débit} / {@code Crédit} ;</li>
  *   <li>colonnes {@code MontantCI} / {@code MontantCO} (cash-in / cash-out).</li>
  * </ul>
  * Les noms sont comparés sans casse, accents, espaces ni séparateurs. Le montant est rendu
  * en valeur absolue : un même mouvement peut être un débit d'un côté et un crédit de l'autre.
  * Pour une paire (débit/crédit, CI/CO) renseignée des deux côtés, le montant est |crédit − débit|.
+ * Quand un fichier porte à la fois {@code Montant} et {@code Montant brute} (ex. Wave : Montant net,
+ * Frais, Montant brute), le montant brut est comparé : c'est celui que porte le BO.
  */
 public final class MontantResolver {
 
@@ -38,6 +40,7 @@ public final class MontantResolver {
             return null;
         }
         String montant = null;
+        String montantBrut = null;
         String debit = null;
         String credit = null;
         String ci = null;
@@ -47,12 +50,18 @@ public final class MontantResolver {
             String valeur = e.getValue();
             switch (nom) {
                 case "montant": montant = valeur; break;
+                case "montantbrute":
+                case "montantbrut": montantBrut = valeur; break;
                 case "debit": debit = valeur; break;
                 case "credit": credit = valeur; break;
                 case "montantci": ci = valeur; break;
                 case "montantco": co = valeur; break;
                 default: break;
             }
+        }
+        BigDecimal brut = parse(montantBrut);
+        if (brut != null) {
+            return brut.abs();
         }
         BigDecimal m = parse(montant);
         if (m != null) {

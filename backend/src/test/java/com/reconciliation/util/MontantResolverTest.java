@@ -46,6 +46,20 @@ class MontantResolverTest {
     }
 
     @Test
+    void montantBrute_prioritaireSurMontant() {
+        // Wave : Montant net 508, Frais 5, Montant brute 513 (montant porté par le BO)
+        assertThat(MontantResolver.resolve(ligne("Montant", "508", "Frais", "5", "Montant brute", "513")))
+                .isEqualByComparingTo("513");
+        assertThat(MontantResolver.resolve(ligne("MONTANT_BRUT", "1 000", "Montant", "990")))
+                .isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void montantBruteVide_basculeSurMontant() {
+        assertThat(MontantResolver.resolve(ligne("Montant", "508", "Montant brute", ""))).isEqualByComparingTo("508");
+    }
+
+    @Test
     void valeurAbsolueIdentiqueQuelQueSoitLeSens() {
         BigDecimal a = MontantResolver.resolve(ligne("Montant", "-500"));
         BigDecimal b = MontantResolver.resolve(ligne("Crédit", "500"));
