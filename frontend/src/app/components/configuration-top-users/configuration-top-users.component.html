@@ -5,15 +5,19 @@
       <p>{{ 'CFG.topUsers.subtitle' | translate }}</p>
     </div>
     <div class="top-acts">
-      <button type="button" class="ds-btn ds-btn--secondary btn ghost" (click)="resetDefaults()" [disabled]="loading || saving">
+      <span class="dirty" [class.on]="dirty" aria-live="polite">
+        {{ (dirty ? 'CFG.topUsers.dirtyOn' : 'CFG.topUsers.dirtyNone') | translate }}
+      </span>
+      <button type="button" class="btn" (click)="resetDefaults()" [disabled]="loading || saving">
         <i class="fas fa-rotate-left"></i>
         {{ 'CFG.topUsers.reset' | translate }}
       </button>
-      <button type="button" class="ds-btn ds-btn--secondary btn p" (click)="save()" [disabled]="loading || saving || !dirty">
+      <button type="button" class="btn p" (click)="save()" [disabled]="loading || saving || !dirty">
         <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-save'"></i>
         {{ 'CFG.topUsers.save' | translate }}
       </button>
-      <button type="button" class="ds-btn ds-btn--secondary icon-btn" (click)="close()" [title]="'CFG.topUsers.close' | translate">
+      <button type="button" class="icon-btn" (click)="close()" [attr.aria-label]="'CFG.topUsers.close' | translate"
+              [title]="'CFG.topUsers.close' | translate">
         <i class="fas fa-times"></i>
       </button>
     </div>
@@ -23,227 +27,244 @@
     <i class="fas fa-spinner fa-spin"></i> {{ 'CFG.topUsers.loading' | translate }}
   </div>
 
-  <div class="panels" *ngIf="!loading">
-    <section class="card">
-      <div class="card-head">
-        <i class="fas fa-eye"></i>
-        <div>
-          <h2>{{ 'CFG.topUsers.displayTitle' | translate }}</h2>
-          <p>{{ 'CFG.topUsers.displayHint' | translate }}</p>
+  <ng-container *ngIf="!loading">
+    <!-- Rangée 1 : réglages généraux -->
+    <section class="grid-top">
+      <div class="card">
+        <div class="card-head">
+          <span class="ico"><i class="fas fa-eye"></i></span>
+          <div>
+            <h2>{{ 'CFG.topUsers.displayTitle' | translate }}</h2>
+            <p>{{ 'CFG.topUsers.displayHint' | translate }}</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <b>{{ 'CFG.topUsers.enabled' | translate }}</b>
+            <small>{{ 'CFG.topUsers.enabledHint' | translate }}</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" [(ngModel)]="config.enabled" [disabled]="saving"
+                   [attr.aria-label]="'CFG.topUsers.enabled' | translate">
+            <span></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <b>{{ 'CFG.topUsers.showDelta' | translate }}</b>
+            <small>{{ 'CFG.topUsers.showDeltaHint' | translate }}</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" [(ngModel)]="config.showDelta" [disabled]="saving || !config.enabled"
+                   [attr.aria-label]="'CFG.topUsers.showDelta' | translate">
+            <span></span>
+          </label>
         </div>
       </div>
 
-      <label class="row toggle">
-        <span class="row-text">
-          <b>{{ 'CFG.topUsers.enabled' | translate }}</b>
-          <small>{{ 'CFG.topUsers.enabledHint' | translate }}</small>
-        </span>
-        <input type="checkbox" [(ngModel)]="config.enabled" [disabled]="saving">
-      </label>
-
-      <label class="row toggle">
-        <span class="row-text">
-          <b>{{ 'CFG.topUsers.showDelta' | translate }}</b>
-          <small>{{ 'CFG.topUsers.showDeltaHint' | translate }}</small>
-        </span>
-        <input type="checkbox" [(ngModel)]="config.showDelta" [disabled]="saving || !config.enabled">
-      </label>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <i class="fas fa-users"></i>
-        <div>
-          <h2>{{ 'CFG.topUsers.countTitle' | translate }}</h2>
-          <p>{{ 'CFG.topUsers.countHint' | translate }}</p>
+      <div class="card">
+        <div class="card-head">
+          <span class="ico"><i class="fas fa-users"></i></span>
+          <div>
+            <h2>{{ 'CFG.topUsers.countTitle' | translate }}</h2>
+            <p>{{ 'CFG.topUsers.countHint' | translate }}</p>
+          </div>
         </div>
-      </div>
 
-      <label class="row field">
-        <span class="row-text">
-          <b>{{ 'CFG.topUsers.topN' | translate }}</b>
+        <div class="field">
+          <label for="topUsersTopN">{{ 'CFG.topUsers.topN' | translate }}</label>
+          <input id="topUsersTopN" class="ds-input num" type="number" [min]="minTopN" [max]="maxTopN" step="1"
+                 [(ngModel)]="config.topN" (blur)="bornerTopN()" [disabled]="saving || !config.enabled">
           <small>{{ 'CFG.topUsers.topNHint' | translate }}</small>
-        </span>
-        <select class="ds-select" [(ngModel)]="config.topN" [disabled]="saving || !config.enabled">
-          <option *ngFor="let n of topNOptions" [ngValue]="n">{{ n }}</option>
-        </select>
-      </label>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <i class="fas fa-medal"></i>
-        <div>
-          <h2>{{ 'CFG.topUsers.pointsTitle' | translate }}</h2>
-          <p>{{ 'CFG.topUsers.pointsHint' | translate }}</p>
         </div>
       </div>
 
-      <label class="row field">
-        <span class="row-text">
-          <b>{{ 'CFG.topUsers.pointsServices' | translate }}</b>
-          <small>{{ 'CFG.topUsers.pointsServicesHint' | translate }}</small>
-        </span>
-        <input class="ds-input pts-input" type="number" min="0" [max]="maxPoints" step="1"
-               [(ngModel)]="config.points.servicesPoints" [disabled]="saving || !config.enabled">
-      </label>
-
-      <label class="row field">
-        <span class="row-text">
-          <b>{{ 'CFG.topUsers.pointsVolume' | translate }}</b>
-          <small>{{ 'CFG.topUsers.pointsVolumeHint' | translate }}</small>
-        </span>
-        <input class="ds-input pts-input" type="number" min="0" [max]="maxPoints" step="1"
-               [(ngModel)]="config.points.volumePoints" [disabled]="saving || !config.enabled">
-      </label>
-
-      <label class="row field">
-        <span class="row-text">
-          <b>{{ 'CFG.topUsers.pointsDelai' | translate }}</b>
-          <small>{{ 'CFG.topUsers.pointsDelaiHint' | translate:{ debut: config.points.heureDebut, fin: config.points.heureFin } }}</small>
-        </span>
-        <input class="ds-input pts-input" type="number" min="0" [max]="maxPoints" step="1"
-               [(ngModel)]="config.points.delaiPoints" [disabled]="saving || !config.enabled">
-      </label>
-
-      <div class="row field">
-        <span class="row-text">
-          <b>{{ 'CFG.topUsers.pointsPlage' | translate }}</b>
-          <small>{{ 'CFG.topUsers.pointsPlageHint' | translate }}</small>
-        </span>
-        <span class="pts-plage">
-          <input class="ds-input" type="time" [(ngModel)]="config.points.heureDebut"
-                 [attr.aria-label]="'CFG.topUsers.pointsDebut' | translate" [disabled]="saving || !config.enabled">
-          <span>→</span>
-          <input class="ds-input" type="time" [(ngModel)]="config.points.heureFin"
-                 [attr.aria-label]="'CFG.topUsers.pointsFin' | translate" [disabled]="saving || !config.enabled">
-        </span>
-      </div>
-
-      <p class="fields-hint">
-        {{ 'CFG.topUsers.pointsTotal' | translate:{ total: pointsTotal } }}
-      </p>
-      <div class="warn" *ngIf="config.enabled && !plageValide">
-        <i class="fas fa-exclamation-triangle"></i>
-        {{ 'CFG.topUsers.pointsPlageInvalide' | translate }}
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <i class="fas fa-coins"></i>
-        <div>
-          <h2>{{ 'CFG.topUsers.tauxTitle' | translate }}</h2>
-          <p>{{ 'CFG.topUsers.tauxHint' | translate }}</p>
+      <div class="card">
+        <div class="card-head">
+          <span class="ico"><i class="fas fa-right-left"></i></span>
+          <div>
+            <h2>{{ 'CFG.topUsers.tauxTitle' | translate }}</h2>
+            <p>{{ 'CFG.topUsers.tauxHint' | translate }}</p>
+          </div>
         </div>
-      </div>
 
-      <div class="row field taux-row" *ngFor="let ligne of tauxLignes; let i = index">
-        <span class="taux-saisie">
-          <span>1</span>
+        <div class="rate" *ngFor="let ligne of tauxLignes; let i = index">
+          <span class="unit">1</span>
           <input class="ds-input taux-devise" type="text" maxlength="3" placeholder="GNF"
                  [(ngModel)]="ligne.devise" (ngModelChange)="syncTaux()"
                  [attr.aria-label]="'CFG.topUsers.tauxDevise' | translate" [disabled]="saving">
-          <span>=</span>
+          <span class="unit">=</span>
           <input class="ds-input taux-valeur" type="number" min="0" step="any"
                  [(ngModel)]="ligne.taux" (ngModelChange)="syncTaux()"
                  [attr.aria-label]="'CFG.topUsers.tauxValeur' | translate" [disabled]="saving">
-          <span>XOF</span>
-        </span>
-        <button type="button" class="ds-btn ds-btn--secondary btn-sm" (click)="retirerTaux(i)" [disabled]="saving"
-                [attr.aria-label]="'CFG.topUsers.tauxRetirer' | translate">
-          <i class="fas fa-trash"></i>
-        </button>
-      </div>
+          <button type="button" class="icon-btn sm danger" (click)="retirerTaux(i)" [disabled]="saving"
+                  [attr.aria-label]="'CFG.topUsers.tauxRetirer' | translate" [title]="'CFG.topUsers.tauxRetirer' | translate">
+            <i class="fas fa-trash"></i>
+          </button>
+        </div>
 
-      <button type="button" class="ds-btn ds-btn--secondary btn-sm" (click)="ajouterTaux()" [disabled]="saving">
-        <i class="fas fa-plus"></i> {{ 'CFG.topUsers.tauxAjouter' | translate }}
-      </button>
-      <p class="fields-hint">{{ 'CFG.topUsers.tauxNote' | translate }}</p>
+        <button type="button" class="btn rate-add" (click)="ajouterTaux()" [disabled]="saving">
+          <i class="fas fa-plus"></i> {{ 'CFG.topUsers.tauxAjouter' | translate }}
+        </button>
+        <p class="note">{{ 'CFG.topUsers.tauxNote' | translate }}</p>
+      </div>
     </section>
 
-    <section class="card">
-      <div class="card-head">
-        <i class="fas fa-layer-group"></i>
-        <div>
-          <h2>{{ 'CFG.topUsers.categoriesTitle' | translate }}</h2>
-          <p>{{ 'CFG.topUsers.categoriesHint' | translate }}</p>
-        </div>
-      </div>
-
-      <p class="fields-hint">{{ 'CFG.topUsers.labelHint' | translate }}</p>
-
-      <div class="cat-block" *ngFor="let cat of config.categories; let i = index; trackBy: trackByCategoryId">
-        <div class="cat-head">
-          <label class="cat-enable">
-            <input type="checkbox" [(ngModel)]="cat.enabled" [disabled]="saving || !config.enabled">
-          </label>
-          <input type="text" class="ds-input cat-title" maxlength="120" [(ngModel)]="cat.title"
-                 [placeholder]="titlePlaceholder(cat)"
-                 [disabled]="saving || !config.enabled">
-          <span class="cat-tools">
-            <button type="button" class="ds-btn ds-btn--secondary icon-btn sm" (click)="moveCategory(i, -1)"
-                    [disabled]="saving || i === 0" [title]="'CFG.topUsers.moveUp' | translate">
-              <i class="fas fa-arrow-up"></i>
-            </button>
-            <button type="button" class="ds-btn ds-btn--secondary icon-btn sm" (click)="moveCategory(i, 1)"
-                    [disabled]="saving || i === config.categories.length - 1" [title]="'CFG.topUsers.moveDown' | translate">
-              <i class="fas fa-arrow-down"></i>
-            </button>
-            <button type="button" class="ds-btn ds-btn--danger icon-btn sm danger" (click)="removeCategory(i)"
-                    [disabled]="saving" [title]="'CFG.topUsers.removeCategory' | translate">
-              <i class="fas fa-trash"></i>
-            </button>
-          </span>
-        </div>
-
-        <div class="cat-fields">
-          <label class="fld">
-            <span>{{ 'CFG.topUsers.actionLabelTitle' | translate }}</span>
-            <input class="ds-input" type="text" maxlength="120" [(ngModel)]="cat.actionLabel"
-                   [placeholder]="actionPlaceholder(cat)"
-                   [disabled]="saving || !config.enabled">
-          </label>
-        </div>
-
-        <div class="cat-criteria">
-          <div class="crit">
-            <span class="crit-label">{{ 'CFG.topUsers.eventsTitle' | translate }}</span>
-            <div class="chips">
-              <label class="chip" *ngFor="let ev of knownEvents">
-                <input type="checkbox" [checked]="isEventSelected(cat, ev)" (change)="toggleEvent(cat, ev)"
-                       [disabled]="saving || !config.enabled">
-                <span>{{ eventLabelKey(ev) | translate }}</span>
-              </label>
-            </div>
-          </div>
-          <div class="crit">
-            <span class="crit-label">{{ 'CFG.topUsers.levelsTitle' | translate }}</span>
-            <div class="chips">
-              <label class="chip" *ngFor="let lv of knownLevels">
-                <input type="checkbox" [checked]="isLevelSelected(cat, lv)" (change)="toggleLevel(cat, lv)"
-                       [disabled]="saving || !config.enabled">
-                <span>{{ levelLabelKey(lv) | translate }}</span>
-              </label>
-            </div>
+    <!-- Rangée 2 : points et catégories -->
+    <section class="grid-main">
+      <div class="card">
+        <div class="card-head">
+          <span class="ico"><i class="fas fa-medal"></i></span>
+          <div>
+            <h2>{{ 'CFG.topUsers.pointsTitle' | translate }}</h2>
+            <p>{{ 'CFG.topUsers.pointsHint' | translate }}</p>
           </div>
         </div>
 
-        <p class="cat-warn" *ngIf="hasNoCriteria(cat)">
-          <i class="fas fa-circle-info"></i> {{ 'CFG.topUsers.noCriteria' | translate }}
-        </p>
+        <div class="points-list">
+          <div class="point">
+            <div class="row-text">
+              <b>{{ 'CFG.topUsers.pointsServices' | translate }}</b>
+              <small>{{ 'CFG.topUsers.pointsServicesHint' | translate }}</small>
+            </div>
+            <input class="ds-input num" type="number" min="0" [max]="maxPoints" step="1"
+                   [(ngModel)]="config.points.servicesPoints" [disabled]="saving || !config.enabled"
+                   [attr.aria-label]="'CFG.topUsers.pointsServices' | translate">
+            <div class="meter"><i [style.width.%]="partPoints(config.points.servicesPoints)"></i></div>
+          </div>
+
+          <div class="point">
+            <div class="row-text">
+              <b>{{ 'CFG.topUsers.pointsVolume' | translate }}</b>
+              <small>{{ 'CFG.topUsers.pointsVolumeHint' | translate }}</small>
+            </div>
+            <input class="ds-input num" type="number" min="0" [max]="maxPoints" step="1"
+                   [(ngModel)]="config.points.volumePoints" [disabled]="saving || !config.enabled"
+                   [attr.aria-label]="'CFG.topUsers.pointsVolume' | translate">
+            <div class="meter"><i [style.width.%]="partPoints(config.points.volumePoints)"></i></div>
+          </div>
+
+          <div class="point">
+            <div class="row-text">
+              <b>{{ 'CFG.topUsers.pointsDelai' | translate }}</b>
+              <small>{{ 'CFG.topUsers.pointsDelaiHint' | translate:{ debut: config.points.heureDebut, fin: config.points.heureFin } }}</small>
+            </div>
+            <input class="ds-input num" type="number" min="0" [max]="maxPoints" step="1"
+                   [(ngModel)]="config.points.delaiPoints" [disabled]="saving || !config.enabled"
+                   [attr.aria-label]="'CFG.topUsers.pointsDelai' | translate">
+            <div class="meter"><i [style.width.%]="partPoints(config.points.delaiPoints)"></i></div>
+          </div>
+        </div>
+
+        <div class="field plage">
+          <label>{{ 'CFG.topUsers.pointsPlage' | translate }}</label>
+          <div class="time-range">
+            <input class="ds-input" type="time" [(ngModel)]="config.points.heureDebut"
+                   [attr.aria-label]="'CFG.topUsers.pointsDebut' | translate" [disabled]="saving || !config.enabled">
+            <span aria-hidden="true">→</span>
+            <input class="ds-input" type="time" [(ngModel)]="config.points.heureFin"
+                   [attr.aria-label]="'CFG.topUsers.pointsFin' | translate" [disabled]="saving || !config.enabled">
+          </div>
+          <small>{{ 'CFG.topUsers.pointsPlageHint' | translate }}</small>
+        </div>
+
+        <div class="warn" *ngIf="config.enabled && !plageValide">
+          <i class="fas fa-exclamation-triangle"></i>
+          {{ 'CFG.topUsers.pointsPlageInvalide' | translate }}
+        </div>
+
+        <div class="total" [class.bad]="pointsTotal !== 100">
+          <span>{{ 'CFG.topUsers.pointsTotalLabel' | translate }}</span>
+          <span>{{ pointsTotal }} / 100</span>
+        </div>
       </div>
 
-      <div class="cat-add" *ngIf="canAddCategory">
-        <button type="button" class="ds-btn ds-btn--secondary btn ghost" (click)="addCategory()" [disabled]="saving || !config.enabled">
-          <i class="fas fa-plus"></i> {{ 'CFG.topUsers.addCategory' | translate }}
-        </button>
-      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="ico"><i class="fas fa-layer-group"></i></span>
+          <div>
+            <h2>{{ 'CFG.topUsers.categoriesTitle' | translate }}</h2>
+            <p>{{ 'CFG.topUsers.categoriesHint' | translate }}</p>
+          </div>
+        </div>
 
-      <div class="warn" *ngIf="config.enabled && !anyCategoryEnabled">
-        <i class="fas fa-exclamation-triangle"></i>
-        {{ 'CFG.topUsers.noCategory' | translate }}
+        <div class="cats">
+          <div class="cat" *ngFor="let cat of config.categories; let i = index; trackBy: trackByCategoryId"
+               [class.open]="estOuverte(cat)">
+            <div class="cat-head">
+              <input type="checkbox" [(ngModel)]="cat.enabled" [disabled]="saving || !config.enabled"
+                     [attr.aria-label]="'CFG.topUsers.enableCategory' | translate">
+              <button type="button" class="cat-name" (click)="basculerCategorie(cat)"
+                      [attr.aria-expanded]="estOuverte(cat)">
+                <span>{{ cat.title || titlePlaceholder(cat) }}</span>
+                <i class="fas fa-chevron-down"></i>
+              </button>
+              <button type="button" class="icon-btn sm" (click)="moveCategory(i, -1)"
+                      [disabled]="saving || i === 0"
+                      [attr.aria-label]="'CFG.topUsers.moveUp' | translate" [title]="'CFG.topUsers.moveUp' | translate">
+                <i class="fas fa-arrow-up"></i>
+              </button>
+              <button type="button" class="icon-btn sm" (click)="moveCategory(i, 1)"
+                      [disabled]="saving || i === config.categories.length - 1"
+                      [attr.aria-label]="'CFG.topUsers.moveDown' | translate" [title]="'CFG.topUsers.moveDown' | translate">
+                <i class="fas fa-arrow-down"></i>
+              </button>
+              <button type="button" class="icon-btn sm danger" (click)="removeCategory(i)" [disabled]="saving"
+                      [attr.aria-label]="'CFG.topUsers.removeCategory' | translate" [title]="'CFG.topUsers.removeCategory' | translate">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+
+            <div class="cat-body" *ngIf="estOuverte(cat)">
+              <div class="field">
+                <label [attr.for]="'cat-title-' + cat.id">{{ 'CFG.topUsers.labelTitle' | translate }}</label>
+                <input [id]="'cat-title-' + cat.id" class="ds-input" type="text" maxlength="120" [(ngModel)]="cat.title"
+                       [placeholder]="titlePlaceholder(cat)" [disabled]="saving || !config.enabled">
+              </div>
+              <div class="field">
+                <label [attr.for]="'cat-action-' + cat.id">{{ 'CFG.topUsers.actionLabelTitle' | translate }}</label>
+                <input [id]="'cat-action-' + cat.id" class="ds-input" type="text" maxlength="120" [(ngModel)]="cat.actionLabel"
+                       [placeholder]="actionPlaceholder(cat)" [disabled]="saving || !config.enabled">
+              </div>
+              <div class="field">
+                <span class="label">{{ 'CFG.topUsers.eventsTitle' | translate }}</span>
+                <div class="chips">
+                  <label class="chip" *ngFor="let ev of knownEvents">
+                    <input type="checkbox" [checked]="isEventSelected(cat, ev)" (change)="toggleEvent(cat, ev)"
+                           [disabled]="saving || !config.enabled">
+                    <span>{{ eventLabelKey(ev) | translate }}</span>
+                  </label>
+                </div>
+              </div>
+              <div class="field">
+                <span class="label">{{ 'CFG.topUsers.levelsTitle' | translate }}</span>
+                <div class="chips">
+                  <label class="chip" *ngFor="let lv of knownLevels">
+                    <input type="checkbox" [checked]="isLevelSelected(cat, lv)" (change)="toggleLevel(cat, lv)"
+                           [disabled]="saving || !config.enabled">
+                    <span>{{ levelLabelKey(lv) | translate }}</span>
+                  </label>
+                </div>
+              </div>
+              <p class="cat-warn" *ngIf="hasNoCriteria(cat)">
+                <i class="fas fa-circle-info"></i> {{ 'CFG.topUsers.noCriteria' | translate }}
+              </p>
+            </div>
+          </div>
+
+          <button type="button" class="btn add-cat" *ngIf="canAddCategory" (click)="addCategory()"
+                  [disabled]="saving || !config.enabled">
+            <i class="fas fa-plus"></i> {{ 'CFG.topUsers.addCategory' | translate }}
+          </button>
+        </div>
+
+        <div class="warn" *ngIf="config.enabled && !anyCategoryEnabled">
+          <i class="fas fa-exclamation-triangle"></i>
+          {{ 'CFG.topUsers.noCategory' | translate }}
+        </div>
       </div>
     </section>
-  </div>
+  </ng-container>
 </div>

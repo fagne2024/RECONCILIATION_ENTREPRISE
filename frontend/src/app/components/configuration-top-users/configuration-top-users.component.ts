@@ -95,6 +95,35 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
     return this.config.categories.length < this.maxCategories;
   }
 
+  /** Part (en %) d'un critère dans le total des points, pour la barre de répartition. */
+  partPoints(valeur: number | null | undefined): number {
+    const total = this.pointsTotal;
+    return total > 0 ? (Math.max(0, Number(valeur) || 0) / total) * 100 : 0;
+  }
+
+  /** Ramène le nombre d'utilisateurs saisi entre le minimum et le maximum (entier). */
+  bornerTopN(): void {
+    const n = Math.round(Number(this.config.topN));
+    this.config.topN = Number.isFinite(n) ? Math.min(this.maxTopN, Math.max(this.minTopN, n)) : this.savedConfig.topN;
+  }
+
+  // ---- Catégories repliables (la première est ouverte au chargement) ----
+  private categoriesOuvertes = new Set<string>();
+
+  estOuverte(category: TopUsersCategoryConfig): boolean {
+    return this.categoriesOuvertes.has(category.id);
+  }
+
+  basculerCategorie(category: TopUsersCategoryConfig): void {
+    if (!this.categoriesOuvertes.delete(category.id)) {
+      this.categoriesOuvertes.add(category.id);
+    }
+  }
+
+  private ouvrirPremiereCategorie(): void {
+    this.categoriesOuvertes = new Set(this.config.categories.slice(0, 1).map(c => c.id));
+  }
+
   trackByCategoryId = (index: number, item: TopUsersCategoryConfig): string => item?.id ?? String(index);
 
   load(): void {
@@ -107,6 +136,7 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
         this.config = cloneTopUsersConfig(config);
         this.savedConfig = cloneTopUsersConfig(config);
         this.chargerLignesTaux();
+        this.ouvrirPremiereCategorie();
       },
       error: err => {
         console.error('Erreur chargement configuration Top utilisateurs:', err);
@@ -116,6 +146,7 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
   }
 
   save(): void {
+    this.bornerTopN();
     if (!this.anyCategoryEnabled) {
       this.popupService.showWarning(this.t('CFG.topUsers.noCategory', 'Sélectionnez au moins une catégorie à afficher.'));
       return;
@@ -146,6 +177,7 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
   resetDefaults(): void {
     this.config = cloneTopUsersConfig(DEFAULT_TOP_USERS_CONFIG);
     this.chargerLignesTaux();
+    this.ouvrirPremiereCategorie();
   }
 
   // ---- Taux de conversion des volumes vers le XOF ----
@@ -189,6 +221,7 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
       ...this.config.categories,
       { id, title: null, actionLabel: null, events: [], levels: [], enabled: true }
     ];
+    this.categoriesOuvertes.add(id);
   }
 
   removeCategory(index: number): void {
