@@ -8706,7 +8706,14 @@
       "pointsDebut": "Start time",
       "pointsFin": "End time",
       "pointsTotal": "Maximum total per user: {{total}} points.",
-      "pointsPlageInvalide": "The end time must be after the start time."
+      "pointsPlageInvalide": "The end time must be after the start time.",
+      "tauxTitle": "Volume conversion rates to XOF",
+      "tauxHint": "Volumes in “Reconciliation status” are summed in XOF. Enter the XOF value of one unit of each foreign currency (e.g. 1 GNF = 0.065 XOF for Guinea).",
+      "tauxDevise": "Currency code (3 letters)",
+      "tauxValeur": "XOF value of one unit",
+      "tauxAjouter": "Add a currency",
+      "tauxRetirer": "Remove this currency",
+      "tauxNote": "XOF (WAEMU) and XAF (CEMAC, fixed parity) are worth 1 and need no rate. A currency without a rate is not converted."
     },
     "logo": {
       "section": "Upload your logo",

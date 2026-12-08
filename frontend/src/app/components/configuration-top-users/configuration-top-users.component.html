@@ -131,6 +131,39 @@
 
     <section class="card">
       <div class="card-head">
+        <i class="fas fa-coins"></i>
+        <div>
+          <h2>{{ 'CFG.topUsers.tauxTitle' | translate }}</h2>
+          <p>{{ 'CFG.topUsers.tauxHint' | translate }}</p>
+        </div>
+      </div>
+
+      <div class="row field taux-row" *ngFor="let ligne of tauxLignes; let i = index">
+        <span class="taux-saisie">
+          <span>1</span>
+          <input class="ds-input taux-devise" type="text" maxlength="3" placeholder="GNF"
+                 [(ngModel)]="ligne.devise" (ngModelChange)="syncTaux()"
+                 [attr.aria-label]="'CFG.topUsers.tauxDevise' | translate" [disabled]="saving">
+          <span>=</span>
+          <input class="ds-input taux-valeur" type="number" min="0" step="any"
+                 [(ngModel)]="ligne.taux" (ngModelChange)="syncTaux()"
+                 [attr.aria-label]="'CFG.topUsers.tauxValeur' | translate" [disabled]="saving">
+          <span>XOF</span>
+        </span>
+        <button type="button" class="ds-btn ds-btn--secondary btn-sm" (click)="retirerTaux(i)" [disabled]="saving"
+                [attr.aria-label]="'CFG.topUsers.tauxRetirer' | translate">
+          <i class="fas fa-trash"></i>
+        </button>
+      </div>
+
+      <button type="button" class="ds-btn ds-btn--secondary btn-sm" (click)="ajouterTaux()" [disabled]="saving">
+        <i class="fas fa-plus"></i> {{ 'CFG.topUsers.tauxAjouter' | translate }}
+      </button>
+      <p class="fields-hint">{{ 'CFG.topUsers.tauxNote' | translate }}</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
         <i class="fas fa-layer-group"></i>
         <div>
           <h2>{{ 'CFG.topUsers.categoriesTitle' | translate }}</h2>

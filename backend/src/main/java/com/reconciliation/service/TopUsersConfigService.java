@@ -244,7 +244,35 @@ public class TopUsersConfigService {
                 clampPoints(p.volumePoints(), TopUsersPointsDto.DEFAULT_VOLUME_POINTS),
                 clampPoints(p.delaiPoints(), TopUsersPointsDto.DEFAULT_DELAI_POINTS),
                 debut,
-                fin);
+                fin,
+                sanitizeTauxXof(p.tauxXof()));
+    }
+
+    /** Nombre maximal de devises paramétrées. */
+    static final int MAX_DEVISES = 40;
+
+    /**
+     * Taux vers le XOF : codes devise de 3 lettres (majuscules), taux strictement positif et fini.
+     * XOF / XAF ignorés (toujours 1). null (ancienne configuration) → taux par défaut.
+     */
+    static java.util.Map<String, Double> sanitizeTauxXof(java.util.Map<String, Double> taux) {
+        if (taux == null) {
+            return new java.util.TreeMap<>(TopUsersPointsDto.defaultTauxXof());
+        }
+        java.util.Map<String, Double> propre = new java.util.TreeMap<>();
+        for (java.util.Map.Entry<String, Double> e : taux.entrySet()) {
+            String devise = e.getKey() == null ? "" : e.getKey().trim().toUpperCase(Locale.ROOT);
+            Double valeur = e.getValue();
+            if (!devise.matches("[A-Z]{3}") || "XOF".equals(devise) || "XAF".equals(devise)
+                    || valeur == null || !Double.isFinite(valeur) || valeur <= 0 || valeur > 1_000_000d) {
+                continue;
+            }
+            propre.put(devise, valeur);
+            if (propre.size() >= MAX_DEVISES) {
+                break;
+            }
+        }
+        return propre;
     }
 
     private String serializePoints(TopUsersPointsDto points) {

@@ -51,6 +51,32 @@ export interface TopUsersPointsConfig {
   heureDebut: string;
   /** Fin de la plage de traitement (HH:mm), postérieure au début. */
   heureFin: string;
+  /**
+   * Conversion des volumes en XOF, par devise : valeur en XOF d'une unité (1 GNF = 0,065 XOF →
+   * `{ GNF: 0.065 }`). XOF / XAF valent toujours 1 ; une devise sans taux n'est pas convertie.
+   */
+  tauxXof: Record<string, number>;
+}
+
+/** Taux de départ (à corriger par l'administrateur). */
+export const DEFAULT_TAUX_XOF: Record<string, number> = { GNF: 0.065 };
+
+/** Taux vers le XOF nettoyés (mêmes règles que le backend). Absent → taux par défaut. */
+export function normalizeTauxXof(value: unknown): Record<string, number> {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return { ...DEFAULT_TAUX_XOF };
+  }
+  const propre: Record<string, number> = {};
+  for (const [cle, brut] of Object.entries(value as Record<string, unknown>)) {
+    const devise = String(cle || '').trim().toUpperCase();
+    const taux = Number(brut);
+    if (!/^[A-Z]{3}$/.test(devise) || devise === 'XOF' || devise === 'XAF'
+      || brut === null || brut === '' || !Number.isFinite(taux) || taux <= 0 || taux > 1_000_000) {
+      continue;
+    }
+    propre[devise] = taux;
+  }
+  return propre;
 }
 
 export const MAX_TOP_USERS_POINTS = 1000;
@@ -60,7 +86,8 @@ export const DEFAULT_TOP_USERS_POINTS: TopUsersPointsConfig = {
   volumePoints: 20,
   delaiPoints: 10,
   heureDebut: '07:00',
-  heureFin: '15:00'
+  heureFin: '15:00',
+  tauxXof: { ...DEFAULT_TAUX_XOF }
 };
 
 /** Heure « HH:mm » valide, sinon null. */
@@ -104,7 +131,8 @@ export function normalizeTopUsersPoints(value: Partial<TopUsersPointsConfig> | n
     volumePoints: normalizePoints(raw.volumePoints, d.volumePoints),
     delaiPoints: normalizePoints(raw.delaiPoints, d.delaiPoints),
     heureDebut,
-    heureFin
+    heureFin,
+    tauxXof: normalizeTauxXof((raw as Partial<TopUsersPointsConfig>).tauxXof)
   };
 }
 

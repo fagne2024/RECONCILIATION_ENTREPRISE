@@ -12,13 +12,29 @@ package com.reconciliation.dto;
  *       (format HH:mm) : fini à l'heure de début ou avant = tous les points, à l'heure de fin
  *       ou après = 0, entre les deux au prorata du temps restant.</li>
  * </ul>
+ *
+ * <p>{@code tauxXof} : taux de conversion des volumes vers le XOF, par code devise ISO
+ * (« 1 GNF = 0,065 XOF » → {@code GNF: 0.065}). Le XOF et le XAF (parité fixe) valent 1 et ne
+ * sont pas listés. Une devise sans taux n'est pas convertie.</p>
  */
 public record TopUsersPointsDto(
         Integer servicesPoints,
         Integer volumePoints,
         Integer delaiPoints,
         String heureDebut,
-        String heureFin) {
+        String heureFin,
+        java.util.Map<String, Double> tauxXof) {
+
+    /** Taux de départ (à corriger par l'administrateur) : 1 GNF ≈ 0,065 XOF. */
+    public static java.util.Map<String, Double> defaultTauxXof() {
+        return java.util.Map.of("GNF", 0.065);
+    }
+
+    /** Ancien format (sans taux) : taux par défaut. */
+    public TopUsersPointsDto(Integer servicesPoints, Integer volumePoints, Integer delaiPoints,
+                             String heureDebut, String heureFin) {
+        this(servicesPoints, volumePoints, delaiPoints, heureDebut, heureFin, null);
+    }
 
     public static final int DEFAULT_SERVICES_POINTS = 10;
     public static final int DEFAULT_VOLUME_POINTS = 20;
@@ -28,6 +44,6 @@ public record TopUsersPointsDto(
 
     public static TopUsersPointsDto defaults() {
         return new TopUsersPointsDto(DEFAULT_SERVICES_POINTS, DEFAULT_VOLUME_POINTS, DEFAULT_DELAI_POINTS,
-                DEFAULT_HEURE_DEBUT, DEFAULT_HEURE_FIN);
+                DEFAULT_HEURE_DEBUT, DEFAULT_HEURE_FIN, defaultTauxXof());
     }
 }

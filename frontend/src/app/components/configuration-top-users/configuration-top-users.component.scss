@@ -448,3 +448,25 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Taux de conversion des volumes vers le XOF : « 1 [GNF] = [0,065] XOF » */
+.taux-row {
+  justify-content: space-between;
+}
+
+.taux-saisie {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.taux-devise {
+  width: 80px;
+  text-transform: uppercase;
+}
+
+.taux-valeur {
+  width: 140px;
+  text-align: right;
+}

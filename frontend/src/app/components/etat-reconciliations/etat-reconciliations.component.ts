@@ -19,6 +19,7 @@ import {
     TraitementKind
 } from '../../shared/result8rec-audit-display';
 import { countriesMatch, countryDisplayLabel, normalizeCountryFilterOptions } from '../../utils/country-codes.util';
+import { montantEnXof } from '../../utils/devise-xof.util';
 import { UserService } from '../../services/user.service';
 import {
     TopUsersConfigService,
@@ -2020,7 +2021,8 @@ export class EtatReconciliationsComponent implements OnInit {
             if (!username || !dayKey) {
                 continue;
             }
-            dayVolume.set(dayKey, Math.abs(Number(entry.serviceDayVolume) || 0));
+            // Volume en XOF : clé « date|service|pays|ENV », montant converti selon la devise du pays.
+            dayVolume.set(dayKey, this.volumeEnXof(Math.abs(Number(entry.serviceDayVolume) || 0), dayKey.split('|')[2]));
             const action = this.normalizeAuditToken(entry.actionType);
             const kind = resolveTraitementKind(entry.traitementSnapshot);
             const dayPriority = priority[entry.serviceDayLevel] ?? 0;
@@ -2848,6 +2850,14 @@ export class EtatReconciliationsComponent implements OnInit {
     }
 
     /**
+     * Volume converti en XOF selon la devise du pays (ex. GNF pour la Guinée), avec les taux de
+     * Configuration > Top utilisateurs. XOF / XAF et devises sans taux : inchangé.
+     */
+    private volumeEnXof(montant: number, pays: string | null | undefined): number {
+        return montantEnXof(montant, pays, this.topUsersConfig?.points?.tauxXof);
+    }
+
+    /**
      * Agrège synthèse (rapport + manuel), dénoués et remboursés pour un sous-ensemble de services.
      * @param serviceFilter null = tous les services ; sinon uniquement les services listés.
      */
@@ -2877,8 +2887,8 @@ export class EtatReconciliationsComponent implements OnInit {
             const cur = manualMap.get(k) || { mn: 0, rn: 0, mv: 0, rv: 0 };
             cur.mn += Number(row.manualNombre) || 0;
             cur.rn += Number(row.rembourseNombre) || 0;
-            cur.mv += Number(row.manualVolume) || 0;
-            cur.rv += Number(row.rembourseVolume) || 0;
+            cur.mv += this.volumeEnXof(Number(row.manualVolume) || 0, row.country);
+            cur.rv += this.volumeEnXof(Number(row.rembourseVolume) || 0, row.country);
             manualMap.set(k, cur);
         });
 
@@ -2911,7 +2921,7 @@ export class EtatReconciliationsComponent implements OnInit {
             );
             const cur = rapportMap.get(k) || { tt: 0, tv: 0 };
             cur.tt += Number(item.totalTransactions) || 0;
-            cur.tv += Number(item.totalVolume) || 0;
+            cur.tv += this.volumeEnXof(Number(item.totalVolume) || 0, item.country);
             rapportMap.set(k, cur);
         });
 

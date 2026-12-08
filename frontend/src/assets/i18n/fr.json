@@ -8706,7 +8706,14 @@
       "pointsDebut": "Heure de début",
       "pointsFin": "Heure de fin",
       "pointsTotal": "Total maximum par utilisateur : {{total}} points.",
-      "pointsPlageInvalide": "L'heure de fin du délai doit être après l'heure de début."
+      "pointsPlageInvalide": "L'heure de fin du délai doit être après l'heure de début.",
+      "tauxTitle": "Taux de conversion des volumes en XOF",
+      "tauxHint": "Les volumes de « État des réconciliations » sont additionnés en XOF. Indiquez la valeur en XOF d'une unité de chaque devise étrangère (ex. 1 GNF = 0,065 XOF pour la Guinée).",
+      "tauxDevise": "Code devise (3 lettres)",
+      "tauxValeur": "Valeur en XOF d'une unité",
+      "tauxAjouter": "Ajouter une devise",
+      "tauxRetirer": "Retirer cette devise",
+      "tauxNote": "XOF (UEMOA) et XAF (CEMAC, parité fixe) valent 1 et n'ont pas besoin de taux. Une devise sans taux n'est pas convertie."
     },
     "logo": {
       "section": "Charger votre logo",

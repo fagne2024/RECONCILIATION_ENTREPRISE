@@ -106,6 +106,7 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
       next: config => {
         this.config = cloneTopUsersConfig(config);
         this.savedConfig = cloneTopUsersConfig(config);
+        this.chargerLignesTaux();
       },
       error: err => {
         console.error('Erreur chargement configuration Top utilisateurs:', err);
@@ -132,6 +133,7 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
       next: config => {
         this.config = cloneTopUsersConfig(config);
         this.savedConfig = cloneTopUsersConfig(config);
+        this.chargerLignesTaux();
         this.popupService.showSuccess(this.t('CFG.topUsers.saveSuccess', 'Configuration enregistrée avec succès.'));
       },
       error: err => {
@@ -143,6 +145,39 @@ export class ConfigurationTopUsersComponent implements OnInit, OnDestroy {
 
   resetDefaults(): void {
     this.config = cloneTopUsersConfig(DEFAULT_TOP_USERS_CONFIG);
+    this.chargerLignesTaux();
+  }
+
+  // ---- Taux de conversion des volumes vers le XOF ----
+  /** Lignes éditées (devise, taux) ; recopiées dans config.points.tauxXof à chaque saisie. */
+  tauxLignes: { devise: string; taux: number | null }[] = [];
+
+  private chargerLignesTaux(): void {
+    this.tauxLignes = Object.entries(this.config.points.tauxXof || {})
+      .map(([devise, taux]) => ({ devise, taux }));
+  }
+
+  /** Recopie les lignes valides (devise de 3 lettres, taux > 0) dans la configuration. */
+  syncTaux(): void {
+    const taux: Record<string, number> = {};
+    for (const ligne of this.tauxLignes) {
+      const devise = (ligne.devise || '').trim().toUpperCase();
+      const valeur = Number(ligne.taux);
+      if (/^[A-Z]{3}$/.test(devise) && devise !== 'XOF' && devise !== 'XAF'
+        && ligne.taux !== null && Number.isFinite(valeur) && valeur > 0) {
+        taux[devise] = valeur;
+      }
+    }
+    this.config.points.tauxXof = taux;
+  }
+
+  ajouterTaux(): void {
+    this.tauxLignes = [...this.tauxLignes, { devise: '', taux: null }];
+  }
+
+  retirerTaux(index: number): void {
+    this.tauxLignes = this.tauxLignes.filter((_, i) => i !== index);
+    this.syncTaux();
   }
 
   addCategory(): void {

@@ -33,4 +33,27 @@ class TopUsersConfigServicePointsTest {
         assertThat(TopUsersConfigService.sanitizePoints(
                 new TopUsersPointsDto(10, 20, 10, "25:00", "abc")).heureDebut()).isEqualTo("07:00");
     }
+
+    @Test
+    void tauxXofNettoyes() {
+        java.util.Map<String, Double> brut = new java.util.HashMap<>();
+        brut.put(" gnf ", 0.065);
+        brut.put("XOF", 2.0);
+        brut.put("XAF", 1.0);
+        brut.put("KES", -1.0);
+        brut.put("NGN", null);
+        brut.put("EURO", 655.957);
+        brut.put("GHS", 52.5);
+        TopUsersPointsDto p = TopUsersConfigService.sanitizePoints(
+                new TopUsersPointsDto(10, 20, 10, "07:00", "15:00", brut));
+        assertThat(p.tauxXof()).containsOnly(
+                java.util.Map.entry("GNF", 0.065), java.util.Map.entry("GHS", 52.5));
+    }
+
+    @Test
+    void ancienneConfigurationSansTauxPrendLeTauxParDefaut() {
+        assertThat(TopUsersConfigService.sanitizePoints(
+                new TopUsersPointsDto(10, 20, 10, "07:00", "15:00")).tauxXof())
+                .containsEntry("GNF", 0.065);
+    }
 }
