@@ -16,6 +16,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ModelConditionsEditorComponent } from '../model-conditions-editor/model-conditions-editor.component';
 import { cloneModelConditions, ModelCondition } from '../../utils/model-conditions.util';
 import { normalizeColumnKey } from '../../utils/row-column.util';
+import { tryParseAmount } from '../../utils/record-amount.util';
 import { parseConditionValues } from '../../services/auto-processing.service';
 import { OPERATEURS_CONDITION } from '../../utils/cross-dedup.util';
 import {
@@ -2124,7 +2125,43 @@ export class AutoProcessingModelsComponent implements OnInit {
     return payload;
   }
 
+  /**
+   * Règles « Calcul entre colonnes » incomplètes : sans cela, elles étaient retirées en silence à
+   * l'enregistrement (buildPreProcessingConfig) et la config semblait ne pas être sauvegardée.
+   * Renvoie un message par règle (numéro + champ manquant) ; vide si tout est complet.
+   */
+  getIncompleteColumnMathRuleMessages(): string[] {
+    const messages: string[] = [];
+    this.modelColumnMathRules.forEach((rule, index) => {
+      const missing: string[] = [];
+      if (!rule.sourceColumnA) {
+        missing.push(I18nService.t('APM.Colonnea'));
+      }
+      if (isColumnMathConstantB(rule)) {
+        if (tryParseAmount(String(rule.constantB ?? '').trim()) === null) {
+          missing.push(I18nService.t('APM.NombreFixe'));
+        }
+      } else if (!rule.sourceColumnB) {
+        missing.push(I18nService.t('APM.Colonneb'));
+      }
+      if (!rule.targetColumn?.trim()) {
+        missing.push(I18nService.t('APM.Nouvellecolonne'));
+      }
+      if (missing.length) {
+        messages.push(I18nService.t('APM.calculIncomplet', { p0: index + 1, p1: missing.join(', ') }));
+      }
+    });
+    return messages;
+  }
+
   saveModel(): void {
+    const calculsIncomplets = this.getIncompleteColumnMathRuleMessages();
+    if (calculsIncomplets.length) {
+      this.showColumnMathSection = true;
+      this.errorMessage = calculsIncomplets.join(' ');
+      this.popupService.showWarning(calculsIncomplets.join(' '));
+      return;
+    }
     // Utiliser notre logique de validation personnalisée
     if (this.isFormValid()) {
       this.syncReconciliationKeysBeforeSave();
@@ -5446,7 +5483,7 @@ export class AutoProcessingModelsComponent implements OnInit {
         && rule.sourceColumnA
         && (isColumnMathConstantB(rule)
           ? !!String(rule.constantB).trim()
-          : !!rule.sourceColumnB && rule.sourceColumnA !== rule.sourceColumnB)
+          : !!rule.sourceColumnB)
       )
       .map(rule => ({
         id: rule.id,

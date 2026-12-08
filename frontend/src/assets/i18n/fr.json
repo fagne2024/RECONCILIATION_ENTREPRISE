@@ -275,6 +275,7 @@
     "Colonnea": "Colonne A",
     "Colonneactuelle": "Colonne actuelle",
     "Colonneb": "Colonne B",
+    "calculIncomplet": "Calcul entre colonnes n° {{p0}} incomplet ({{p1}}) : complétez ou supprimez la règle avant d'enregistrer.",
     "NombreFixe": "Nombre fixe…",
     "NombreFixeExemple": "Ex : 100 ou 1,5",
     "Colonneclépardéfautoptionnel": "Colonne clé par défaut (optionnel)",

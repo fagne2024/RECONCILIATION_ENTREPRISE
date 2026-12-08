@@ -29,6 +29,11 @@ describe('Calcul entre colonnes — nombre fixe en B', () => {
     expect(run(rule({ constantB: 'abc' }), [{ 'Montant CI': '10' }])[0]['Résultat']).toBeUndefined();
   });
 
+  it('A et B peuvent être la même colonne', () => {
+    const out = run(rule({ sourceColumnB: 'Montant CI', operation: 'add' }), [{ 'Montant CI': '10' }]);
+    expect(out[0]['Résultat']).toBe('20');
+  });
+
   it('B colonne : comportement inchangé', () => {
     const out = run(rule({ sourceColumnB: 'Taux', operation: 'multiply' }), [{ 'Montant CI': '10', Taux: '3' }]);
     expect(out[0]['Résultat']).toBe('30');

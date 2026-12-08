@@ -2407,7 +2407,8 @@ export class ModelPreProcessingService {
         && (isColumnMathConstantB(rule)
           // Nombre fixe : doit être un nombre valide (ex. 100, 1,5, -2).
           ? tryParseAmount(String(rule.constantB).trim()) !== null
-          : !!rule.sourceColumnB && rule.sourceColumnA !== rule.sourceColumnB)
+          // A et B peuvent être la même colonne (ex. Montant + Montant).
+          : !!rule.sourceColumnB)
     );
   }
 
