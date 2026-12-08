@@ -1,6 +1,7 @@
 package com.reconciliation.repository;
 
 import com.reconciliation.entity.Result8RecEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -37,6 +38,35 @@ public interface Result8RecRepository extends JpaRepository<Result8RecEntity, Lo
             @Param("endDate") String endDate,
             @Param("countries") List<String> countries,
             @Param("env") String env
+    );
+
+    /**
+     * Page de lignes (mêmes filtres que {@link #findForReport}) par clé d'identifiant croissante :
+     * {@code afterId} = dernier id de la page précédente (0 pour la première). Taille via {@code page}.
+     */
+    @Query("""
+        SELECT r FROM Result8RecEntity r
+        WHERE r.id > :afterId
+          AND (:startDate IS NULL OR r.date >= :startDate)
+          AND (:endDate IS NULL OR r.date <= :endDate)
+          AND (
+              :countries IS NULL
+              OR LOWER(TRIM(r.country)) IN :countries
+          )
+          AND (
+              :env IS NULL
+              OR UPPER(COALESCE(r.env, '')) = UPPER(:env)
+              OR (:env = 'T-E' AND (r.env IS NULL OR TRIM(r.env) = '' OR UPPER(r.env) = 'TOTAL'))
+          )
+        ORDER BY r.id ASC
+    """)
+    List<Result8RecEntity> findForReportPage(
+            @Param("startDate") String startDate,
+            @Param("endDate") String endDate,
+            @Param("countries") List<String> countries,
+            @Param("env") String env,
+            @Param("afterId") long afterId,
+            Pageable page
     );
 
     @Query("""

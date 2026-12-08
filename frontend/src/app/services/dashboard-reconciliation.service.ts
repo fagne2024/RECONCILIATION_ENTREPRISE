@@ -102,6 +102,12 @@ export interface CountryServiceMetrics {
     };
 }
 
+/** Page de GET /api/result8rec?pageSize=… : `nextAfterId` null sur la dernière page. */
+export interface Result8RecPage {
+    rows: Result8RecData[];
+    nextAfterId: number | null;
+}
+
 export type DashboardStatusFilter = 'encours' | 'traite';
 
 @Injectable({
@@ -241,10 +247,74 @@ export class DashboardReconciliationService {
         }
     }
 
+    /** Lignes par page de GET /api/result8rec?pageSize=… (plafond serveur : 5 000). */
+    static readonly RESULT8REC_PAGE_SIZE = 5000;
+
+    /** Pages en cours de chargement, partagées entre les écrans qui demandent la même page. */
+    private readonly pagesEnCours = new Map<string, Promise<Result8RecPage>>();
+
     /**
-     * Charge result8rec sur une plage pour un affichage progressif :
-     * d'abord la journée la plus récente, puis le reste de la plage en une
-     * seule requête, découpée en tranches de dates si le backend la refuse (413).
+     * Une page de result8rec sur une plage (inclusif), par id croissant après `afterId`.
+     * `nextAfterId` est null sur la dernière page. Un backend sans pagination renvoie un tableau :
+     * il est alors traité comme une page unique.
+     */
+    getResult8RecPage(
+        startDate: string,
+        endDate: string,
+        afterId: number,
+        moduleContext?: string
+    ): Observable<Result8RecPage> {
+        const params = this.buildScopedParams(startDate, endDate)
+            .set('pageSize', String(DashboardReconciliationService.RESULT8REC_PAGE_SIZE))
+            .set('afterId', String(afterId));
+        return this.http.get<Result8RecPage | Result8RecData[]>('/api/result8rec', {
+            headers: this.buildContextHeaders(moduleContext),
+            params
+        }).pipe(
+            map(body => Array.isArray(body)
+                ? { rows: body, nextAfterId: null }
+                : { rows: Array.isArray(body?.rows) ? body.rows : [], nextAfterId: body?.nextAfterId ?? null })
+        );
+    }
+
+    /** Page partagée : deux écrans qui demandent la même page au même moment ne font qu'une requête. */
+    private chargerPage(startDate: string, endDate: string, afterId: number, moduleContext?: string): Promise<Result8RecPage> {
+        const cle = `${startDate}|${endDate}|${afterId}|${moduleContext ?? ''}`;
+        const enCours = this.pagesEnCours.get(cle);
+        if (enCours) {
+            return enCours;
+        }
+        const promesse = this.requestWith429Retry(() => this.getResult8RecPage(startDate, endDate, afterId, moduleContext))
+            .finally(() => this.pagesEnCours.delete(cle));
+        this.pagesEnCours.set(cle, promesse);
+        return promesse;
+    }
+
+    /** Lit toute la plage page par page (requêtes séquentielles) ; `onPage` après chaque page. */
+    private async chargerPlageParPages(
+        startDate: string,
+        endDate: string,
+        onPage: (rows: Result8RecData[], derniere: boolean) => void,
+        moduleContext?: string,
+        isCancelled?: () => boolean
+    ): Promise<void> {
+        let afterId = 0;
+        for (;;) {
+            const page = await this.chargerPage(startDate, endDate, afterId, moduleContext);
+            const suivant = page.nextAfterId;
+            const derniere = suivant == null || suivant <= afterId || isCancelled?.() === true;
+            onPage(page.rows, derniere);
+            if (derniere) {
+                return;
+            }
+            afterId = suivant;
+        }
+    }
+
+    /**
+     * Charge result8rec sur une plage pour un affichage progressif : d'abord la journée la plus
+     * récente, puis le reste de la plage, page par page (5 000 lignes au plus par réponse). Les
+     * longues périodes ne passent plus par des refus 413 suivis de redécoupages.
      */
     async loadResult8RecProgressive(
         startDate: string,
@@ -253,24 +323,6 @@ export class DashboardReconciliationService {
         moduleContext?: string,
         isCancelled?: () => boolean
     ): Promise<Result8RecData[]> {
-        if (startDate === endDate) {
-            const rows = await this.requestWith429Retry(() => this.getResult8RecDataForDate(startDate, moduleContext));
-            const data = Array.isArray(rows) ? rows : [];
-            if (!isCancelled?.()) {
-                onBatch(data, true, true);
-            }
-            return data;
-        }
-
-        const datesRaw = await this.requestWith429Retry(() => this.getResult8RecDates(startDate, endDate, moduleContext));
-        const dates = Array.isArray(datesRaw) ? datesRaw.filter(d => !!d) : [];
-        if (!dates.length) {
-            if (!isCancelled?.()) {
-                onBatch([], true, true);
-            }
-            return [];
-        }
-
         const byId = new Map<number, Result8RecData>();
         const withoutId: Result8RecData[] = [];
 
@@ -286,53 +338,41 @@ export class DashboardReconciliationService {
 
         const snapshot = (): Result8RecData[] => [...byId.values(), ...withoutId];
 
-        // 1) Affichage progressif : on charge d'abord la journée la plus récente (1 requête).
-        const firstDate = dates[0];
-        const firstRows = await this.requestWith429Retry(() => this.getResult8RecDataForDate(firstDate, moduleContext));
-        mergeRows(Array.isArray(firstRows) ? firstRows : []);
-        if (isCancelled?.()) {
-            return snapshot();
+        const dates = startDate === endDate
+            ? [startDate]
+            : await (async () => {
+                const datesRaw = await this.requestWith429Retry(() => this.getResult8RecDates(startDate, endDate, moduleContext));
+                return Array.isArray(datesRaw) ? datesRaw.filter(d => !!d) : [];
+            })();
+        if (!dates.length) {
+            if (!isCancelled?.()) {
+                onBatch([], true, true);
+            }
+            return [];
         }
-        onBatch(snapshot(), true, dates.length === 1);
-        if (dates.length === 1) {
+
+        // 1) Affichage progressif : la journée la plus récente d'abord.
+        const firstDate = dates[0];
+        const seuleDate = dates.length === 1;
+        let premierLot = true;
+        await this.chargerPlageParPages(firstDate, firstDate, (rows, derniere) => {
+            mergeRows(rows);
+            if (derniere && !isCancelled?.()) {
+                onBatch(snapshot(), premierLot, seuleDate);
+                premierLot = false;
+            }
+        }, moduleContext, isCancelled);
+        if (seuleDate || isCancelled?.()) {
             return snapshot();
         }
 
-        // 2) Le reste de la plage en UNE seule requête de plage.
-        //    (Une requête par date générait des dizaines de requêtes en rafale et
-        //     déclenchait le 429 Too Many Requests du rate limiting backend.)
-        //    Les dates sont triées DESC : dates[0] (la plus récente) est déjà chargée,
-        //    la plage restante va de la plus ancienne (dates[len-1]) à dates[1].
-        //    Le backend refuse (413) une plage de plus de 5 000 lignes sans filtre pays :
-        //    la plage est alors chargée par tranches de dates, redécoupées en deux tant
-        //    qu'elles dépassent le plafond (requêtes séquentielles, compatibles rate limiting).
-        const pending: string[][] = [dates.slice(1)];
-        while (pending.length) {
-            if (isCancelled?.()) {
-                return snapshot();
+        // 2) Le reste de la plage (dates triées DESC : de la plus ancienne à dates[1]), page par page.
+        await this.chargerPlageParPages(dates[dates.length - 1], dates[1], (rows, derniere) => {
+            mergeRows(rows);
+            if (!isCancelled?.()) {
+                onBatch(snapshot(), false, derniere);
             }
-            const chunk = pending.shift()!;
-            const rangeStart = chunk[chunk.length - 1];
-            const rangeEnd = chunk[0];
-            try {
-                const rows = await this.requestWith429Retry(() => this.getResult8RecDataScoped(rangeStart, rangeEnd, moduleContext));
-                mergeRows(Array.isArray(rows) ? rows : []);
-            } catch (err) {
-                const tropDeLignes = err instanceof HttpErrorResponse && err.status === 413;
-                if (!tropDeLignes || chunk.length < 2) {
-                    throw err;
-                }
-                const milieu = Math.ceil(chunk.length / 2);
-                pending.unshift(chunk.slice(0, milieu), chunk.slice(milieu));
-                continue;
-            }
-            if (pending.length && !isCancelled?.()) {
-                onBatch(snapshot(), false, false);
-            }
-        }
-        if (!isCancelled?.()) {
-            onBatch(snapshot(), false, true);
-        }
+        }, moduleContext, isCancelled);
 
         return snapshot();
     }

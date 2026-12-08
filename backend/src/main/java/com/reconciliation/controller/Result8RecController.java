@@ -12,6 +12,7 @@ import com.reconciliation.util.CountryNormalizationUtil;
 import com.reconciliation.util.RequestContextUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +38,8 @@ public class Result8RecController {
     /** Plafond de lignes acceptées sans filtre pays (la protection payload reste active). */
     private static final int MAX_ROWS_WITHOUT_COUNTRY = 5_000;
     private static final int HARD_MAX_ROWS = 8_000;
+    /** Taille maximale d'une page de GET /api/result8rec?pageSize=… (chargement par pages). */
+    private static final int MAX_PAGE_SIZE = 5_000;
 
     private final Result8RecRepository repository;
     private final JdbcTemplate jdbcTemplate;
@@ -97,7 +100,9 @@ public class Result8RecController {
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String country,
             @RequestParam(required = false) String env,
-            @RequestParam(required = false) String fields) {
+            @RequestParam(required = false) String fields,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) Long afterId) {
         // Récupérer le username pour le filtrage par pays
         String username = RequestContextUtil.getUsernameFromRequest();
         
@@ -121,6 +126,10 @@ public class Result8RecController {
             "Result8Rec list user={} country={} env={} periode={}..{} variants={}",
             username, countryFilter, envFilter, start, end, countryVariants
         );
+
+        if (pageSize != null) {
+            return ResponseEntity.ok(listPage(start, end, countryVariants, envFilter, allowedCountries, fields, pageSize, afterId));
+        }
 
         if (countryVariants == null) {
             long rowCount = repository.countForReport(start, end, null, envFilter);
@@ -197,6 +206,43 @@ public class Result8RecController {
             log.info("🌍 Cloisonnement Result8Rec: Total enregistrements après filtrage: {}", filtered.size());
             return ResponseEntity.ok(toListResponse(filtered, fields));
         }
+    }
+
+    /**
+     * Chargement par pages (clé = id croissant) : chaque réponse reste sous {@link #MAX_PAGE_SIZE}
+     * lignes, ce qui remplace le refus 413 des longues périodes sans filtre pays.
+     * {@code nextAfterId} est null sur la dernière page ; il suit le dernier id lu avant le
+     * cloisonnement pays, si bien qu'une page filtrée peut être plus courte sans arrêter la lecture.
+     */
+    private Map<String, Object> listPage(
+            String start,
+            String end,
+            List<String> countryVariants,
+            String envFilter,
+            List<String> allowedCountries,
+            String fields,
+            int pageSize,
+            Long afterId) {
+        int size = Math.max(1, Math.min(MAX_PAGE_SIZE, pageSize));
+        long apres = afterId == null ? 0L : Math.max(0L, afterId);
+        List<Result8RecEntity> page = repository.findForReportPage(
+            start, end, countryVariants, envFilter, apres, PageRequest.of(0, size));
+        Long next = page.size() < size ? null : page.get(page.size() - 1).getId();
+        List<Result8RecEntity> visibles;
+        if (allowedCountries == null) {
+            visibles = page;
+        } else if (allowedCountries.isEmpty()) {
+            visibles = List.of();
+            next = null;
+        } else {
+            visibles = page.stream()
+                .filter(e -> e.getCountry() != null && allowedCountries.contains(getCountryCode(e.getCountry())))
+                .collect(Collectors.toList());
+        }
+        Map<String, Object> body = new HashMap<>();
+        body.put("rows", toListResponse(visibles, fields));
+        body.put("nextAfterId", next);
+        return body;
     }
 
     private static List<?> toListResponse(List<Result8RecEntity> entities, String fields) {
