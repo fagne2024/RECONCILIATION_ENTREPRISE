@@ -276,6 +276,7 @@
     "Colonneactuelle": "Current column",
     "Colonneb": "Column B",
     "calculIncomplet": "Column calculation #{{p0}} is incomplete ({{p1}}): complete or delete the rule before saving.",
+    "NouvelleColonneVideRemplaceA": "Empty = replaces column A",
     "NombreFixe": "Fixed number…",
     "NombreFixeExemple": "E.g. 100 or 1.5",
     "Colonneclépardéfautoptionnel": "Default key column (optional)",

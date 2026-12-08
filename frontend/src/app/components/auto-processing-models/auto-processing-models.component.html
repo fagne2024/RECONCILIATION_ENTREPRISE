@@ -2066,7 +2066,7 @@
                   <div class="form-group col-md-2">
                     <label>{{ 'APM.Nouvellecolonne' | translate }}</label>
                     <input type="text" class="ds-input form-control" [(ngModel)]="rule.targetColumn" [ngModelOptions]="{standalone: true}"
-                           placeholder="{{ 'APM.Extotal' | translate }}">
+                           [placeholder]="(getMathRuleColumnBSelection(rule) === mathConstantBOption ? 'APM.NouvelleColonneVideRemplaceA' : 'APM.Extotal') | translate">
                   </div>
                   <div class="form-group col-md-1">
                     <label>

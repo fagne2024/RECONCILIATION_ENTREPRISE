@@ -2144,7 +2144,8 @@ export class AutoProcessingModelsComponent implements OnInit {
       } else if (!rule.sourceColumnB) {
         missing.push(I18nService.t('APM.Colonneb'));
       }
-      if (!rule.targetColumn?.trim()) {
+      // Nombre fixe : nouvelle colonne facultative (vide = la colonne A est remplacée).
+      if (!rule.targetColumn?.trim() && !isColumnMathConstantB(rule)) {
         missing.push(I18nService.t('APM.Nouvellecolonne'));
       }
       if (missing.length) {
@@ -5477,9 +5478,10 @@ export class AutoProcessingModelsComponent implements OnInit {
         conditions: cloneModelConditions(rule.conditions)
       }));
 
+    // Nombre fixe sans nouvelle colonne : le résultat remplace la colonne A (ex. Montant ÷ 100).
     const columnMathRules = this.modelColumnMathRules
       .filter(rule =>
-        rule.targetColumn?.trim()
+        (rule.targetColumn?.trim() || isColumnMathConstantB(rule))
         && rule.sourceColumnA
         && (isColumnMathConstantB(rule)
           ? !!String(rule.constantB).trim()
@@ -5490,7 +5492,7 @@ export class AutoProcessingModelsComponent implements OnInit {
         sourceColumnA: rule.sourceColumnA,
         sourceColumnB: isColumnMathConstantB(rule) ? '' : rule.sourceColumnB,
         ...(isColumnMathConstantB(rule) ? { constantB: String(rule.constantB).trim() } : {}),
-        targetColumn: rule.targetColumn.trim(),
+        targetColumn: rule.targetColumn?.trim() || rule.sourceColumnA,
         operation: rule.operation,
         enabled: rule.enabled !== false,
         conditions: cloneModelConditions(rule.conditions)

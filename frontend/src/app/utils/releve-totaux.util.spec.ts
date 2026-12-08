@@ -92,24 +92,28 @@ describe('releveCorrespondanceDecalage', () => {
   const base = { service: 'SVC', pays: 'CM', envCode: 'BET' };
   const scope = { date: '2026-11-23', service: 'SVC', country: 'CM', env: 'BET' };
 
-  it('J+1 du jour J ↔ J-1 du lendemain : parfaite si nombre et volume identiques', () => {
+  it('Partenaire J « J+1 BO » <-> BO J+1 « J-1 Partenaire » ; BO J « J+1 Partenaire » <-> Partenaire J+1 « J-1 BO »', () => {
     const ecarts = [
-      { ...base, dateTransaction: '2026-11-23', env: 'PARTENAIRE', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
-      { ...base, dateTransaction: '2026-11-24', env: 'PARTENAIRE', typeDecalage: 'JM1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
-      { ...base, dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JP1_BO', nombreTransactions: 2, montantTotal: 50 },
-      { ...base, dateTransaction: '2026-11-24', env: 'BO', typeDecalage: 'JM1_BO', nombreTransactions: 2, montantTotal: 40 }
+      { ...base, dateTransaction: '2026-11-23', env: 'PARTENAIRE', typeDecalage: 'JP1_BO', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, dateTransaction: '2026-11-24', env: 'BO', typeDecalage: 'JM1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 2, montantTotal: 50 },
+      { ...base, dateTransaction: '2026-11-24', env: 'PARTENAIRE', typeDecalage: 'JM1_BO', nombreTransactions: 2, montantTotal: 40 }
     ];
-    expect(releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE')?.statut).toBe('parfaite');
+    expect(releveCorrespondanceDecalage(ecarts, scope, 'JP1_BO')?.statut).toBe('parfaite');
     expect(releveCorrespondanceDecalage(ecarts, { ...scope, date: '2026-11-24' }, 'JM1_PARTENAIRE')?.statut).toBe('parfaite');
-    const bo = releveCorrespondanceDecalage(ecarts, scope, 'JP1_BO');
+    const bo = releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE');
     expect(bo?.statut).toBe('ecart');
+    expect(bo?.typeContrepartie).toBe('JM1_BO');
     expect(bo?.dateContrepartie).toBe('2026-11-24');
     expect(bo?.contrepartie).toEqual({ nombre: 2, volume: 40 });
+    expect(releveCorrespondanceDecalage(ecarts, { ...scope, date: '2026-11-24' }, 'JM1_BO')?.typeContrepartie).toBe('JP1_PARTENAIRE');
   });
 
   it('absente sans contrepartie, null sans écart des deux côtés', () => {
     const ecarts = [
-      { ...base, dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JM1_BO', nombreTransactions: 1, montantTotal: 10 }
+      { ...base, dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JM1_BO', nombreTransactions: 1, montantTotal: 10 },
+      // Ancienne règle J+1 BO <-> J-1 BO : ce n'est plus une contrepartie.
+      { ...base, dateTransaction: '2026-11-22', env: 'BO', typeDecalage: 'JP1_BO', nombreTransactions: 1, montantTotal: 10 }
     ];
     expect(releveCorrespondanceDecalage(ecarts, scope, 'JM1_BO')?.statut).toBe('absente');
     expect(releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE')).toBeNull();
@@ -118,18 +122,18 @@ describe('releveCorrespondanceDecalage', () => {
 
 describe('releveMisesAJourCorrespondances', () => {
   it("passe à OK les lignes typées des deux côtés d'une correspondance parfaite encore en cours", () => {
-    const base = { service: 'SVC', pays: 'CM', envCode: 'BET', env: 'PARTENAIRE' };
+    const base = { service: 'SVC', pays: 'CM', envCode: 'BET' };
     const scope = { date: '2026-11-23', service: 'SVC', country: 'CM', env: 'BET' };
     const ecarts = [
-      { ...base, id: 1, statut: 'EN_COURS', dateTransaction: '2026-11-23', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
-      { ...base, id: 2, statut: 'OK', dateTransaction: '2026-11-24', typeDecalage: 'JM1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
-      { ...base, id: 3, statut: 'EN_COURS', dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JP1_BO', nombreTransactions: 1, montantTotal: 5 },
-      { ...base, id: 4, statut: 'EN_COURS', dateTransaction: '2026-11-24', env: 'BO', typeDecalage: 'JM1_BO', nombreTransactions: 1, montantTotal: 6 }
+      { ...base, id: 1, statut: 'EN_COURS', dateTransaction: '2026-11-23', env: 'PARTENAIRE', typeDecalage: 'JP1_BO', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, id: 2, statut: 'OK', dateTransaction: '2026-11-24', env: 'BO', typeDecalage: 'JM1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300 },
+      { ...base, id: 3, statut: 'EN_COURS', dateTransaction: '2026-11-23', env: 'BO', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 1, montantTotal: 5 },
+      { ...base, id: 4, statut: 'EN_COURS', dateTransaction: '2026-11-24', env: 'PARTENAIRE', typeDecalage: 'JM1_BO', nombreTransactions: 1, montantTotal: 6 }
     ];
     const c = [
-      releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE'),
+      releveCorrespondanceDecalage(ecarts, scope, 'JP1_BO'),
       releveCorrespondanceDecalage(ecarts, { ...scope, date: '2026-11-24' }, 'JM1_PARTENAIRE'),
-      releveCorrespondanceDecalage(ecarts, scope, 'JP1_BO')
+      releveCorrespondanceDecalage(ecarts, scope, 'JP1_PARTENAIRE')
     ];
     // ligne 2 déjà OK mais sans token : reçoit aussi le token commun
     expect(releveMisesAJourCorrespondances(c, 1000)).toEqual([
@@ -138,6 +142,6 @@ describe('releveMisesAJourCorrespondances', () => {
     ]);
     // token existant réutilisé ; lignes déjà à jour non renvoyées
     const avecToken = ecarts.map(e => (e.id === 2 ? { ...e, token: 'TK-42' } : e.id === 1 ? { ...e, statut: 'OK', token: 'TK-42' } : e));
-    expect(releveMisesAJourCorrespondances([releveCorrespondanceDecalage(avecToken, scope, 'JP1_PARTENAIRE')])).toEqual([]);
+    expect(releveMisesAJourCorrespondances([releveCorrespondanceDecalage(avecToken, scope, 'JP1_BO')])).toEqual([]);
   });
 });

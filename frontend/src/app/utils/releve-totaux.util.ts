@@ -329,7 +329,7 @@ export interface CorrespondanceDecalage {
   /** Côté évalué (date du rapport). */
   type: TypeDecalage;
   somme: ReleveSomme;
-  /** Côté attendu en face : J+1 du jour J ↔ J-1 du lendemain (et inversement). */
+  /** Côté attendu en face : J+1 BO du jour J ↔ J-1 Partenaire du lendemain, J+1 Partenaire ↔ J-1 BO (et inversement). */
   typeContrepartie: TypeDecalage;
   dateContrepartie: string;
   contrepartie: ReleveSomme;
@@ -337,24 +337,22 @@ export interface CorrespondanceDecalage {
   lignesTypees: ReleveEcartLigne[];
 }
 
+/**
+ * Contrepartie croisée : une transaction vue au jour J sur une plateforme n'apparaît sur l'autre
+ * plateforme que le lendemain.
+ * - Plateforme Partenaire au jour J, type « J+1 BO » <-> plateforme BO au jour J+1, type « J-1 Partenaire ».
+ * - Plateforme BO au jour J, type « J+1 Partenaire » <-> plateforme Partenaire au jour J+1, type « J-1 BO ».
+ */
 const CONTREPARTIE: Record<TypeDecalage, TypeDecalage> = {
-  JP1_PARTENAIRE: 'JM1_PARTENAIRE',
-  JM1_PARTENAIRE: 'JP1_PARTENAIRE',
-  JP1_BO: 'JM1_BO',
-  JM1_BO: 'JP1_BO'
+  JP1_BO: 'JM1_PARTENAIRE',
+  JM1_PARTENAIRE: 'JP1_BO',
+  JP1_PARTENAIRE: 'JM1_BO',
+  JM1_BO: 'JP1_PARTENAIRE'
 };
 
+/** Lignes typées du périmètre au jour du scope (les anciennes lignes sans type n'entrent pas dans la correspondance). */
 function releveLignesDuType(ecarts: ReleveEcartLigne[], scope: ReleveScope, type: TypeDecalage): ReleveEcartLigne[] {
-  switch (type) {
-    case 'JP1_PARTENAIRE':
-      return releveEcartsJp1(ecarts, scope);
-    case 'JM1_PARTENAIRE':
-      return releveEcartsJm1(ecarts, scope);
-    case 'JP1_BO':
-      return releveEcartsBoJp1(ecarts, scope);
-    case 'JM1_BO':
-      return releveEcartsBoJm1(ecarts, scope);
-  }
+  return releveLignesTypees(ecarts, scope, type);
 }
 
 function sommeVide(s: ReleveSomme): boolean {
@@ -362,9 +360,9 @@ function sommeVide(s: ReleveSomme): boolean {
 }
 
 /**
- * Correspondance des décalages sur un périmètre (service, pays, ENV) :
- * les écarts J+1 du jour J doivent correspondre aux écarts J-1 du lendemain (J+1),
- * côté Partenaire comme côté BO, avec le même nombre de transactions et le même volume.
+ * Correspondance des décalages sur un périmètre (service, pays, ENV) : les écarts J+1 du jour J
+ * correspondent aux écarts J-1 du lendemain de l'autre plateforme (voir CONTREPARTIE), avec le
+ * même nombre de transactions et le même volume.
  * Renvoie null si aucun des deux côtés n'a d'écart.
  */
 export function releveCorrespondanceDecalage(
@@ -379,8 +377,7 @@ export function releveCorrespondanceDecalage(
   const lignesContrepartie = releveLignesDuType(ecarts, { ...scope, date: dateContrepartie }, typeContrepartie);
   const somme = releveSommeEcarts(lignes);
   const contrepartie = releveSommeEcarts(lignesContrepartie);
-  // Les anciennes lignes sans type comptent dans les sommes mais leur statut n'est pas touché.
-  const lignesTypees = [...lignes, ...lignesContrepartie].filter(e => !!normalizeTypeDecalage(e.typeDecalage));
+  const lignesTypees = [...lignes, ...lignesContrepartie];
   if (sommeVide(somme) && sommeVide(contrepartie)) {
     return null;
   }
