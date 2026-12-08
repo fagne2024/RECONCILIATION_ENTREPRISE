@@ -5,6 +5,7 @@ import com.reconciliation.dto.ReconciliationRequest;
 import com.reconciliation.dto.ReconciliationResponse;
 import com.reconciliation.model.ReconciliationProgress;
 import com.reconciliation.util.AmountComparator;
+import com.reconciliation.util.EcartMontant;
 import com.reconciliation.util.MontantResolver;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -952,7 +953,8 @@ implements DisposableBean {
                 } else {
                     // Groupe consommé mais non concordant : la ligne BO est un écart et les lignes
                     // partenaire sont remises en tête de liste pour apparaître en « uniquement partenaire ».
-                    response.getMismatches().add(annoterEcart(boRecord, differences));
+                    response.getMismatches().add(annoterEcart(boRecord, differences,
+                            boRecord.get(request.getBoKeyColumn()), group));
                     partnersForKey.addAll(0, group);
                 }
             } else {
@@ -1136,8 +1138,11 @@ implements DisposableBean {
     /**
      * Copie de la ligne BO en écart avec le détail de l'incohérence (colonne {@link #COLONNE_DETAIL_ECART}),
      * pour distinguer à l'écran « clé trouvée, valeurs différentes » de « absent chez le partenaire ».
+     * Un écart portant uniquement sur le montant reçoit en plus la colonne technique
+     * {@link EcartMontant#COLONNE} : l'utilisateur décidera de le garder ou de l'accepter.
      */
-    private static Map<String, String> annoterEcart(Map<String, String> boRecord, List<ReconciliationResponse.Difference> differences) {
+    private static Map<String, String> annoterEcart(Map<String, String> boRecord, List<ReconciliationResponse.Difference> differences,
+                                                    String cle, List<Map<String, String>> groupePartenaire) {
         StringBuilder detail = new StringBuilder();
         Set<String> dejaVus = new HashSet<>();
         for (ReconciliationResponse.Difference d : differences) {
@@ -1152,6 +1157,7 @@ implements DisposableBean {
         }
         Map<String, String> copie = new java.util.LinkedHashMap<>(boRecord);
         copie.put(COLONNE_DETAIL_ECART, detail.toString());
+        EcartMontant.annoter(copie, cle, groupePartenaire, differences);
         return copie;
     }
 
@@ -1275,7 +1281,8 @@ implements DisposableBean {
             } else {
                 // Clé trouvée mais valeurs incohérentes : écart BO, la ligne partenaire reste
                 // dans l'index et sortira en « uniquement partenaire » si rien d'autre ne la rapproche.
-                mismatches.add(annoterEcart(boRecord, differences));
+                mismatches.add(annoterEcart(boRecord, differences,
+                        boRecord.get(request.getBoKeyColumn()), List.of(partnerRecord)));
             }
             ++processedCount;
         }

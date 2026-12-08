@@ -1,0 +1,96 @@
+// Classes .ds-dialog / .modern-popup / .popup-* : styles/_dialog.scss (design system).
+.ecm-popup {
+  max-width: 880px;
+}
+
+.ecm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ecm-seuil {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.ecm-seuil-input {
+  width: 110px;
+}
+
+.ecm-spacer {
+  flex: 1;
+}
+
+.ecm-table-wrap {
+  max-height: 50vh;
+  overflow: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.ecm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+
+  th,
+  td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: var(--border-width) solid var(--color-border);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-surface-raised);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-muted);
+  }
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .center {
+    text-align: center;
+  }
+
+  .cle {
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ecart {
+    font-weight: var(--weight-semibold);
+  }
+
+  tr.coche td {
+    background: var(--color-hover);
+  }
+}
+
+.ecm-footer-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.ecm-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}

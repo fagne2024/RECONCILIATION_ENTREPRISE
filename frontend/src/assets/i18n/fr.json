@@ -10223,5 +10223,28 @@
       "option_type": "Option",
       "file_name": "Fichier"
     }
+  },
+  "ECM": {
+    "title": "Écarts de montant à confirmer",
+    "intro": "{{count}} ligne(s) ont la même clé côté BO et côté partenaire, mais un montant différent. Pour chacune, choisissez : écart réel, ou correspondance (l'écart est accepté).",
+    "colService": "Service",
+    "colKey": "Clé",
+    "colBo": "Montant BO",
+    "colPartner": "Montant partenaire",
+    "colDiff": "Écart",
+    "colMatch": "Correspondance",
+    "threshold": "Cocher les écarts inférieurs ou égaux à",
+    "thresholdApply": "Cocher",
+    "selectAll": "Tout cocher",
+    "selectNone": "Tout décocher",
+    "selection": "{{selected}} sur {{count}} passeront en correspondances",
+    "page": "Page {{page}} / {{pages}}",
+    "keepAll": "Tout garder en écart",
+    "confirm": "Valider",
+    "applying": "Application de la décision…",
+    "doneMatches": "{{count}} écart(s) de montant ajouté(s) aux correspondances.",
+    "doneKept": "{{count}} écart(s) gardé(s).",
+    "doneNotFound": "{{count}} écart(s) non ajouté(s) : la ligne partenaire était déjà rapprochée.",
+    "error": "La décision n'a pas pu être appliquée côté serveur. Les écrans d'écarts peuvent afficher l'ancien résultat : relancez la réconciliation si besoin."
   }
 }

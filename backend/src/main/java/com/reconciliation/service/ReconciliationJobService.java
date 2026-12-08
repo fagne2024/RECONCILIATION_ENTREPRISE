@@ -263,6 +263,31 @@ public class ReconciliationJobService {
     }
     
     /**
+     * Applique au résultat en cache d'une session la décision sur les écarts de montant
+     * (voir {@link com.reconciliation.util.EcartMontant}) : les pages /results/* servent ensuite
+     * le résultat mis à jour. Vide si la session n'est pas (ou plus) en cache.
+     */
+    public Optional<com.reconciliation.util.EcartMontant.Bilan> appliquerDecisionEcartsMontant(
+            String sessionId, java.util.Set<String> acceptes) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<ReconciliationResponse> cached = getCachedResult(sessionId);
+        if (cached.isEmpty()) {
+            return Optional.empty();
+        }
+        ReconciliationResponse result = cached.get();
+        com.reconciliation.util.EcartMontant.Bilan bilan;
+        synchronized (result) {
+            bilan = com.reconciliation.util.EcartMontant.appliquerDecision(result, acceptes);
+            cacheEcartsSlice(tenantKey(sessionId), result);
+        }
+        log.info("Décision écarts montant appliquée: session={}, acceptés={}, gardés={}, introuvables={}",
+                sessionId, bilan.acceptes(), bilan.gardes(), bilan.introuvables());
+        return Optional.of(bilan);
+    }
+
+    /**
      * Libère immédiatement un résultat (session de chunk) du cache de pagination.
      * Appelé par le frontend après avoir rechargé toutes les pages du chunk,
      * afin d'éviter que les résultats de chaque chunk (ex: 150k matches) restent

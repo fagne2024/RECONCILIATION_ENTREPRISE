@@ -980,6 +980,38 @@ export class ReconciliationService implements OnInit, OnDestroy {
     /**
      * Précharge les écarts BO en arrière-plan (juste après la réconciliation).
      */
+    /**
+     * Applique au résultat en cache serveur d'une session la décision sur les écarts de montant
+     * (ids acceptés = ajoutés aux correspondances). Retourne null si la session n'est plus en
+     * cache côté serveur (404) : seules les données du navigateur portent alors la décision.
+     */
+    async deciderEcartsMontant(
+        sessionId: string,
+        acceptes: string[]
+    ): Promise<{ acceptes: number; introuvables: number; totalMatches?: number; totalMismatches?: number; totalPartnerOnly?: number } | null> {
+        try {
+            return await firstValueFrom(this.http.post<any>(
+                `${this.apiUrl}/results/ecarts-montant/decision`,
+                { sessionId, acceptes }
+            ));
+        } catch (error: any) {
+            if (error?.status === 404) {
+                return null;
+            }
+            throw error;
+        }
+    }
+
+    /** Oublie les écarts / partenaires mis en cache côté navigateur pour une session (après décision). */
+    oublierCachesEcartsSession(sessionId: string): void {
+        if (!sessionId) {
+            return;
+        }
+        this.boEcartsSessionCache.delete(sessionId);
+        this.ecartBoSummaryLinesCache.delete(sessionId);
+        this.partnerOnlySessionCache.delete(sessionId);
+    }
+
     prefetchBoEcarts(sessionId: string): void {
         if (!sessionId || this.boEcartsSessionCache.has(sessionId)) {
             return;

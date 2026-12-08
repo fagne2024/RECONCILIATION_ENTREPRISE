@@ -15,6 +15,11 @@ export interface ReconciliationResponse {
     progressSessionId?: string;
     resultsPaginated?: boolean;
     /**
+     * Décision déjà prise sur les écarts de montant (pop-up « garder en écart / ajouter aux
+     * correspondances ») : évite de reposer la question quand le résultat est republié.
+     */
+    ecartsMontantTraites?: boolean;
+    /**
      * Règles de régularisation configurées sur le modèle partenaire (cas → composants
      * source/signe). Permet de composer le montant à régulariser en certification de solde.
      */

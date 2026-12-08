@@ -1225,6 +1225,42 @@ public class ReconciliationController {
         return ResponseEntity.ok(response);
     }
 
+    /**
+     * Décision sur les écarts de montant d'une session en cache : les identifiants acceptés
+     * passent en correspondances, les autres restent des écarts (colonne technique retirée).
+     * Corps : { "sessionId": "...", "acceptes": ["id1", ...] }. 404 si la session n'est plus en cache
+     * (le frontend applique alors la décision sur ses seules données).
+     */
+    @PostMapping("/results/ecarts-montant/decision")
+    public ResponseEntity<Map<String, Object>> deciderEcartsMontant(@RequestBody Map<String, Object> body) {
+        String sessionId = body == null ? null : Objects.toString(body.get("sessionId"), null);
+        Set<String> acceptes = new java.util.HashSet<>();
+        Object brut = body == null ? null : body.get("acceptes");
+        if (brut instanceof List<?> liste) {
+            liste.forEach(o -> { if (o != null) acceptes.add(o.toString()); });
+        }
+        return jobService.appliquerDecisionEcartsMontant(sessionId, acceptes)
+                .map(bilan -> {
+                    Map<String, Object> reponse = new HashMap<>();
+                    reponse.put("success", true);
+                    reponse.put("acceptes", bilan.acceptes());
+                    reponse.put("gardes", bilan.gardes());
+                    reponse.put("introuvables", bilan.introuvables());
+                    jobService.getCachedResult(sessionId).ifPresent(r -> {
+                        reponse.put("totalMatches", r.getTotalMatches());
+                        reponse.put("totalMismatches", r.getTotalMismatches());
+                        reponse.put("totalPartnerOnly", r.getTotalPartnerOnly());
+                    });
+                    return ResponseEntity.ok(reponse);
+                })
+                .orElseGet(() -> {
+                    Map<String, Object> reponse = new HashMap<>();
+                    reponse.put("success", false);
+                    reponse.put("error", "Session introuvable dans le cache: " + sessionId);
+                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(reponse);
+                });
+    }
+
     @PostMapping("/analyze-keys")
     public ResponseEntity<Map<String, Object>> analyzeKeys(
             @RequestParam("boFile") MultipartFile boFile,

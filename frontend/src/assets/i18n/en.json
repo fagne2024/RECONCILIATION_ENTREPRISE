@@ -10223,5 +10223,28 @@
       "option_type": "Option",
       "file_name": "File"
     }
+  },
+  "ECM": {
+    "title": "Amount differences to confirm",
+    "intro": "{{count}} row(s) have the same key on the BO and partner sides but a different amount. For each one, choose: real difference, or match (the difference is accepted).",
+    "colService": "Service",
+    "colKey": "Key",
+    "colBo": "BO amount",
+    "colPartner": "Partner amount",
+    "colDiff": "Difference",
+    "colMatch": "Match",
+    "threshold": "Tick differences lower than or equal to",
+    "thresholdApply": "Tick",
+    "selectAll": "Tick all",
+    "selectNone": "Untick all",
+    "selection": "{{selected}} of {{count}} will become matches",
+    "page": "Page {{page}} / {{pages}}",
+    "keepAll": "Keep all as differences",
+    "confirm": "Confirm",
+    "applying": "Applying the decision…",
+    "doneMatches": "{{count}} amount difference(s) added to matches.",
+    "doneKept": "{{count}} difference(s) kept.",
+    "doneNotFound": "{{count}} difference(s) not added: the partner row was already matched.",
+    "error": "The decision could not be applied on the server. Difference screens may show the previous result: run the reconciliation again if needed."
   }
 }

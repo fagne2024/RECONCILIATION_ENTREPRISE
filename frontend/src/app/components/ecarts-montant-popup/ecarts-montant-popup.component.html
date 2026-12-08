@@ -1,0 +1,72 @@
+<div class="ds-dialog modern-popup-overlay ecm-overlay" role="dialog" aria-modal="true" aria-labelledby="ecm-title">
+  <div class="modern-popup list-popup ecm-popup">
+    <div class="popup-accent"></div>
+    <div class="popup-header">
+      <h2 class="popup-title" id="ecm-title">{{ 'ECM.title' | translate }}</h2>
+    </div>
+
+    <div class="popup-content">
+      <p class="popup-message">{{ 'ECM.intro' | translate: { count: items.length } }}</p>
+
+      <div class="list-toolbar ecm-toolbar">
+        <label class="ecm-seuil">
+          <span>{{ 'ECM.threshold' | translate }}</span>
+          <input class="popup-input ecm-seuil-input" type="number" min="0" step="any"
+                 [(ngModel)]="seuil" (keyup.enter)="cocherSousSeuil()" [disabled]="busy">
+        </label>
+        <button type="button" class="popup-btn popup-btn-cancel" (click)="cocherSousSeuil()" [disabled]="busy || seuil === null">
+          {{ 'ECM.thresholdApply' | translate }}
+        </button>
+        <span class="ecm-spacer"></span>
+        <button type="button" class="popup-btn popup-btn-cancel" (click)="toutCocher()" [disabled]="busy">{{ 'ECM.selectAll' | translate }}</button>
+        <button type="button" class="popup-btn popup-btn-cancel" (click)="toutDecocher()" [disabled]="busy">{{ 'ECM.selectNone' | translate }}</button>
+      </div>
+
+      <div class="ecm-table-wrap">
+        <table class="ecm-table">
+          <thead>
+            <tr>
+              <th *ngIf="avecService">{{ 'ECM.colService' | translate }}</th>
+              <th>{{ 'ECM.colKey' | translate }}</th>
+              <th class="num">{{ 'ECM.colBo' | translate }}</th>
+              <th class="num">{{ 'ECM.colPartner' | translate }}</th>
+              <th class="num">{{ 'ECM.colDiff' | translate }}</th>
+              <th class="center">{{ 'ECM.colMatch' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of lignesPage; trackBy: trackById" [class.coche]="coches.has(item.id)">
+              <td *ngIf="avecService">{{ item.service || '—' }}</td>
+              <td class="cle" [title]="item.cle">{{ item.cle || '—' }}</td>
+              <td class="num">{{ item.montantBo === null ? '—' : (item.montantBo | number: '1.0-6') }}</td>
+              <td class="num">{{ item.montantPartenaire === null ? '—' : (item.montantPartenaire | number: '1.0-6') }}</td>
+              <td class="num ecart">{{ item.difference === null ? '—' : (item.difference | number: '1.0-6') }}</td>
+              <td class="center">
+                <input type="checkbox" class="row-checkbox" [checked]="coches.has(item.id)"
+                       [disabled]="busy" (change)="basculer(item, $any($event.target).checked)"
+                       [attr.aria-label]="('ECM.colMatch' | translate) + ' ' + item.cle">
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ecm-footer-info">
+        <span>{{ 'ECM.selection' | translate: { selected: coches.size, count: items.length } }}</span>
+        <span class="ecm-pager" *ngIf="pages > 1">
+          <button type="button" class="popup-btn popup-btn-cancel" (click)="allerPage(page - 1)" [disabled]="page <= 1">‹</button>
+          {{ 'ECM.page' | translate: { page: page, pages: pages } }}
+          <button type="button" class="popup-btn popup-btn-cancel" (click)="allerPage(page + 1)" [disabled]="page >= pages">›</button>
+        </span>
+      </div>
+      <p class="popup-message ecm-busy" *ngIf="busy">{{ 'ECM.applying' | translate }}</p>
+    </div>
+
+    <div class="popup-actions">
+      <button type="button" class="popup-btn popup-btn-cancel" (click)="toutGarder()" [disabled]="busy">{{ 'ECM.keepAll' | translate }}</button>
+      <button type="button" class="popup-btn popup-btn-primary" (click)="confirmer()" [disabled]="busy">
+        {{ 'ECM.confirm' | translate }} ({{ coches.size }})
+      </button>
+    </div>
+  </div>
+</div>

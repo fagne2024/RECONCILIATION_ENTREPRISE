@@ -43,6 +43,13 @@ import {
 } from '../../utils/date-format.util';
 import { SharedModule } from '../../shared/shared.module';
 import { TranslateService } from '@ngx-translate/core';
+import { EcartsMontantPopupComponent } from '../ecarts-montant-popup/ecarts-montant-popup.component';
+import {
+    BilanDecisionEcarts as BilanDecisionEcartsMontant,
+    EcartMontantItem,
+    appliquerDecisionEcartsMontant,
+    extraireEcartsMontant
+} from '../../utils/ecarts-montant.util';
 
 interface ApiError {
     error?: {
@@ -62,10 +69,17 @@ interface PreviousStepTarget {
 @Component({
     selector: 'app-reconciliation-results',
     standalone: true,
-    imports: [SharedModule],
+    imports: [SharedModule, EcartsMontantPopupComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="results-page">
+            <!-- Écarts de montant : garder en écart ou ajouter aux correspondances -->
+            <app-ecarts-montant-popup
+                *ngIf="ecartsMontantItems.length"
+                [items]="ecartsMontantItems"
+                [busy]="ecartsMontantBusy"
+                (valider)="onDecisionEcartsMontant($event)">
+            </app-ecarts-montant-popup>
             <!-- TOP NAV (aligné sur redevance-loterie) -->
             <nav class="topnav">
                 <div class="nav-brand">
@@ -4202,6 +4216,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
                     const initDataStartTime = performance.now();
                     
                     this.response = this.normalizeReconciliationResponseDates(response);
+                    void this.verifierEcartsMontant(response);
                     // Conserver la réponse complète (toutes les services/cards) avant que le
                     // lazy-load ne la remplace par la seule card active. Le rapport s'en sert
                     // pour afficher le détail par agence de chaque card sélectionnée.
@@ -4315,6 +4330,141 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
                 this.cdr.detectChanges();
             })
         );
+    }
+
+    // ---- Écarts de montant à décider (clé trouvée, montant différent) ----
+    ecartsMontantItems: EcartMontantItem[] = [];
+    ecartsMontantBusy = false;
+    /** Résultat publié sur lequel porte la décision en cours. */
+    private ecartsMontantSource: ReconciliationResponse | null = null;
+
+    /**
+     * À l'arrivée d'un résultat : s'il contient des écarts de montant à décider, ouvre le pop-up.
+     * Réconciliation magique : les écarts de tous les services sont lus dans la réponse complète.
+     * Résultat paginé côté serveur : les écarts sont chargés depuis la session.
+     */
+    private async verifierEcartsMontant(response: ReconciliationResponse): Promise<void> {
+        if (response.ecartsMontantTraites || this.ecartsMontantSource) {
+            return;
+        }
+        const complete = this.reponseMagiqueComplete() || response;
+        if (!(complete.totalMismatches > 0 || complete.mismatches?.length || response.totalMismatches > 0)) {
+            return;
+        }
+        let lignes: Record<string, string>[] = complete.mismatches || [];
+        const sessionId = response.progressSessionId;
+        if (!lignes.length && response.resultsPaginated && sessionId) {
+            try {
+                lignes = (await this.reconciliationService.loadBoEcartsFromSession(sessionId)).mismatches;
+            } catch {
+                return;
+            }
+        }
+        const items = extraireEcartsMontant(lignes);
+        if (!items.length) {
+            response.ecartsMontantTraites = true;
+            return;
+        }
+        // Un autre résultat a été publié entre-temps : il sera vérifié à son tour.
+        if (this.appStateService.getCurrentReconciliationResults() !== response || this.ecartsMontantSource) {
+            return;
+        }
+        this.ecartsMontantSource = response;
+        this.ecartsMontantItems = items;
+        this.cdr.markForCheck();
+        this.cdr.detectChanges();
+    }
+
+    /** Réponse complète (tous les services) d'une réconciliation magique, sinon null. */
+    private reponseMagiqueComplete(): ReconciliationResponse | null {
+        return this.appStateService.getMagicServiceSummaries().length > 0
+            ? this.appStateService.getMagicFullResponse()
+            : null;
+    }
+
+    /**
+     * Applique la décision : côté serveur (sessions en cache : pages /results, écrans d'écarts,
+     * rapport) et côté navigateur (résultat affiché, réponse complète de la magique), puis republie
+     * le résultat. Ids vides = tout garder en écart (seule la colonne technique est retirée).
+     */
+    async onDecisionEcartsMontant(ids: string[]): Promise<void> {
+        const source = this.ecartsMontantSource;
+        if (!source || this.ecartsMontantBusy) {
+            return;
+        }
+        this.ecartsMontantBusy = true;
+        this.cdr.markForCheck();
+        const acceptes = new Set(ids);
+
+        const sessions = new Set<string>();
+        if (source.progressSessionId) {
+            sessions.add(source.progressSessionId);
+        }
+        for (const s of this.appStateService.getMagicServiceSummaries()) {
+            if (s.jobId) {
+                sessions.add(s.jobId);
+            }
+        }
+        const bilansServeur = new Map<string, { acceptes: number; introuvables: number; totalMatches?: number; totalMismatches?: number; totalPartnerOnly?: number }>();
+        let erreurServeur = false;
+        for (const sessionId of sessions) {
+            try {
+                const bilan = await this.reconciliationService.deciderEcartsMontant(sessionId, ids);
+                if (bilan) {
+                    bilansServeur.set(sessionId, bilan);
+                }
+            } catch (error) {
+                console.warn('[écarts montant] décision non appliquée côté serveur pour', sessionId, error);
+                erreurServeur = true;
+            }
+            this.reconciliationService.oublierCachesEcartsSession(sessionId);
+        }
+
+        const complete = this.reponseMagiqueComplete();
+        let bilan: BilanDecisionEcartsMontant;
+        let suivant: ReconciliationResponse;
+        if (complete && complete !== source) {
+            const surComplete = appliquerDecisionEcartsMontant(complete, acceptes);
+            bilan = surComplete.bilan;
+            this.appStateService.setMagicFullResponse({ ...surComplete.response, ecartsMontantTraites: true });
+            suivant = appliquerDecisionEcartsMontant(source, acceptes).response;
+        } else {
+            const surSource = appliquerDecisionEcartsMontant(source, acceptes);
+            bilan = surSource.bilan;
+            suivant = surSource.response;
+            // Réponse « complète » conservée pour le rapport : remplacée si c'est ce même résultat.
+            if (this.appStateService.getMagicFullResponse() === source) {
+                this.appStateService.setMagicFullResponse({ ...suivant, ecartsMontantTraites: true });
+            }
+        }
+        // Résultat paginé côté serveur : les lignes ne sont pas dans le navigateur, totaux du serveur.
+        const serveur = source.progressSessionId ? bilansServeur.get(source.progressSessionId) : undefined;
+        if (serveur && !(source.mismatches?.length)) {
+            bilan = { acceptes: serveur.acceptes, gardes: Math.max(0, this.ecartsMontantItems.length - ids.length), introuvables: serveur.introuvables };
+            suivant = {
+                ...suivant,
+                totalMatches: serveur.totalMatches ?? suivant.totalMatches,
+                totalMismatches: serveur.totalMismatches ?? suivant.totalMismatches,
+                totalPartnerOnly: serveur.totalPartnerOnly ?? suivant.totalPartnerOnly
+            };
+        }
+
+        this.ecartsMontantItems = [];
+        this.ecartsMontantBusy = false;
+        this.ecartsMontantSource = null;
+
+        const messages = [
+            bilan.acceptes ? this.t('ECM.doneMatches', { count: bilan.acceptes }) : '',
+            bilan.gardes ? this.t('ECM.doneKept', { count: bilan.gardes }) : '',
+            bilan.introuvables ? this.t('ECM.doneNotFound', { count: bilan.introuvables }) : ''
+        ].filter(Boolean);
+        this.appStateService.setReconciliationResults({ ...suivant, ecartsMontantTraites: true });
+        if (erreurServeur) {
+            this.popupService.showWarning(this.t('ECM.error'));
+        } else if (messages.length) {
+            this.popupService.showSuccess(messages.join(' '));
+        }
+        this.cdr.markForCheck();
     }
 
     ngOnDestroy() {
