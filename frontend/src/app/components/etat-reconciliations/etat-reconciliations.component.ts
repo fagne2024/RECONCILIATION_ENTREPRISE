@@ -138,7 +138,7 @@ export class EtatReconciliationsComponent implements OnInit {
     weekFallbackToPrevious = false;
     summaryPeriod: 'jour' | 'semaine' | 'semaine_passee' | '7_jours' | '30_jours' | 'mois' | 'trimestre' | 'semestre' | 'annee' = 'semaine';
 
-    reconciliationSummaryEnv: string = 'BET';
+    reconciliationSummaryEnv: string = 'ALL';
     reconciliationSummaryCountry: string = '';
     reconciliationSummaryCountries: string[] = [];
     reconciliationSummaryService: string = '';
@@ -290,7 +290,7 @@ export class EtatReconciliationsComponent implements OnInit {
     /** Services sélectionnés (vide = tous). */
     recoViewSelectedServices: string[] = [];
     /** ENV du popup (indépendant du bloc principal) : cloisonne les services et les lignes. */
-    recoViewEnv: string = 'BET';
+    recoViewEnv: string = 'ALL';
     /** Options ENV du popup = liste métier + ENV réellement présents dans result8rec (cloisonnement affichable). */
     recoViewEnvSelectOptions: string[] = ['ALL', ...RECONCILIATION_ENV_OPTIONS];
     /** Services présents dans result8rec pour le couple pays + ENV courants du popup. */
@@ -322,7 +322,7 @@ export class EtatReconciliationsComponent implements OnInit {
     transactStatsCountry = '';
     /** Services sélectionnés (vide = tous). */
     transactStatsSelectedServices: string[] = [];
-    transactStatsEnv = 'BET';
+    transactStatsEnv = 'ALL';
     transactStatsSelectedDay = '';
     transactStatsEnvSelectOptions: string[] = ['ALL', ...RECONCILIATION_ENV_OPTIONS];
     transactStatsServiceOptions: string[] = [];
@@ -395,7 +395,7 @@ export class EtatReconciliationsComponent implements OnInit {
 
     ngOnInit(): void {
         if (!this.reconciliationSummaryEnv) {
-            this.reconciliationSummaryEnv = 'BET';
+            this.reconciliationSummaryEnv = 'ALL';
         }
         this.loadFilterOptions();
         this.loadReconciliationSummary();
@@ -2268,7 +2268,7 @@ export class EtatReconciliationsComponent implements OnInit {
         this.recoViewCountry = this.reconciliationSummaryCountry || '';
         const rs = (this.reconciliationSummaryService || '').trim();
         this.recoViewSelectedServices = rs ? [rs] : [];
-        this.recoViewEnv = this.reconciliationSummaryEnv || 'BET';
+        this.recoViewEnv = this.reconciliationSummaryEnv || 'ALL';
         this.recoViewEnvSelectOptions = ['ALL', ...RECONCILIATION_ENV_OPTIONS];
         this.recoViewServiceOptions = [];
         this.recoViewSelectedDay = '';
@@ -2593,7 +2593,7 @@ export class EtatReconciliationsComponent implements OnInit {
         this.transactStatsCountry = this.reconciliationSummaryCountry || '';
         const ts = (this.reconciliationSummaryService || '').trim();
         this.transactStatsSelectedServices = ts ? [ts] : [];
-        this.transactStatsEnv = this.reconciliationSummaryEnv || 'BET';
+        this.transactStatsEnv = this.reconciliationSummaryEnv || 'ALL';
         this.transactStatsEnvSelectOptions = ['ALL', ...RECONCILIATION_ENV_OPTIONS];
         this.transactStatsServiceOptions = [];
         this.transactStatsSelectedDay = '';
