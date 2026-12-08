@@ -37,7 +37,7 @@ import {
   PARTNER_REFERENCE_KEY_ALIASES
 } from '../utils/reconciliation-key.util';
 import { getOrangeMoneyAliasHeadersForColumn, dedupeBilingualColumnNames } from '../utils/bilingual-column.util';
-import { parseAmountValue, tryParseAmount } from '../utils/record-amount.util';
+import { estColonneMontant, normaliserNotationMontant, parseAmountValue, tryParseAmount } from '../utils/record-amount.util';
 import {
   ColumnKeyResolver,
   createColumnKeyResolver,
@@ -3172,6 +3172,36 @@ export class ModelPreProcessingService {
     });
 
     return { rows: filteredRows, columns: keptColumns };
+  }
+
+  /**
+   * Tous modèles : réécrit en notation décimale simple les montants en notation scientifique ou
+   * à décimales nulles (« 1.0E7 » → « 10000000 », « 4000000.0 » → « 4000000 ») avant le
+   * téléchargement et les résultats. Seules les colonnes de montant sont concernées.
+   */
+  normalizeAmountNotationColumns(rows: Record<string, string>[]): Record<string, string>[] {
+    if (!rows.length) {
+      return rows;
+    }
+    const colonnes = [...new Set(rows.flatMap(row => Object.keys(row)))].filter(estColonneMontant);
+    if (!colonnes.length) {
+      return rows;
+    }
+    return rows.map(row => {
+      let suivant: Record<string, string> | null = null;
+      for (const col of colonnes) {
+        const brut = row[col];
+        if (typeof brut !== 'string' || !brut) {
+          continue;
+        }
+        const valeur = normaliserNotationMontant(brut);
+        if (valeur !== brut) {
+          suivant = suivant ?? { ...row };
+          suivant[col] = valeur;
+        }
+      }
+      return suivant ?? row;
+    });
   }
 
   /**

@@ -16,6 +16,58 @@ const AMOUNT_KEY_FRAGMENTS = [
     'price'
 ];
 
+const NOTATION_SCIENTIFIQUE = /^[+-]?\d+(\.\d+)?[eE][+-]?\d+$/;
+const NOMBRE_SIMPLE = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
+
+/**
+ * Écrit un montant en notation décimale simple, sans passer par un nombre flottant (exact) :
+ * « 1.0E7 » → « 10000000 », « 1.3724E7 » → « 13724000 », « 4000000.0 » → « 4000000 ».
+ * Seules la notation scientifique et les décimales entièrement nulles sont réécrites ; toute
+ * autre valeur (« 12.50 », « 1 000,50 », texte…) est rendue telle quelle.
+ */
+export function normaliserNotationMontant(raw: string): string {
+    if (typeof raw !== 'string') {
+        return raw;
+    }
+    const m = NOMBRE_SIMPLE.exec(raw.trim());
+    if (!m) {
+        return raw;
+    }
+    const [, signe, entier, fraction = '', exposant] = m;
+    if (exposant === undefined && !(fraction && /^0+$/.test(fraction))) {
+        return raw;
+    }
+    const chiffres = entier + fraction;
+    const virgule = entier.length + (exposant === undefined ? 0 : parseInt(exposant, 10));
+    let partieEntiere: string;
+    let partieDecimale: string;
+    if (virgule <= 0) {
+        partieEntiere = '0';
+        partieDecimale = '0'.repeat(-virgule) + chiffres;
+    } else if (virgule >= chiffres.length) {
+        partieEntiere = chiffres + '0'.repeat(virgule - chiffres.length);
+        partieDecimale = '';
+    } else {
+        partieEntiere = chiffres.slice(0, virgule);
+        partieDecimale = chiffres.slice(virgule);
+    }
+    partieEntiere = partieEntiere.replace(/^0+(?=\d)/, '');
+    partieDecimale = partieDecimale.replace(/0+$/, '');
+    const valeur = partieDecimale ? `${partieEntiere}.${partieDecimale}` : partieEntiere;
+    return signe === '-' && /[1-9]/.test(valeur) ? `-${valeur}` : valeur;
+}
+
+const FRAGMENTS_COLONNE_MONTANT = [
+    'montant', 'amount', 'debit', 'credit', 'frais', 'fee', 'commission', 'solde', 'balance',
+    'total', 'somme', 'prix', 'price', 'tva', 'taxe', 'tax', 'volume', 'valeur', 'value'
+];
+
+/** En-tête de colonne portant un montant (montant, débit, crédit, frais, solde…). */
+export function estColonneMontant(header: string): boolean {
+    const nom = (header || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    return FRAGMENTS_COLONNE_MONTANT.some(f => nom.includes(f));
+}
+
 /**
  * Convertit un montant texte en nombre.
  * Gère « 1 000,50 », « 1.000,50 », « 1,000.50 », « -2,531,000 » (virgules = milliers)
@@ -30,6 +82,12 @@ export function tryParseAmount(raw: unknown, options: { groupedThousands?: boole
     }
     if (raw === null || raw === undefined) {
         return null;
+    }
+    // Notation scientifique (« 1.0E7 », « 1.3724E7 ») : sans ce cas, le E serait retiré (→ 1.07).
+    const brut = String(raw).trim();
+    if (NOTATION_SCIENTIFIQUE.test(brut)) {
+        const value = Number(brut);
+        return Number.isFinite(value) ? value : null;
     }
     let s = String(raw).replace(/[\s  ']/g, '').replace(/[^0-9,.+\-]/g, '');
     if (!s || !/\d/.test(s)) {

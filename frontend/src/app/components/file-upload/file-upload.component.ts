@@ -2692,6 +2692,10 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         // Colonne service du modèle vide : l'utilisateur est prévenu et peut saisir le service.
         exportRows = await this.proposerServicePourLignesVides(exportRows, projectionColumns, model);
 
+        // Montants en notation scientifique / à décimales nulles (« 1.0E7 », « 4000000.0 ») : réécrits
+        // en notation simple avant le téléchargement et les résultats, pour tous les modèles.
+        exportRows = this.modelPreProcessingService.normalizeAmountNotationColumns(exportRows);
+
         // Modèle banque : les montants (colonnes texte) sont convertis en nombres avant le résultat.
         if (model.bankModel) {
             exportRows = this.modelPreProcessingService.normalizeBankAmountColumns(exportRows);

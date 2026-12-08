@@ -1,4 +1,4 @@
-import { findTransactionAmountColumns, parseAmountValue, transactionAmountOf, tryParseAmount } from './record-amount.util';
+import { estColonneMontant, findTransactionAmountColumns, normaliserNotationMontant, parseAmountValue, transactionAmountOf, tryParseAmount } from './record-amount.util';
 
 describe('parseAmountValue / tryParseAmount', () => {
   it('conserve les zéros après la virgule des milliers', () => {
@@ -46,5 +46,35 @@ describe('findTransactionAmountColumns / transactionAmountOf (équilibre des vol
   it('aucune colonne montant : volume nul', () => {
     expect(findTransactionAmountColumns(['ID', 'Balance'])).toEqual([]);
     expect(transactionAmountOf({ ID: '1' }, [])).toBe(0);
+  });
+});
+
+describe('notation des montants', () => {
+  it('réécrit la notation scientifique et les décimales nulles en notation simple', () => {
+    expect(normaliserNotationMontant('1.0E7')).toBe('10000000');
+    expect(normaliserNotationMontant('1.3724E7')).toBe('13724000');
+    expect(normaliserNotationMontant('4000000.0')).toBe('4000000');
+    expect(normaliserNotationMontant('-2.5E3')).toBe('-2500');
+    expect(normaliserNotationMontant('1.25E-2')).toBe('0.0125');
+    expect(normaliserNotationMontant('1.23456789012345678E17')).toBe('123456789012345678');
+    expect(normaliserNotationMontant(' 655000.00 ')).toBe('655000');
+  });
+
+  it('laisse intactes les autres valeurs', () => {
+    for (const v of ['12.50', '1 000,50', '24162545792', 'DL71DX6S51', '', 'abc', '0012', '1E5X']) {
+      expect(normaliserNotationMontant(v)).toBe(v);
+    }
+  });
+
+  it('lit la notation scientifique comme un nombre', () => {
+    expect(tryParseAmount('1.0E7')).toBe(10000000);
+    expect(tryParseAmount('1.3724E7')).toBe(13724000);
+  });
+
+  it('reconnaît les colonnes de montant', () => {
+    expect(estColonneMontant('MONTANT')).toBe(true);
+    expect(estColonneMontant('Débit')).toBe(true);
+    expect(estColonneMontant('ID PARTENAIRE')).toBe(false);
+    expect(estColonneMontant('SERVICE')).toBe(false);
   });
 });
