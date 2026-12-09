@@ -258,12 +258,15 @@ export class PartnerConditionalKeysService {
       && partnerConfig
       && this.isConfigValid(partnerData, partnerConfig)
     ) {
-      nextPartner = this.applyPartnerConditionalKeys(
+      const clesParDefautBo = this.collecterClesParDefautBo(model, boData);
+      nextPartner = this.applyConditionalKeys(
         partnerData,
         partnerConfig,
-        this.buildPartnerFallbackColumns(model, partnerConfig)
+        PARTNER_CONDITIONAL_KEY_COLUMN,
+        this.buildFallbackKeyColumnList(partnerConfig, this.buildPartnerFallbackColumns(model, partnerConfig)),
+        clesParDefautBo
       );
-      nextBo = this.applyPairedBoKeysForPartnerConditional(boData, partnerConfig, model, partnerData);
+      nextBo = this.applyPairedBoKeysForPartnerConditional(boData, partnerConfig, model, partnerData, clesParDefautBo);
     } else if (keys.boKeyColumn === BO_CONDITIONAL_KEY_COLUMN) {
       const boConfig = model.reconciliationKeys?.boConditionalKeys;
       if (boConfig && this.isBoConditionalConfigValid(boData, boConfig)) {
@@ -281,6 +284,28 @@ export class PartnerConditionalKeysService {
       boKeyColumn: keys.boKeyColumn,
       partnerKeyColumn: keys.partnerKeyColumn
     };
+  }
+
+  /**
+   * Valeurs de la clé BO par défaut du modèle (ex. ID Partenaire) présentes dans le fichier BO.
+   * Une ligne partenaire dont la clé par défaut figure dans cet ensemble se rapproche sur cette
+   * clé, comme en mode manuel : la clé d'une règle conditionnelle (ex. CLECI = téléphone +
+   * montant, de format différent entre BO et partenaire) ne sert qu'aux lignes sans
+   * correspondance directe.
+   */
+  private collecterClesParDefautBo(model: AutoProcessingModel, boData: Record<string, string>[]): Set<string> {
+    const colonne = this.resolveDefaultBoKeyFromModel(model, boData);
+    const cles = new Set<string>();
+    if (!colonne) {
+      return cles;
+    }
+    for (const ligne of boData) {
+      const valeur = String(ligne[colonne] ?? '').trim();
+      if (valeur) {
+        cles.add(valeur);
+      }
+    }
+    return cles;
   }
 
   buildPartnerFallbackColumns(
@@ -437,14 +462,15 @@ export class PartnerConditionalKeysService {
     boData: Record<string, string>[],
     partnerConfig: PartnerConditionalKeysConfig,
     model: AutoProcessingModel,
-    partnerData?: Record<string, string>[]
+    partnerData?: Record<string, string>[],
+    clesParDefautBo?: ReadonlySet<string>
   ): Record<string, string>[] {
     if (!boData?.length || !this.isConditionalConfigEnabled(partnerConfig)) {
       return boData;
     }
 
     if (partnerData?.length) {
-      const fromPartner = this.applyBoKeysFromPartnerRules(boData, partnerData, partnerConfig, model);
+      const fromPartner = this.applyBoKeysFromPartnerRules(boData, partnerData, partnerConfig, model, clesParDefautBo);
       if (fromPartner) {
         return fromPartner;
       }
@@ -570,7 +596,8 @@ export class PartnerConditionalKeysService {
     boData: Record<string, string>[],
     partnerData: Record<string, string>[],
     partnerConfig: PartnerConditionalKeysConfig,
-    model: AutoProcessingModel
+    model: AutoProcessingModel,
+    clesParDefautBo?: ReadonlySet<string>
   ): Record<string, string>[] | null {
     const defaultBoKeyCol = this.resolveDefaultBoKeyFromModel(model, boData);
     const partnerConditionCol = this.findConditionColumn(partnerData, partnerConfig.conditionColumn);
@@ -621,6 +648,14 @@ export class PartnerConditionalKeysService {
         const envVal = partnerEnvCol ? (row[partnerEnvCol] || '').trim() : '';
         if (envVal.toUpperCase() !== envConditionValue.toUpperCase()) {
           addDefaultKey();
+          continue;
+        }
+      }
+      if (clesParDefautBo?.size) {
+        // Clé par défaut déjà présente côté BO : la ligne garde cette clé (voir applyConditionalKeys).
+        const cleParDefaut = this.resolveDefaultKeyValue(row, partnerModelDefaultCol, partnerConditionalDefaultCol);
+        if (cleParDefaut && clesParDefautBo.has(cleParDefaut)) {
+          partnerDefaultKeys.add(cleParDefaut);
           continue;
         }
       }
@@ -778,7 +813,8 @@ export class PartnerConditionalKeysService {
     data: Record<string, string>[],
     config: ConditionalKeysConfig,
     targetColumn: string,
-    fallbackDefaultKeyColumns?: string[]
+    fallbackDefaultKeyColumns?: string[],
+    clesParDefautAutreCote?: ReadonlySet<string>
   ): Record<string, string>[] {
     if (!data?.length || !this.isConditionalConfigEnabled(config)) {
       return data;
@@ -836,6 +872,15 @@ export class PartnerConditionalKeysService {
         const envVal = (copy[envCol] || '').trim();
         if (envVal.toUpperCase() !== envConditionValue.toUpperCase()) {
           copy[targetColumn] = resolveDefaultKey();
+          return copy;
+        }
+      }
+
+      if (clesParDefautAutreCote?.size) {
+        // Clé par défaut retrouvée telle quelle de l'autre côté : rapprochement direct (comme en manuel).
+        const cleParDefaut = resolveDefaultKey();
+        if (cleParDefaut && clesParDefautAutreCote.has(cleParDefaut)) {
+          copy[targetColumn] = cleParDefaut;
           return copy;
         }
       }

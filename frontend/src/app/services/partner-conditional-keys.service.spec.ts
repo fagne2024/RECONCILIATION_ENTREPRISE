@@ -115,12 +115,59 @@ describe('PartnerConditionalKeysService', () => {
   });
 
   it('applique clé par défaut et clé optionnelle sur partenaire et BO', () => {
-    const prepared = service.applyModelConditionalKeys(boRows, partnerRows, mtncmModel);
+    // Cash-in : l'External id partenaire n'est pas le numéro GU du BO → clé de la règle (CLECI ↔ CLE).
+    const bo = [boRows[0], { ...boRows[1], numeroTransGU: '1782603069999' }];
+    const prepared = service.applyModelConditionalKeys(bo, partnerRows, mtncmModel);
     expect(prepared).toBeTruthy();
     expect(prepared!.partnerData[0][PARTNER_CONDITIONAL_KEY_COLUMN]).toBe('1782603061278');
     expect(prepared!.partnerData[1][PARTNER_CONDITIONAL_KEY_COLUMN]).toBe('67570235930001');
     expect(prepared!.boData[0][BO_CONDITIONAL_KEY_COLUMN]).toBe('1782603061278');
     expect(prepared!.boData[1][BO_CONDITIONAL_KEY_COLUMN]).toBe('67570235930001');
+  });
+
+  it('garde la clé par défaut quand elle existe côté BO, même si une règle conditionnelle s\'applique (Orange / TRXGU1)', () => {
+    // Cas TEST 2026-12-09 : règle CASHIN_OM → CLECI (téléphone + montant), montants au format
+    // « 1,500.00 » côté Orange et « 1500 » côté BO. Le mode manuel rapprochait tout sur l'ID.
+    const orangeModel: AutoProcessingModel = {
+      name: 'ORANGE',
+      filePattern: '*ORANGE*.csv',
+      fileType: 'partner',
+      autoApply: true,
+      reconciliationKeys: {
+        partnerKeys: ['ID PARTENAIRE'],
+        boKeys: ['ID Partenaire'],
+        boModels: ['trxgu1'],
+        boModelKeys: { trxgu1: ['ID Partenaire'] },
+        partnerConditionalKeys: {
+          enabled: true,
+          conditionColumn: 'Service',
+          defaultKeyColumn: 'ID PARTENAIRE',
+          rules: [{ whenValue: 'CASHIN_OM', keyColumn: 'CLECI', boKeyColumn: 'CLECI' }]
+        }
+      }
+    };
+    const partner = [
+      { Service: 'CASHIN_OM', 'ID PARTENAIRE': 'CI261208.2352.79365209', CLECI: '765821331,500.00' },
+      { Service: 'CASHIN_OM', 'ID PARTENAIRE': 'CI261208.0000.ABSENT', CLECI: '07123456782000' },
+      { Service: 'PAIEMENTMARCHAND_OM', 'ID PARTENAIRE': 'MP261208.1111.A1', CLECI: '' }
+    ];
+    const bo = [
+      { Service: 'CI_CASHIN_OM', 'ID Partenaire': 'CI261208.2352.79365209', CLECI: '765821331500' },
+      { Service: 'CI_CASHIN_OM', 'ID Partenaire': 'GU-SANS-ID', CLECI: '07123456782000' },
+      { Service: 'CI_PAIEMENTMARCHAND_OM', 'ID Partenaire': 'MP261208.1111.A1', CLECI: '' }
+    ];
+    const prepared = service.applyModelConditionalKeys(bo, partner, orangeModel)!;
+    const cles = (rows: Record<string, string>[], col: string) => rows.map(r => r[col]);
+    expect(cles(prepared.partnerData, PARTNER_CONDITIONAL_KEY_COLUMN)).toEqual([
+      'CI261208.2352.79365209', // ID présent côté BO : clé par défaut, comme en manuel
+      '7123456782000',          // ID absent côté BO : clé de la règle (repli, zéro initial normalisé)
+      'MP261208.1111.A1'
+    ]);
+    expect(cles(prepared.boData, BO_CONDITIONAL_KEY_COLUMN)).toEqual([
+      'CI261208.2352.79365209',
+      '7123456782000',
+      'MP261208.1111.A1'
+    ]);
   });
 
   xit('utilise clés conditionnelles quand config valide via fallback SERVICE', () => {
