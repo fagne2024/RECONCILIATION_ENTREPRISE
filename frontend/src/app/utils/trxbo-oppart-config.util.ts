@@ -88,11 +88,33 @@ export function readOperationType(record: Record<string, unknown> | null | undef
   if (!record) {
     return '';
   }
-  for (const column of [...config.typeColumns, ...FALLBACK_TYPE_COLUMNS]) {
+  const columns = [...config.typeColumns, ...FALLBACK_TYPE_COLUMNS];
+  for (const column of columns) {
     const value = record[column];
     if (value !== undefined && value !== null && String(value).trim() !== '') {
       return String(value);
     }
   }
+  // En-têtes des fichiers modèles : « Type opération » correspond à « Type Opération »
+  // (casse, accents et séparateurs ignorés, comme côté backend).
+  const keys = Object.keys(record);
+  for (const column of config.typeColumns) {
+    const expected = normalizeColumnName(column);
+    const key = keys.find(k => normalizeColumnName(k) === expected);
+    const value = key !== undefined ? record[key] : undefined;
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      return String(value);
+    }
+  }
   return '';
+}
+
+/** Nom de colonne comparable : minuscules, sans accents, séparateurs unifiés. */
+export function normalizeColumnName(column: string): string {
+  return (column || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[\s_.-]+/g, ' ')
+    .trim();
 }

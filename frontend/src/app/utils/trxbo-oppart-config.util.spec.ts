@@ -21,4 +21,8 @@ describe('trxbo-oppart-config.util', () => {
     expect(readOperationType({ 'Type Opération': 'Y' }, config)).toBe('');
     expect(readOperationType({ typeOperation: 'Z' }, config)).toBe('Z');
   });
+  it('lit la colonne de type écrite comme dans le fichier modèle (casse/accents ignorés)', () => {
+    const config = resolveTrxboOppartConfig();
+    expect(readOperationType({ 'TOKEN GU': '1', 'Type opération': 'IMPACT_COMPTE_GENERAL' }, config)).toBe('IMPACT_COMPTE_GENERAL');
+  });
 });

@@ -65,6 +65,7 @@ import { ProgressIndicatorService } from '../../services/progress-indicator.serv
 import { ColumnRulesProcessorService } from '../../services/column-rules-processor.service';
 import { readCsvFileUltraFast, readCsvContentUltraFast, resolveCsvHeaderPlan, detectCsvDelimiter } from '../../utils/fast-csv-reader.util';
 import { findHeaderLineIndexInCsvLines, findHeaderRowIndexInGrid, detectGenericHeaderRowIndex, isMarkerCellValue, scoreFileHeadersAgainstModel } from '../../utils/model-header-detection.util';
+import { resolveTrxboOppartConfig } from '../../utils/trxbo-oppart-config.util';
 import {
     BANK_BUILT_IN_EQUIVALENCES,
     mergeBuiltInEquivalences,
@@ -10305,7 +10306,12 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     c.defaultKeyColumn || '',
                     ...(c.rules || []).flatMap(r => [r.keyColumn, r.boKeyColumn || ''])
                 ] : []);
+                // Logique TRXBO/OPPART : la colonne du type d'opération est lue par la réconciliation.
+                const typeColumns = m.reconciliationLogic?.type === 'SPECIAL_RATIO'
+                    ? resolveTrxboOppartConfig(m.reconciliationLogic?.parameters?.trxboOppart).typeColumns
+                    : [];
                 return [
+                    ...typeColumns,
                     ...(rk?.partnerKeys || []),
                     ...perBo.flatMap(c => c.partnerKeys || []),
                     ...(rk?.boKeys || []),

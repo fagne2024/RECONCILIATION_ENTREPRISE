@@ -77,4 +77,13 @@ class TrxboOppartConfigTest {
         assertEquals("COMPENSATION", reloaded.getCompenseLabel());
         assertEquals("IMPACT_COMPTE_GENERAL", reloaded.getImpactType());
     }
+
+    @Test
+    void typeOperationLuAvecLEnTeteDuFichierModele() {
+        // Fichier modèle INTOUCH/OPPART.csv : « Type opération » (o minuscule)
+        java.util.Map<String, String> record = new java.util.HashMap<>();
+        record.put("TOKEN GU", "1796762116092");
+        record.put("Type opération", "IMPACT_COMPTE_GENERAL");
+        assertEquals("IMPACT_COMPTE_GENERAL", TrxboOppartConfig.defaults().readOperationType(record));
+    }
 }

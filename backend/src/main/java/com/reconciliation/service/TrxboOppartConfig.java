@@ -1,5 +1,6 @@
 package com.reconciliation.service;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -766,7 +767,27 @@ public class TrxboOppartConfig {
                 return value.trim();
             }
         }
+        // En-têtes des fichiers modèles : « Type opération » doit correspondre à « Type Opération »
+        // (casse, accents et séparateurs ignorés).
+        for (String column : columns) {
+            String expected = normalizeColumnName(column);
+            for (Map.Entry<String, String> entry : partnerRecord.entrySet()) {
+                String value = entry.getValue();
+                if (value != null && !value.trim().isEmpty() && expected.equals(normalizeColumnName(entry.getKey()))) {
+                    return value.trim();
+                }
+            }
+        }
         return null;
+    }
+
+    /** Nom de colonne comparable : minuscules, sans accents, séparateurs unifiés. */
+    static String normalizeColumnName(String column) {
+        if (column == null) {
+            return "";
+        }
+        String noAccents = Normalizer.normalize(column, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return noAccents.toLowerCase().replaceAll("[\\s_.-]+", " ").trim();
     }
 
     /**
