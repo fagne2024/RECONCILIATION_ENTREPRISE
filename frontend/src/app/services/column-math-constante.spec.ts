@@ -20,7 +20,8 @@ describe('Calcul entre colonnes — nombre fixe en B', () => {
   });
 
   it('le format décimal suit la colonne A ; division par zéro = cellule vide', () => {
-    expect(run(rule({ constantB: '4' }), [{ 'Montant CI': '10,0' }])[0]['Résultat']).toBe('2,5');
+    // « Montant CI » est normalisé avant le calcul (« 10,0 » → « 10 ») : résultat au point décimal.
+    expect(run(rule({ constantB: '4' }), [{ 'Montant CI': '10,0' }])[0]['Résultat']).toBe('2.5');
     expect(run(rule({ constantB: '0' }), [{ 'Montant CI': '10' }])[0]['Résultat']).toBe('');
   });
 

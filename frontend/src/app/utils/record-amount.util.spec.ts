@@ -1,4 +1,4 @@
-import { estColonneMontant, findTransactionAmountColumns, normaliserNotationMontant, parseAmountValue, transactionAmountOf, tryParseAmount } from './record-amount.util';
+import { estColonneMontant, estColonneMontantANormaliser, findTransactionAmountColumns, normaliserMontant, normaliserNotationMontant, parseAmountValue, transactionAmountOf, tryParseAmount } from './record-amount.util';
 
 describe('parseAmountValue / tryParseAmount', () => {
   it('conserve les zéros après la virgule des milliers', () => {
@@ -76,5 +76,38 @@ describe('notation des montants', () => {
     expect(estColonneMontant('Débit')).toBe(true);
     expect(estColonneMontant('ID PARTENAIRE')).toBe(false);
     expect(estColonneMontant('SERVICE')).toBe(false);
+  });
+});
+
+describe('normaliserMontant / estColonneMontantANormaliser', () => {
+  it('écrit les montants en notation simple (« 1,500.00 » = « 1500 »)', () => {
+    expect(normaliserMontant('1,500.00')).toBe('1500');
+    expect(normaliserMontant('1,500')).toBe('1500');
+    expect(normaliserMontant('1.500,50')).toBe('1500.5');
+    expect(normaliserMontant('4 000 000,00')).toBe('4000000');
+    expect(normaliserMontant('4 000 000,00')).toBe('4000000');
+    expect(normaliserMontant('139 474,44')).toBe('139474.44');
+    expect(normaliserMontant('12,5')).toBe('12.5');
+    expect(normaliserMontant('12.50')).toBe('12.5');
+    expect(normaliserMontant('-2,531,000')).toBe('-2531000');
+    expect(normaliserMontant('1.0E7')).toBe('10000000');
+    expect(normaliserMontant('4000000.0')).toBe('4000000');
+    expect(normaliserMontant(' 1500 ')).toBe(' 1500 ');
+    expect(normaliserMontant('1500')).toBe('1500');
+  });
+
+  it('laisse intactes les valeurs qui ne sont pas des montants', () => {
+    for (const v of ['', 'N/A', '12/05/2026', '2026-12-09', 'XOF 1,500.00', '1,500 FCFA', 'CI261208.2352', '(1,500)']) {
+      expect(normaliserMontant(v)).toBe(v);
+    }
+  });
+
+  it('cible Montant, Montant CI / CO / brut, Débit, Crédit, Amount', () => {
+    for (const h of ['Montant', 'MONTANT', 'Montant CI', 'Montant CO', 'Montant brut', 'Débit', 'CREDIT', 'Crédit', 'Amount', 'Transaction Amount']) {
+      expect(estColonneMontantANormaliser(h)).toBe(true);
+    }
+    for (const h of ['Date débit', 'Devise montant', 'Type crédit', 'Numéro compte crédit', 'Telephone', 'Service', 'Frais', 'Mode crédit']) {
+      expect(estColonneMontantANormaliser(h)).toBe(false);
+    }
   });
 });

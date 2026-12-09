@@ -68,6 +68,55 @@ export function estColonneMontant(header: string): boolean {
     return FRAGMENTS_COLONNE_MONTANT.some(f => nom.includes(f));
 }
 
+/** Valeur ayant la forme d'un montant : signe, chiffres, séparateurs (espaces, . , '). */
+const FORME_MONTANT = /^[+-]?\s*\d[\d\s  .,']*$/;
+const SEPARATEURS_MONTANT = /[\s  .,']/;
+
+/**
+ * Montant écrit en notation décimale simple, point décimal, sans séparateur de milliers ni
+ * décimales nulles : « 1,500.00 » → « 1500 », « 4 000 000,00 » → « 4000000 »,
+ * « 139 474,44 » → « 139474.44 », « 1.0E7 » → « 10000000 ». Un groupe de 3 chiffres après un
+ * séparateur unique est lu comme des milliers (« 1,500 » → « 1500 »), comme pour les modèles
+ * banque. Toute valeur qui n'a pas la forme d'un montant (texte, date…) est rendue telle quelle.
+ */
+export function normaliserMontant(raw: string): string {
+    if (typeof raw !== 'string') {
+        return raw;
+    }
+    const brut = raw.trim();
+    if (!brut) {
+        return raw;
+    }
+    const notation = normaliserNotationMontant(brut);
+    if (notation !== brut) {
+        return notation;
+    }
+    if (!FORME_MONTANT.test(brut) || !SEPARATEURS_MONTANT.test(brut.replace(/^[+-]\s*/, ''))) {
+        return raw;
+    }
+    const valeur = tryParseAmount(brut, { groupedThousands: true });
+    if (valeur === null) {
+        return raw;
+    }
+    return normaliserNotationMontant(String(valeur));
+}
+
+const FRAGMENTS_COLONNE_MONTANT_NORMALISE = ['montant', 'amount', 'debit', 'credit'];
+const FRAGMENTS_COLONNE_NON_MONTANT = [
+    'date', 'devise', 'currency', 'libelle', 'label', 'statut', 'status', 'type', 'sens',
+    'compte', 'account', 'numero', 'reference', 'telephone', 'phone', 'mode'
+];
+
+/**
+ * Colonne dont les montants sont normalisés au traitement (normaliserMontant) : montant,
+ * Montant CI / CO / brut, débit, crédit, amount… Hors dates, devises, libellés, comptes, etc.
+ */
+export function estColonneMontantANormaliser(header: string): boolean {
+    const nom = (header || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return FRAGMENTS_COLONNE_MONTANT_NORMALISE.some(f => nom.includes(f))
+        && !FRAGMENTS_COLONNE_NON_MONTANT.some(f => nom.includes(f));
+}
+
 /**
  * Convertit un montant texte en nombre.
  * Gère « 1 000,50 », « 1.000,50 », « 1,000.50 », « -2,531,000 » (virgules = milliers)

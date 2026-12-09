@@ -37,7 +37,14 @@ import {
   PARTNER_REFERENCE_KEY_ALIASES
 } from '../utils/reconciliation-key.util';
 import { getOrangeMoneyAliasHeadersForColumn, dedupeBilingualColumnNames } from '../utils/bilingual-column.util';
-import { estColonneMontant, normaliserNotationMontant, parseAmountValue, tryParseAmount } from '../utils/record-amount.util';
+import {
+  estColonneMontant,
+  estColonneMontantANormaliser,
+  normaliserMontant,
+  normaliserNotationMontant,
+  parseAmountValue,
+  tryParseAmount
+} from '../utils/record-amount.util';
 import {
   ColumnKeyResolver,
   createColumnKeyResolver,
@@ -240,8 +247,14 @@ export class ModelPreProcessingService {
     let result = rows;
     const sectionOrder = this.resolveSectionOrder(config.sectionOrder);
     const conditionFallback = this.buildConditionFallback(config);
+    // Montants normalisés (« 1,500.00 » → « 1500 ») avant concaténations et calculs.
+    let montantsNormalises = false;
 
     for (const sectionId of sectionOrder) {
+      if (!montantsNormalises && (sectionId === 'columnConcatRules' || sectionId === 'columnMathRules')) {
+        result = this.normalizeAmountColumns(result);
+        montantsNormalises = true;
+      }
       switch (sectionId) {
         case 'rowFilters':
           if (config.rowFilters?.length) {
@@ -317,6 +330,7 @@ export class ModelPreProcessingService {
       }
     }
 
+    result = this.normalizeAmountColumns(result);
     result = this.applyEnvColumnToRows(result, config);
     if (usage && result.length && config.envColumn && this.isEnvColumnEnabled(config)) {
       usage.used.add(config.envColumn);
@@ -1050,8 +1064,14 @@ export class ModelPreProcessingService {
     let result = rows.map(row => ({ ...row }));
     const sectionOrder = this.resolveSectionOrder(config.sectionOrder);
     const conditionFallback = this.buildConditionFallback(config);
+    // Montants normalisés (« 1,500.00 » → « 1500 ») avant concaténations et calculs.
+    let montantsNormalises = false;
 
     for (const sectionId of sectionOrder) {
+      if (!montantsNormalises && (sectionId === 'columnConcatRules' || sectionId === 'columnMathRules')) {
+        result = this.normalizeAmountColumns(result);
+        montantsNormalises = true;
+      }
       switch (sectionId) {
         case 'rowFilters':
           if (config.rowFilters?.length) {
@@ -1091,6 +1111,7 @@ export class ModelPreProcessingService {
       }
     }
 
+    result = this.normalizeAmountColumns(result);
     result = this.applyEnvColumnToRows(result, config);
     result = this.applyPaysColumnToRows(result, config);
     result = this.applyDeferredValueMappings(result, config);
@@ -3195,6 +3216,48 @@ export class ModelPreProcessingService {
           continue;
         }
         const valeur = normaliserNotationMontant(brut);
+        if (valeur !== brut) {
+          suivant = suivant ?? { ...row };
+          suivant[col] = valeur;
+        }
+      }
+      return suivant ?? row;
+    });
+  }
+
+  /**
+   * Tous modèles : montants des colonnes Montant / Montant CI / CO / brut / Débit / Crédit
+   * réécrits en notation simple (« 1,500.00 » → « 1500 », « 4 000 000,00 » → « 4000000 »).
+   * Appliqué au prétraitement (avant concaténations et calculs, ex. clé CLECI = téléphone +
+   * montant) et avant le résultat du traitement. Valeurs non numériques conservées.
+   */
+  normalizeAmountColumns(rows: Record<string, string>[]): Record<string, string>[] {
+    if (!rows?.length) {
+      return rows;
+    }
+    const colonnes = new Set<string>();
+    const vues = new Set<string>();
+    for (const row of rows) {
+      for (const col of Object.keys(row)) {
+        if (!vues.has(col)) {
+          vues.add(col);
+          if (estColonneMontantANormaliser(col)) {
+            colonnes.add(col);
+          }
+        }
+      }
+    }
+    if (!colonnes.size) {
+      return rows;
+    }
+    return rows.map(row => {
+      let suivant: Record<string, string> | null = null;
+      for (const col of colonnes) {
+        const brut = row[col];
+        if (typeof brut !== 'string' || !brut) {
+          continue;
+        }
+        const valeur = normaliserMontant(brut);
         if (valeur !== brut) {
           suivant = suivant ?? { ...row };
           suivant[col] = valeur;

@@ -2710,6 +2710,8 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         // Montants en notation scientifique / à décimales nulles (« 1.0E7 », « 4000000.0 ») : réécrits
         // en notation simple avant le téléchargement et les résultats, pour tous les modèles.
         exportRows = this.modelPreProcessingService.normalizeAmountNotationColumns(exportRows);
+        // Montant, Montant CI / CO / brut, Débit, Crédit : « 1,500.00 » → « 1500 » pour tous les modèles.
+        exportRows = this.modelPreProcessingService.normalizeAmountColumns(exportRows);
 
         // Modèle banque : les montants (colonnes texte) sont convertis en nombres avant le résultat.
         if (model.bankModel) {
