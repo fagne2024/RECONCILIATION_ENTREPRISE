@@ -1,0 +1,153 @@
+package com.reconciliation.service;
+
+import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest;
+import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest.Ligne;
+import com.reconciliation.entity.EcartBoSummaryEntity;
+import com.reconciliation.entity.ReleveManualEntity;
+import com.reconciliation.entity.Result8RecEntity;
+import com.reconciliation.repository.EcartBoSummaryRepository;
+import com.reconciliation.repository.ReleveManualRepository;
+import com.reconciliation.repository.Result8RecRepository;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+/**
+ * Calcul serveur du rapport BO vs Partenaire : mêmes chiffres que l'écran (voir la spec
+ * frontend rapport-reconciliation-bo-partenaire.client-filter.spec.ts, mêmes données).
+ */
+class RapportBoPartenaireCalculServiceTest {
+
+    private final RapportBoPartenaireCalculService service = new RapportBoPartenaireCalculService(
+        mock(Result8RecRepository.class), mock(ReleveManualRepository.class), mock(EcartBoSummaryRepository.class));
+
+    private static final LocalDate JOUR = LocalDate.of(2026, 12, 8);
+
+    private static Result8RecEntity ligne(String service, String agency, int n, double v, String traitement) {
+        Result8RecEntity r = new Result8RecEntity();
+        r.setDate("2026-12-08");
+        r.setService(service);
+        r.setCountry("Sénégal");
+        r.setEnv("BET");
+        r.setAgency(agency);
+        r.setTotalTransactions(n);
+        r.setTotalVolume(v);
+        r.setStatus("OK");
+        r.setTraitement(traitement);
+        return r;
+    }
+
+    private static EcartBoSummaryEntity ecart(String date, String agence, String type, int n, double v) {
+        EcartBoSummaryEntity e = new EcartBoSummaryEntity();
+        e.setDateTransaction(LocalDate.parse(date).atStartOfDay());
+        e.setAgence(agence);
+        e.setService("CASHIN");
+        e.setPays("SN");
+        e.setEnv("PARTENAIRE");
+        e.setEnvCode("BET");
+        e.setTypeDecalage(type);
+        e.setNombreTransactions(n);
+        e.setMontantTotal(v);
+        e.setStatut("");
+        return e;
+    }
+
+    private List<Result8RecEntity> rapport() {
+        return new ArrayList<>(List.of(
+            ligne("CASHIN", "INTER11998", 10, 1000, "En cours de traitement"),
+            ligne("CASHIN", "GUUSN25573", 5, 500, "Terminé"),
+            ligne("CASHOUT", "GUUSN25573", 2, 200, "Terminé"),
+            ligne("CASHIN", "Multiagence", 1, 100, "")));
+    }
+
+    private List<ReleveManualEntity> saisies() {
+        ReleveManualEntity m = new ReleveManualEntity();
+        m.setDate(JOUR);
+        m.setService("CASHIN");
+        m.setCountry("Sénégal");
+        m.setEnv("BET");
+        m.setManualNombre(7L);
+        m.setManualVolume(700.0);
+        return List.of(m);
+    }
+
+    private List<EcartBoSummaryEntity> ecarts() {
+        return List.of(
+            ecart("2026-12-08", "INTER11998", "JP1_PARTENAIRE", 1, 50),
+            ecart("2026-12-08", "GUUSN25573", "JP1_PARTENAIRE", 3, 300),
+            // ancienne ligne Partenaire sans type datée de la veille : J-1
+            ecart("2026-12-07", "GUUSN25573", null, 2, 20));
+    }
+
+    private RapportBoPartenaireEnvoiRequest calculer(String pays, List<String> services, List<String> clients) {
+        return service.calculer(new RapportBoPartenaireCalculService.Perimetre(pays, "ALL", JOUR, JOUR, services, clients),
+            JOUR, JOUR, rapport(), saisies(), ecarts());
+    }
+
+    private static Ligne ligneService(RapportBoPartenaireEnvoiRequest r, String service) {
+        return r.getLignes().stream().filter(l -> l.getService().equals(service)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void sansFiltreClientLeReleveCompteSaisiesEtEcartsJ1() {
+        RapportBoPartenaireEnvoiRequest r = calculer("Sénégal", List.of(), List.of());
+        assertThat(r.getLignes()).extracting(Ligne::getService).containsExactly("CASHIN", "CASHOUT");
+        Ligne cashin = ligneService(r, "CASHIN");
+        // BO = rapport 15 (Multiagence exclue) + saisie 7
+        assertThat(cashin.getBoNombre()).isEqualTo(22);
+        assertThat(cashin.getBoVolume()).isEqualTo(2200);
+        // Partenaire = BO + J+1 (1 + 3) − J-1 (2)
+        assertThat(cashin.getPartenaireNombre()).isEqualTo(24);
+        // Écart = BO − Partenaire − J-1 + J+1 = 22 − 24 − 2 + 4
+        assertThat(cashin.getEcartNombre()).isEqualTo(0);
+        // Traitement le moins avancé du service
+        assertThat(cashin.getStatut()).isEqualTo("En cours de traitement");
+        assertThat(ligneService(r, "CASHOUT").getStatut()).isEqualTo("Validé & clôturé");
+        assertThat(r.getTotal().getBoNombre()).isEqualTo(24);
+        assertThat(r.getPays()).isEqualTo("Sénégal");
+    }
+
+    @Test
+    void filtreClientRestreintLignesEtEcartsSansSaisies() {
+        RapportBoPartenaireEnvoiRequest r = calculer("SN", List.of(), List.of("INTER11998"));
+        assertThat(r.getLignes()).extracting(Ligne::getService).containsExactly("CASHIN");
+        Ligne cashin = r.getLignes().get(0);
+        assertThat(cashin.getBoNombre()).isEqualTo(10);
+        assertThat(cashin.getBoVolume()).isEqualTo(1000);
+        assertThat(cashin.getPartenaireNombre()).isEqualTo(11);
+        assertThat(r.getClientsFiltres()).containsExactly("INTER11998");
+        assertThat(r.getLignesClients()).hasSize(1);
+    }
+
+    @Test
+    void detailParOperateurHorsMultiagenceEtServicesFiltres() {
+        RapportBoPartenaireEnvoiRequest r = calculer(null, List.of(), List.of());
+        assertThat(r.getLignesClients()).extracting(l -> l.getClient() + "/" + l.getService() + "/" + (int) l.getNombre())
+            .containsExactly("GUUSN25573/CASHIN/5", "GUUSN25573/CASHOUT/2", "INTER11998/CASHIN/10");
+        RapportBoPartenaireEnvoiRequest seul = calculer(null, List.of("CASHOUT"), List.of());
+        assertThat(seul.getLignes()).extracting(Ligne::getService).containsExactly("CASHOUT");
+        assertThat(seul.getLignesClients()).hasSize(1);
+    }
+
+    @Test
+    void clientOuPaysAbsentDonneUnRapportVide() {
+        assertThat(calculer("Sénégal", List.of(), List.of("INCONNU")).getLignes()).isEmpty();
+        assertThat(calculer("Mali", List.of(), List.of()).getLignes()).isEmpty();
+    }
+
+    @Test
+    void utilitairesAlignesSurLEcran() {
+        assertThat(RapportBoPartenaireCalculService.releveYmd("08/12/2026")).isEqualTo("2026-12-08");
+        assertThat(RapportBoPartenaireCalculService.releveYmd("2026-12-08T10:00:00")).isEqualTo("2026-12-08");
+        assertThat(RapportBoPartenaireCalculService.normalizeEnv("total")).isEqualTo("T-E");
+        assertThat(RapportBoPartenaireCalculService.countriesMatch("CITCH", "Côte d'Ivoire")).isTrue();
+        assertThat(RapportBoPartenaireCalculService.countriesMatch("SN", "sénégal")).isTrue();
+        assertThat(RapportBoPartenaireCalculService.statutFromTraitement("")).isEqualTo("—");
+        assertThat(RapportBoPartenaireCalculService.statutFromTraitement("Niveau Group")).isEqualTo("En cours de clôture");
+    }
+}

@@ -195,6 +195,7 @@ const routes: Routes = [
   { path: 'configuration/normalisation-modele', loadComponent: () => import('./components/configuration-normalisation/configuration-normalisation.component').then(m => m.ConfigurationNormalisationComponent), canActivate: [AuthGuard, AdminGuard] },
   { path: 'configuration/top-users', loadComponent: () => import('./components/configuration-top-users/configuration-top-users.component').then(m => m.ConfigurationTopUsersComponent), canActivate: [AuthGuard, AdminGuard] },
   { path: 'configuration/sharepoint-sync', loadComponent: () => import('./components/configuration-sharepoint-sync/configuration-sharepoint-sync.component').then(m => m.ConfigurationSharepointSyncComponent), canActivate: [AuthGuard, AdminGuard] },
+  { path: 'configuration/envois-mails', loadComponent: () => import('./components/configuration-envois-mails/configuration-envois-mails.component').then(m => m.ConfigurationEnvoisMailsComponent), canActivate: [AuthGuard, AdminGuard] },
   { path: 'configuration/bigquery', loadComponent: () => import('./components/configuration-bigquery/configuration-bigquery.component').then(m => m.ConfigurationBigqueryComponent), canActivate: [AuthGuard, AdminGuard] },
   { path: 'permissions', component: PermissionsComponent, canActivate: [AuthGuard, AdminGuard] },
 

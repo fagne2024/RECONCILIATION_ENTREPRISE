@@ -35,8 +35,13 @@ class CorbeilleTypeTest {
         Pattern alter = Pattern.compile("ALTER TABLE `?([a-z0-9_]+)`?(.*?);", Pattern.DOTALL);
         for (Resource fichier : fichiers) {
             String sql = new String(fichier.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (Objects.requireNonNull(fichier.getFilename()).startsWith("V50__")) {
+            String nom = Objects.requireNonNull(fichier.getFilename());
+            if (nom.startsWith("V50__")) {
                 v50 = sql;
+            } else if (numeroMigration(nom) > 50) {
+                // Tables créées après V50 : leurs colonnes de suppression logique sont ajoutées
+                // par la migration qui les crée (ALTER TABLE … ADD COLUMN `supprime`).
+                postV50.append(sql).append('\n');
             }
             for (Pattern p : List.of(create, alter)) {
                 Matcher m = p.matcher(sql);
@@ -46,6 +51,13 @@ class CorbeilleTypeTest {
             }
         }
         assertThat(v50).as("migration V50 de suppression logique").isNotNull();
+    }
+
+    private static final StringBuilder postV50 = new StringBuilder();
+
+    private static int numeroMigration(String nom) {
+        Matcher m = Pattern.compile("^V(\\d+)__").matcher(nom);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
     @Test
@@ -78,9 +90,9 @@ class CorbeilleTypeTest {
     }
 
     @Test
-    void laMigrationV50CouvreExactementLesTablesDuRegistre() {
+    void lesMigrationsV50EtSuivantesCouvrentExactementLesTablesDuRegistre() {
         Set<String> migrees = new HashSet<>();
-        Matcher m = Pattern.compile("ALTER TABLE `([a-z0-9_]+)`\\s+ADD COLUMN `supprime`").matcher(v50);
+        Matcher m = Pattern.compile("ALTER TABLE `([a-z0-9_]+)`\\s+ADD COLUMN `supprime`").matcher(v50 + postV50);
         while (m.find()) migrees.add(m.group(1));
         Set<String> tables = new HashSet<>();
         for (CorbeilleType type : CorbeilleType.values()) tables.add(type.table());

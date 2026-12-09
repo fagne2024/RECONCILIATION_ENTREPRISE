@@ -122,6 +122,19 @@ public class RapportBoPartenaireMailService {
             throw new ControleInterneAccessDeniedException(
                 "Vous n'avez pas la permission « " + ACTION_ENVOYER + " » pour le Rapport BO vs Partenaire.");
         }
+        String replyTo = userRepository.findByUsername(username)
+            .map(u -> u.getEmail())
+            .filter(e -> e != null && !e.isBlank())
+            .orElse(null);
+        return envoyerSansControle(req, username, replyTo);
+    }
+
+    /**
+     * Envoi sans contrôle de permission : réservé aux envois planifiés (Configuration › Envois de
+     * mails automatiques, configurés par un administrateur). {@code emetteur} est le libellé affiché
+     * dans « Établi par » ; {@code replyTo} peut être null.
+     */
+    public int envoyerSansControle(RapportBoPartenaireEnvoiRequest req, String emetteur, String replyTo) {
         validerContenu(req);
         List<String> a = adressesValides(req.getDestinataires(), "destinataire");
         List<String> cc = adressesValides(req.getCopie(), "copie");
@@ -138,8 +151,8 @@ public class RapportBoPartenaireMailService {
         }
 
         Image logoEntreprise = logoEntreprise();
-        String html = construireHtml(req, username, true, logoEntreprise);
-        byte[] pdf = rendrePdf(construireHtml(req, username, false, logoEntreprise));
+        String html = construireHtml(req, emetteur, true, logoEntreprise);
+        byte[] pdf = rendrePdf(construireHtml(req, emetteur, false, logoEntreprise));
         List<EmailService.ImageIntegree> images = new ArrayList<>();
         Image logoApp = logoApplication();
         if (logoApp != null) {
@@ -148,14 +161,9 @@ public class RapportBoPartenaireMailService {
         if (logoEntreprise != null) {
             images.add(new EmailService.ImageIntegree(CID_LOGO_ENTREPRISE, logoEntreprise.donnees(), logoEntreprise.type()));
         }
-        String replyTo = userRepository.findByUsername(username)
-            .map(u -> u.getEmail())
-            .filter(e -> e != null && !e.isBlank())
-            .orElse(null);
-
         emailService.sendHtmlEmailWithAttachment(
             a, cc, replyTo, objet, html, texteBrut(req), images, nomFichierPdf(req), pdf, "application/pdf");
-        log.info("Rapport BO vs Partenaire envoyé par {} ({}) : À={} Cc={}", username, reference(req), a, cc);
+        log.info("Rapport BO vs Partenaire envoyé par {} ({}) : À={} Cc={}", emetteur, reference(req), a, cc);
         return a.size() + cc.size();
     }
 

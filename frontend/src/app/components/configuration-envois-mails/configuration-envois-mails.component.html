@@ -1,0 +1,270 @@
+<div class="config-sp-page">
+  <header class="top">
+    <div class="top-text">
+      <h1>{{ 'CFG.envoisMails.title' | translate }}</h1>
+      <p>{{ 'CFG.envoisMails.subtitle' | translate }}</p>
+    </div>
+    <div class="top-acts">
+      <button type="button" class="ds-btn ds-btn--secondary icon-btn" (click)="close()" [title]="'CFG.envoisMails.close' | translate">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+  </header>
+
+  <div class="loading" *ngIf="loading && !envois.length">
+    <i class="fas fa-spinner fa-spin"></i> {{ 'CFG.envoisMails.loading' | translate }}
+  </div>
+
+  <!-- Envois planifiés -->
+  <section class="card wide">
+    <div class="card-head">
+      <i class="fas fa-envelope-open-text"></i>
+      <div>
+        <h2>{{ 'CFG.envoisMails.listTitle' | translate }}</h2>
+        <p>{{ 'CFG.envoisMails.listHint' | translate }}</p>
+      </div>
+      <button type="button" class="btn p" (click)="nouveau()" [disabled]="!!editing || anyBusy">
+        <i class="fas fa-plus"></i> {{ 'CFG.envoisMails.add' | translate }}
+      </button>
+    </div>
+
+    <form class="source-form em-form" *ngIf="editing" (ngSubmit)="enregistrer()">
+      <label class="fld span2">
+        <span>{{ 'CFG.envoisMails.label' | translate }}</span>
+        <input type="text" name="libelle" [(ngModel)]="editing.libelle" maxlength="150" [placeholder]="'CFG.envoisMails.labelPlaceholder' | translate" required>
+      </label>
+      <label class="fld">
+        <span>{{ 'CFG.envoisMails.type' | translate }}</span>
+        <select name="typeEnvoi" [(ngModel)]="editing.typeEnvoi">
+          <option *ngFor="let ty of options?.types || [{ code: 'RAPPORT_BO_PARTENAIRE', libelle: 'Rapport BO vs Partenaire' }]" [ngValue]="ty.code">{{ ty.libelle }}</option>
+        </select>
+      </label>
+      <label class="row toggle">
+        <span class="row-text"><b>{{ 'CFG.envoisMails.active' | translate }}</b></span>
+        <input type="checkbox" name="actif" [(ngModel)]="editing.actif">
+      </label>
+
+      <!-- Planification -->
+      <div class="em-section span-all"><i class="fas fa-clock"></i> {{ 'CFG.envoisMails.scheduleTitle' | translate }}</div>
+      <label class="fld">
+        <span>{{ 'CFG.envoisMails.frequency' | translate }}</span>
+        <select name="frequence" [ngModel]="editing.frequence" (ngModelChange)="changerFrequence($event)">
+          <option value="QUOTIDIENNE">{{ 'CFG.envoisMails.freq.QUOTIDIENNE' | translate }}</option>
+          <option value="HEBDOMADAIRE">{{ 'CFG.envoisMails.freq.HEBDOMADAIRE' | translate }}</option>
+          <option value="MENSUELLE">{{ 'CFG.envoisMails.freq.MENSUELLE' | translate }}</option>
+        </select>
+      </label>
+      <label class="fld">
+        <span>{{ 'CFG.envoisMails.time' | translate }}</span>
+        <input type="time" name="heureEnvoi" [(ngModel)]="editing.heureEnvoi" required>
+        <small>{{ 'CFG.envoisMails.timeHint' | translate }}</small>
+      </label>
+      <label class="fld" *ngIf="editing.frequence === 'MENSUELLE'">
+        <span>{{ 'CFG.envoisMails.dayOfMonth' | translate }}</span>
+        <input type="number" name="jourMois" [(ngModel)]="editing.jourMois" min="1" max="28">
+        <small>{{ 'CFG.envoisMails.dayOfMonthHint' | translate }}</small>
+      </label>
+      <div class="fld span-all" *ngIf="editing.frequence !== 'MENSUELLE'">
+        <span>{{ (editing.frequence === 'HEBDOMADAIRE' ? 'CFG.envoisMails.weekDay' : 'CFG.envoisMails.weekDays') | translate }}</span>
+        <div class="em-days">
+          <button type="button" *ngFor="let j of jours" class="em-day" [class.on]="jourCoche(j)" (click)="basculerJour(j)">
+            {{ ('CFG.envoisMails.dayShort' + j) | translate }}
+          </button>
+        </div>
+      </div>
+      <label class="fld span2">
+        <span>{{ 'CFG.envoisMails.period' | translate }}</span>
+        <select name="periode" [(ngModel)]="editing.periode">
+          <option *ngFor="let p of options?.periodes || ['VEILLE']" [ngValue]="p">{{ ('CFG.envoisMails.periods.' + p) | translate }}</option>
+        </select>
+        <small>{{ 'CFG.envoisMails.periodHint' | translate }}</small>
+      </label>
+
+      <!-- Filtres du rapport -->
+      <div class="em-section span-all"><i class="fas fa-filter"></i> {{ 'CFG.envoisMails.filtersTitle' | translate }}</div>
+      <label class="fld">
+        <span>{{ 'CFG.envoisMails.country' | translate }}</span>
+        <select name="pays" [(ngModel)]="editing.pays">
+          <option value="">{{ 'CFG.envoisMails.allCountries' | translate }}</option>
+          <option *ngFor="let p of options?.pays || []" [ngValue]="p">{{ p }}</option>
+          <option *ngIf="editing.pays && !(options?.pays || []).includes(editing.pays)" [ngValue]="editing.pays">{{ editing.pays }}</option>
+        </select>
+      </label>
+      <label class="fld">
+        <span>{{ 'CFG.envoisMails.env' | translate }}</span>
+        <select name="environnement" [(ngModel)]="editing.environnement">
+          <option value="">{{ 'CFG.envoisMails.allEnvs' | translate }}</option>
+          <option *ngFor="let en of options?.environnements || []" [ngValue]="en">{{ en }}</option>
+          <option *ngIf="editing.environnement && !(options?.environnements || []).includes(editing.environnement)" [ngValue]="editing.environnement">{{ editing.environnement }}</option>
+        </select>
+      </label>
+      <div class="fld span-all">
+        <span>{{ 'CFG.envoisMails.services' | translate }}</span>
+        <div class="em-chips">
+          <span class="em-chip" *ngFor="let s of editing.services">{{ s }}
+            <button type="button" (click)="retirerValeur('services', s)" [title]="'CFG.envoisMails.remove' | translate"><i class="fas fa-times"></i></button>
+          </span>
+          <span class="muted" *ngIf="!editing.services.length">{{ 'CFG.envoisMails.allServices' | translate }}</span>
+        </div>
+        <div class="row-inline">
+          <input type="text" name="serviceAjout" [(ngModel)]="serviceAjout" list="em-services" (keydown.enter)="$event.preventDefault(); ajouterValeur('services')"
+                 [placeholder]="'CFG.envoisMails.addServicePlaceholder' | translate">
+          <datalist id="em-services"><option *ngFor="let s of options?.services || []" [value]="s"></option></datalist>
+          <button type="button" class="btn ghost" (click)="ajouterValeur('services')"><i class="fas fa-plus"></i> {{ 'CFG.envoisMails.addValue' | translate }}</button>
+        </div>
+      </div>
+      <div class="fld span-all">
+        <span>{{ 'CFG.envoisMails.clients' | translate }}</span>
+        <div class="em-chips">
+          <span class="em-chip" *ngFor="let c of editing.clients">{{ c }}
+            <button type="button" (click)="retirerValeur('clients', c)" [title]="'CFG.envoisMails.remove' | translate"><i class="fas fa-times"></i></button>
+          </span>
+          <span class="muted" *ngIf="!editing.clients.length">{{ 'CFG.envoisMails.allClients' | translate }}</span>
+        </div>
+        <div class="row-inline">
+          <input type="text" name="clientAjout" [(ngModel)]="clientAjout" list="em-clients" (keydown.enter)="$event.preventDefault(); ajouterValeur('clients')"
+                 [placeholder]="'CFG.envoisMails.addClientPlaceholder' | translate">
+          <datalist id="em-clients"><option *ngFor="let c of options?.clients || []" [value]="c"></option></datalist>
+          <button type="button" class="btn ghost" (click)="ajouterValeur('clients')"><i class="fas fa-plus"></i> {{ 'CFG.envoisMails.addValue' | translate }}</button>
+        </div>
+        <small>{{ 'CFG.envoisMails.clientsHint' | translate }}</small>
+      </div>
+
+      <!-- Mail -->
+      <div class="em-section span-all"><i class="fas fa-at"></i> {{ 'CFG.envoisMails.mailTitle' | translate }}</div>
+      <label class="fld span-all">
+        <span>{{ 'CFG.envoisMails.to' | translate }}</span>
+        <textarea name="destinataires" rows="2" [(ngModel)]="editing.destinataires" placeholder="prenom.nom@exemple.com, …" required></textarea>
+      </label>
+      <label class="fld span-all">
+        <span>{{ 'CFG.envoisMails.cc' | translate }}</span>
+        <textarea name="copie" rows="2" [(ngModel)]="editing.copie"></textarea>
+        <small>{{ 'CFG.envoisMails.addressesHint' | translate }}</small>
+      </label>
+      <label class="fld span-all">
+        <span>{{ 'CFG.envoisMails.subject' | translate }}</span>
+        <input type="text" name="objet" [(ngModel)]="editing.objet" maxlength="200" [placeholder]="'CFG.envoisMails.subjectPlaceholder' | translate">
+      </label>
+      <label class="fld span-all">
+        <span>{{ 'CFG.envoisMails.message' | translate }}</span>
+        <textarea name="message" rows="3" [(ngModel)]="editing.message" maxlength="5000"></textarea>
+        <small>{{ 'CFG.envoisMails.messageHint' | translate }}</small>
+      </label>
+
+      <div class="acts span-all">
+        <button type="button" class="btn ghost" (click)="annuler()" [disabled]="saving">{{ 'CFG.envoisMails.cancel' | translate }}</button>
+        <button type="submit" class="btn p" [disabled]="saving">
+          <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+          {{ 'CFG.envoisMails.save' | translate }}
+        </button>
+      </div>
+    </form>
+
+    <p class="empty" *ngIf="!envois.length && !editing && !loading">{{ 'CFG.envoisMails.none' | translate }}</p>
+
+    <div class="tbl-wrap" *ngIf="envois.length">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>{{ 'CFG.envoisMails.label' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.schedule' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.filters' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.recipients' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.next' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.last' | translate }}</th>
+            <th class="actions-col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let e of envois" [class.disabled]="!e.actif">
+            <td>
+              <b>{{ e.libelle }}</b> <span class="tag" *ngIf="!e.actif">{{ 'CFG.envoisMails.inactive' | translate }}</span>
+              <div class="muted">{{ libelleType(e.typeEnvoi) }}</div>
+            </td>
+            <td>
+              {{ planning(e) }}
+              <div class="muted">{{ ('CFG.envoisMails.periods.' + e.periode) | translate }}</div>
+            </td>
+            <td><div class="msg" [title]="filtres(e)">{{ filtres(e) }}</div></td>
+            <td>
+              <div class="msg" [title]="e.destinataires.join(', ')">{{ e.destinataires.join(', ') }}</div>
+              <div class="muted msg" *ngIf="e.copie?.length" [title]="e.copie.join(', ')">Cc : {{ e.copie.join(', ') }}</div>
+            </td>
+            <td>{{ e.prochainEnvoi ? (e.prochainEnvoi | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+            <td>
+              <ng-container *ngIf="e.dernierStatut; else jamais">
+                <span class="status" [ngClass]="statutClasse(e.dernierStatut)">{{ ('CFG.envoisMails.status.' + e.dernierStatut) | translate }}</span>
+                <div class="muted">{{ e.dernierEnvoiLe | date:'dd/MM/yyyy HH:mm' }}</div>
+                <div class="msg" [title]="e.dernierMessage || ''">{{ e.dernierMessage }}</div>
+              </ng-container>
+              <ng-template #jamais><span class="muted">{{ 'CFG.envoisMails.never' | translate }}</span></ng-template>
+            </td>
+            <td class="actions-col">
+              <button type="button" class="icon-btn sm" (click)="envoyerMaintenant(e)" [disabled]="anyBusy" [title]="'CFG.envoisMails.runNow' | translate">
+                <i class="fas" [ngClass]="busy === 'run-' + e.id ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>
+              </button>
+              <button type="button" class="icon-btn sm" (click)="basculerActif(e)" [disabled]="anyBusy"
+                      [title]="(e.actif ? 'CFG.envoisMails.deactivate' : 'CFG.envoisMails.activate') | translate">
+                <i class="fas" [ngClass]="busy === 'act-' + e.id ? 'fa-spinner fa-spin' : (e.actif ? 'fa-pause' : 'fa-play')"></i>
+              </button>
+              <button type="button" class="icon-btn sm" (click)="modifier(e)" [disabled]="anyBusy || !!editing" [title]="'CFG.envoisMails.edit' | translate">
+                <i class="fas fa-pen"></i>
+              </button>
+              <button type="button" class="icon-btn sm danger" (click)="supprimer(e)" [disabled]="anyBusy" [title]="'CFG.envoisMails.delete' | translate">
+                <i class="fas fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Journal des envois -->
+  <section class="card wide">
+    <div class="card-head">
+      <i class="fas fa-clock-rotate-left"></i>
+      <div>
+        <h2>{{ 'CFG.envoisMails.historyTitle' | translate }}</h2>
+        <p>{{ 'CFG.envoisMails.historyHint' | translate }}</p>
+      </div>
+      <button type="button" class="icon-btn sm" (click)="loadHistorique()" [title]="'CFG.envoisMails.refresh' | translate">
+        <i class="fas fa-rotate"></i>
+      </button>
+    </div>
+    <p class="empty" *ngIf="!historique.length">{{ 'CFG.envoisMails.noHistory' | translate }}</p>
+    <div class="tbl-wrap" *ngIf="historique.length">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>{{ 'CFG.envoisMails.date' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.trigger' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.label' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.periodCol' | translate }}</th>
+            <th class="num">{{ 'CFG.envoisMails.recipientsCount' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.statusCol' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let h of historique">
+            <td>{{ h.executeLe | date:'dd/MM/yyyy HH:mm' }}</td>
+            <td>{{ (h.declencheur === 'AUTO' ? 'CFG.envoisMails.triggerAuto' : 'CFG.envoisMails.triggerManual') | translate }}
+              <div class="muted" *ngIf="h.declencheur !== 'AUTO' && h.utilisateur">{{ h.utilisateur }}</div></td>
+            <td>{{ h.libelle || '—' }}</td>
+            <td>
+              <ng-container *ngIf="h.dateDebut; else sansPeriode">
+                {{ h.dateDebut | date:'dd/MM/yyyy' }}<ng-container *ngIf="h.dateFin && h.dateFin !== h.dateDebut"> – {{ h.dateFin | date:'dd/MM/yyyy' }}</ng-container>
+              </ng-container>
+              <ng-template #sansPeriode>—</ng-template>
+            </td>
+            <td class="num"><b>{{ h.nbDestinataires }}</b></td>
+            <td>
+              <span class="status" [ngClass]="statutClasse(h.statut)">{{ ('CFG.envoisMails.status.' + h.statut) | translate }}</span>
+              <div class="msg" [title]="h.message || ''">{{ h.message }}</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

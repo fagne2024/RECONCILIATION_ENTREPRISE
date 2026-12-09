@@ -1,0 +1,114 @@
+/* Complète les styles partagés de configuration-sharepoint-sync.component.scss */
+
+.card.wide + .card.wide {
+  margin-top: 16px;
+}
+
+.card-head > .btn {
+  margin-left: auto;
+  align-self: center;
+}
+
+.em-form {
+  margin-bottom: 12px;
+}
+
+.em-section {
+  margin: 14px 0 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+
+  i {
+    margin-right: 6px;
+  }
+}
+
+.fld textarea,
+.fld select,
+.fld input[type='time'],
+.fld input[type='number'] {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.fld textarea {
+  resize: vertical;
+}
+
+.row-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  input {
+    flex: 1 1 220px;
+  }
+}
+
+.em-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.em-day {
+  min-width: 46px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &.on {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: #fff;
+  }
+}
+
+.em-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: 12.5px;
+}
+
+.em-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 600;
+
+  button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px 5px;
+  }
+}
+
+tr.disabled td {
+  opacity: .6;
+}

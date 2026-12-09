@@ -1,0 +1,107 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+
+/** Filtres du Rapport BO vs Partenaire envoyé automatiquement. */
+export interface EnvoiMailParametres {
+  pays: string | null;
+  environnement: string | null;
+  services: string[];
+  clients: string[];
+}
+
+export type EnvoiMailFrequence = 'QUOTIDIENNE' | 'HEBDOMADAIRE' | 'MENSUELLE';
+
+export interface EnvoiMailRequest {
+  libelle: string;
+  typeEnvoi: string;
+  actif: boolean;
+  frequence: EnvoiMailFrequence;
+  heureEnvoi: string;
+  joursSemaine: number[];
+  jourMois: number | null;
+  periode: string;
+  destinataires: string[];
+  copie: string[];
+  objet: string;
+  message: string;
+  parametres: EnvoiMailParametres;
+}
+
+export interface EnvoiMailPlanifie extends EnvoiMailRequest {
+  id: number;
+  prochainEnvoi: string | null;
+  dernierEnvoiLe: string | null;
+  dernierStatut: 'ENVOYE' | 'VIDE' | 'ERREUR' | null;
+  dernierMessage: string | null;
+  creePar: string | null;
+  updatedAt: string | null;
+}
+
+export interface EnvoiMailOptions {
+  types: { code: string; libelle: string }[];
+  frequences: EnvoiMailFrequence[];
+  periodes: string[];
+  pays: string[];
+  services: string[];
+  clients: string[];
+  environnements: string[];
+}
+
+export interface EnvoiMailHistorique {
+  id: number;
+  envoiId: number | null;
+  libelle: string | null;
+  declencheur: 'AUTO' | 'MANUEL';
+  utilisateur: string | null;
+  dateDebut: string | null;
+  dateFin: string | null;
+  executeLe: string;
+  statut: 'ENVOYE' | 'VIDE' | 'ERREUR';
+  nbDestinataires: number;
+  message: string | null;
+}
+
+export interface EnvoiMailResultat {
+  statut: 'ENVOYE' | 'VIDE' | 'ERREUR';
+  message: string;
+  destinataires: number;
+  dateDebut: string | null;
+  dateFin: string | null;
+}
+
+/** Configuration › Envois de mails automatiques ↔ `EnvoiMailPlanifieController`. */
+@Injectable({ providedIn: 'root' })
+export class EnvoiMailPlanifieService {
+  private readonly baseUrl = '/api/configuration/envois-mails';
+
+  constructor(private http: HttpClient) {}
+
+  lister(): Observable<EnvoiMailPlanifie[]> {
+    return this.http.get<EnvoiMailPlanifie[]>(this.baseUrl);
+  }
+
+  options(): Observable<EnvoiMailOptions> {
+    return this.http.get<EnvoiMailOptions>(`${this.baseUrl}/options`);
+  }
+
+  historique(): Observable<EnvoiMailHistorique[]> {
+    return this.http.get<EnvoiMailHistorique[]>(`${this.baseUrl}/historique`);
+  }
+
+  creer(req: EnvoiMailRequest): Observable<EnvoiMailPlanifie> {
+    return this.http.post<EnvoiMailPlanifie>(this.baseUrl, req);
+  }
+
+  modifier(id: number, req: EnvoiMailRequest): Observable<EnvoiMailPlanifie> {
+    return this.http.put<EnvoiMailPlanifie>(`${this.baseUrl}/${id}`, req);
+  }
+
+  supprimer(id: number): Observable<unknown> {
+    return this.http.delete(`${this.baseUrl}/${id}`);
+  }
+
+  executer(id: number): Observable<EnvoiMailResultat> {
+    return this.http.post<EnvoiMailResultat>(`${this.baseUrl}/${id}/executer`, {});
+  }
+}

@@ -84,6 +84,8 @@ public enum CorbeilleType {
             List.of("libelle", "url", "file_pattern")),
     SHAREPOINT_ONGLET("sharepoint-onglet", "sharepoint_opgu1_config", SharepointOpGu1ConfigEntity.class, Groupe.CONFIGURATION,
             List.of("libelle", "groupe", "folder_name", "file_pattern")),
+    ENVOI_MAIL_PLANIFIE("envoi-mail-planifie", "envoi_mail_planifie", EnvoiMailPlanifieEntity.class, Groupe.CONFIGURATION,
+            List.of("libelle", "type_envoi", "frequence", "heure_envoi")),
 
     // --- Documentation (arbres SOP / guides et leurs documents) -----------------
     SOP_NOEUD("sop-noeud", "sop_node", SopNodeEntity.class, Groupe.DOCUMENTATION,

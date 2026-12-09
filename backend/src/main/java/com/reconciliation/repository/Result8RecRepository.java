@@ -283,6 +283,13 @@ public interface Result8RecRepository extends JpaRepository<Result8RecEntity, Lo
           AND r.service IS NOT NULL AND TRIM(r.service) <> ''
     """)
     List<Object[]> findDistinctCountryServiceEnvRows();
+
+    /** Codes agence (clients) vus depuis une date (choix des envois de mails automatiques). */
+    @Query("""
+        SELECT DISTINCT TRIM(r.agency) FROM Result8RecEntity r
+        WHERE r.agency IS NOT NULL AND TRIM(r.agency) <> '' AND r.date >= :depuis
+    """)
+    List<String> findDistinctAgenciesSince(@Param("depuis") String depuis);
 }
 
 

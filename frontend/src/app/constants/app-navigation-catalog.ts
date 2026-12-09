@@ -508,6 +508,7 @@ export const APP_NAVIGATION_CATALOG: AppNavigationGroup[] = [
       { key: 'param-top-users', label: 'Top utilisateurs', labelKey: 'NAV.topUsers', route: '/configuration/top-users', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/top-users'], icon: 'fa-star', adminOnly: true },
       { key: 'param-sharepoint-sync', label: 'Synchronisation SharePoint', labelKey: 'NAV.sharepointSync', route: '/configuration/sharepoint-sync', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/sharepoint-sync'], icon: 'fa-cloud-download-alt', adminOnly: true },
       { key: 'param-bigquery', label: 'BigQuery', labelKey: 'NAV.bigquery', route: '/configuration/bigquery', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/bigquery'], icon: 'fa-database', adminOnly: true },
+      { key: 'param-envois-mails', label: 'Envois de mails automatiques', labelKey: 'NAV.envoisMails', route: '/configuration/envois-mails', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/envois-mails'], icon: 'fa-envelope-open-text', adminOnly: true },
       { key: 'param-logo', label: 'Logo', labelKey: 'NAV.logo', route: '/configuration/logo', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/logo'], icon: 'fa-image', adminOnly: true }
     ]
   },
