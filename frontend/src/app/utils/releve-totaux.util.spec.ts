@@ -26,9 +26,13 @@ describe('releve-totaux.util', () => {
     expect(estDecalageDeductible({ ...p, env: 'BO', typeDecalage: 'JM1_PARTENAIRE' }, 'PARTENAIRE')).toBe(false);
     // Écart simple (sans type) : pas de déduction.
     expect(estDecalageDeductible({ ...p, typeDecalage: null }, 'PARTENAIRE')).toBe(false);
-    expect(estDecalageDeductible({ ...p, typeDecalage: 'JP1_BO' }, 'PARTENAIRE')).toBe(false);
+    // Contrepartie croisée : sur la plateforme Partenaire, le décalage est typé « J+1 BO » / « J-1 BO ».
+    expect(estDecalageDeductible({ ...p, typeDecalage: 'JP1_BO' }, 'PARTENAIRE')).toBe(true);
+    expect(estDecalageDeductible({ ...p, typeDecalage: 'JM1_BO' }, 'PARTENAIRE')).toBe(true);
+    expect(estDecalageDeductible({ ...p, typeDecalage: 'JP1_BO', token: 'LINK-1-2' }, 'PARTENAIRE')).toBe(false);
     const b = { env: 'BO', typeDecalage: 'JM1_BO', token: '', statut: 'EN_COURS' };
     expect(estDecalageDeductible(b, 'BO')).toBe(true);
+    expect(estDecalageDeductible({ ...b, typeDecalage: 'JM1_PARTENAIRE' }, 'BO')).toBe(true);
     expect(estDecalageDeductible({ ...b, env: 'PARTENAIRE' }, 'BO')).toBe(false);
   });
 

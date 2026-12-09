@@ -34,13 +34,16 @@ export interface EcartDeductible {
 /**
  * Un écart J+1 / J-1 enregistré se déduit des écarts de la ligne du jour (même date, service,
  * pays et ENV) seulement s'il est :
- * - un décalage (J+1 ou J-1) de la plateforme demandée (Partenaire déduit les écarts
- *   Partenaire, BO les écarts BO), saisi sur cette même plateforme ;
+ * - un décalage (J+1 ou J-1, quel que soit le type) saisi sur la plateforme demandée
+ *   (Partenaire déduit les écarts Partenaire, BO les écarts BO). Depuis la contrepartie croisée,
+ *   un écart de la plateforme Partenaire est typé « J+1 BO » / « J-1 BO » (la transaction est
+ *   vue côté BO le lendemain / la veille) ; les anciennes saisies « J±1 Partenaire » sur la
+ *   plateforme Partenaire restent déduites. La contrepartie saisie sur l'autre plateforme ne
+ *   déduit jamais (pas de double compte) ;
  * - non résolu : un écart lié (jeton LINK-…, statut OK) est déjà soldé et ne déduit rien.
  */
 export function estDecalageDeductible(ecart: EcartDeductible, plateforme: 'BO' | 'PARTENAIRE'): boolean {
-  const type = normalizeTypeDecalage(ecart.typeDecalage);
-  if (type !== `JM1_${plateforme}` && type !== `JP1_${plateforme}`) {
+  if (!normalizeTypeDecalage(ecart.typeDecalage)) {
     return false;
   }
   if ((ecart.env || '').trim().toUpperCase() !== plateforme) {

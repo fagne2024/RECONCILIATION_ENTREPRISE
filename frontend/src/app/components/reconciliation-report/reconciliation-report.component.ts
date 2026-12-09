@@ -12989,9 +12989,9 @@ reportData: ReconciliationReportData[] = [];
 
     /**
      * Écart à soustraire de la ligne Partenaire du jour (Multiagence ou agence) : décalage
-     * J-1 / J+1 Partenaire saisi sur la plateforme Partenaire et pas encore lié. Un écart lié
-     * (jeton LINK-…, statut OK) est déjà résolu ; un décalage Partenaire saisi sur la plateforme
-     * BO, un écart simple ou un décalage BO ne touchent pas la ligne Partenaire.
+     * J-1 / J+1 (« J+1 BO », « J-1 BO », ou ancien type Partenaire) saisi sur la plateforme
+     * Partenaire et pas encore lié. Un écart lié (jeton LINK-…, statut OK) est déjà résolu ;
+     * un décalage saisi sur la plateforme BO ou un écart simple ne touchent pas la ligne Partenaire.
      * Rapprochement sur date + service + pays + ENV (voir estDecalageDeductible).
      */
     private compteDansControlePartenaire(ecart: EcartBoSummary): boolean {
