@@ -3,6 +3,7 @@ package com.reconciliation.service;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest;
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest.Ligne;
+import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest.LigneClient;
 import com.reconciliation.exception.ControleInterneAccessDeniedException;
 import com.reconciliation.repository.EntrepriseBrandingRepository;
 import com.reconciliation.repository.EntrepriseRepository;
@@ -45,6 +46,7 @@ public class RapportBoPartenaireMailService {
 
     private static final int MAX_DESTINATAIRES = 50;
     private static final int MAX_LIGNES = 2000;
+    private static final int MAX_LIGNES_CLIENTS = 5000;
     private static final int MAX_TEXTE = 5000;
     private static final int MAX_OBJET = 200;
 
@@ -166,8 +168,10 @@ public class RapportBoPartenaireMailService {
         if (req.getLignes() == null || req.getLignes().isEmpty()) {
             throw new IllegalArgumentException("Aucune ligne de rapport pour les filtres choisis.");
         }
-        if (req.getLignes().size() > MAX_LIGNES) {
-            throw new IllegalArgumentException("Rapport trop volumineux (maximum " + MAX_LIGNES + " lignes).");
+        if (req.getLignes().size() > MAX_LIGNES
+            || (req.getLignesClients() != null && req.getLignesClients().size() > MAX_LIGNES_CLIENTS)) {
+            throw new IllegalArgumentException("Rapport trop volumineux (maximum " + MAX_LIGNES + " lignes par service, "
+                + MAX_LIGNES_CLIENTS + " lignes par opérateur).");
         }
         for (String texte : new String[] {
             req.getMessage(), req.getPointsVigilance(), req.getActionsConvenues(), req.getProchaineReconciliation()
@@ -336,9 +340,17 @@ public class RapportBoPartenaireMailService {
         h.append("<p style=\"font-size:11px;color:").append(MUTED).append(";margin:6px 0 0;\">Taux d'écart global : ")
             .append(esc(tauxEcart(total))).append(". Montants exprimés dans la devise de référence de la période.</p>");
 
-        // Sections facultatives : affichées seulement si renseignées à l'envoi (numérotation continue).
+        // 3. Détail par opérateur de jeu (clients = codes agence)
         int numero = 3;
         boolean saut = true; // la première section facultative ouvre une nouvelle page à l'impression
+        List<LigneClient> clients = req.getLignesClients() == null ? List.of() : req.getLignesClients();
+        if (!clients.isEmpty()) {
+            titre(h, numero++ + ". Détail par opérateur de jeu", false);
+            detailOperateurs(h, clients);
+            saut = false;
+        }
+
+        // Sections facultatives : affichées seulement si renseignées à l'envoi (numérotation continue).
         if (renseigne(req.getPointsVigilance())) {
             titre(h, numero++ + ". Points de vigilance", saut);
             saut = false;
@@ -384,6 +396,73 @@ public class RapportBoPartenaireMailService {
         h.append(pourMail ? "</td></tr></table></td></tr></table>" : "</div>");
         h.append("</body></html>");
         return h.toString();
+    }
+
+    /**
+     * Une ligne par opérateur (code agence) et service ; l'opérateur est en gras sur sa première ligne,
+     * sous-total quand il a plusieurs services, total général en fin de tableau.
+     */
+    private void detailOperateurs(StringBuilder h, List<LigneClient> clients) {
+        h.append("<p style=\"margin:0 0 8px;color:").append(MUTED)
+            .append(";\">Pour chaque opérateur de jeu (code agence) : les services utilisés, le nombre de transactions et le volume")
+            .append(" côté back-office (lignes du rapport, hors saisies manuelles du relevé).</p>");
+        String th = "background:" + SOFT + ";color:" + MUTED + ";font-weight:600;padding:6px;border-bottom:1px solid " + LINE + ";font-size:11px;";
+        h.append("<table class=\"detail\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:12px;\">")
+            .append("<thead><tr>")
+            .append("<th style=\"").append(th).append("text-align:left;\">Opérateur de jeu</th>")
+            .append("<th style=\"").append(th).append("text-align:left;\">Service</th>")
+            .append("<th style=\"").append(th).append("text-align:right;\">Nombre</th>")
+            .append("<th style=\"").append(th).append("text-align:right;\">Volume</th>")
+            .append("</tr></thead><tbody>");
+        List<LigneClient> tries = new ArrayList<>(clients);
+        tries.sort((a, b) -> {
+            int c = valeurOuTiret(a.getClient()).compareToIgnoreCase(valeurOuTiret(b.getClient()));
+            return c != 0 ? c : valeurOuTiret(a.getService()).compareToIgnoreCase(valeurOuTiret(b.getService()));
+        });
+        String base = "padding:6px;border-bottom:1px solid " + LINE + ";vertical-align:middle;";
+        String num = base + "text-align:right;white-space:nowrap;";
+        String sousTotal = "font-weight:600;color:" + MUTED + ";";
+        double totalNombre = 0;
+        double totalVolume = 0;
+        int i = 0;
+        while (i < tries.size()) {
+            String client = valeurOuTiret(tries.get(i).getClient());
+            int debut = i;
+            double nombre = 0;
+            double volume = 0;
+            while (i < tries.size() && valeurOuTiret(tries.get(i).getClient()).equalsIgnoreCase(client)) {
+                LigneClient l = tries.get(i);
+                h.append("<tr>")
+                    // Code répété sur chaque ligne (lisible même si le groupe est coupé entre deux pages).
+                    .append("<td style=\"").append(base).append(i == debut ? "font-weight:600;" : "color:" + MUTED + ";").append("\">")
+                    .append(esc(client)).append("</td>")
+                    .append("<td style=\"").append(base).append("\">").append(esc(valeurOuTiret(l.getService()))).append("</td>")
+                    .append("<td style=\"").append(num).append("\">").append(nombre(l.getNombre())).append("</td>")
+                    .append("<td style=\"").append(num).append("\">").append(nombre(l.getVolume())).append("</td>")
+                    .append("</tr>");
+                nombre += l.getNombre();
+                volume += l.getVolume();
+                i++;
+            }
+            if (i - debut > 1) {
+                h.append("<tr>")
+                    .append("<td style=\"").append(base).append("\"></td>")
+                    .append("<td style=\"").append(base).append(sousTotal).append("\">Sous-total ").append(esc(client)).append("</td>")
+                    .append("<td style=\"").append(num).append(sousTotal).append("\">").append(nombre(nombre)).append("</td>")
+                    .append("<td style=\"").append(num).append(sousTotal).append("\">").append(nombre(volume)).append("</td>")
+                    .append("</tr>");
+            }
+            totalNombre += nombre;
+            totalVolume += volume;
+        }
+        String total = base + "font-weight:600;background:" + SOFT + ";";
+        h.append("<tr>")
+            .append("<td colspan=\"2\" style=\"").append(total).append("\">Total (")
+            .append(tries.stream().map(l -> valeurOuTiret(l.getClient()).toUpperCase(Locale.ROOT)).distinct().count())
+            .append(" opérateur(s))</td>")
+            .append("<td style=\"").append(total).append("text-align:right;white-space:nowrap;\">").append(nombre(totalNombre)).append("</td>")
+            .append("<td style=\"").append(total).append("text-align:right;white-space:nowrap;\">").append(nombre(totalVolume)).append("</td>")
+            .append("</tr></tbody></table>");
     }
 
     private void ligneFiltre(StringBuilder h, String libelle, List<String> valeurs) {

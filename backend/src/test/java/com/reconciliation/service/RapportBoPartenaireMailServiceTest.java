@@ -82,6 +82,35 @@ class RapportBoPartenaireMailServiceTest {
         assertThat(html).contains("1 service(s) sur 2 présentent un écart");
     }
 
+    private static RapportBoPartenaireEnvoiRequest.LigneClient client(String client, String service, double n, double v) {
+        RapportBoPartenaireEnvoiRequest.LigneClient l = new RapportBoPartenaireEnvoiRequest.LigneClient();
+        l.setClient(client);
+        l.setService(service);
+        l.setNombre(n);
+        l.setVolume(v);
+        return l;
+    }
+
+    @Test
+    void detailParOperateurDeJeu() {
+        RapportBoPartenaireEnvoiRequest r = requete();
+        assertThat(service.construireHtml(r, "agent", false)).doesNotContain("Détail par opérateur de jeu");
+
+        r.setLignesClients(List.of(
+            client("INTER11998", "CASHOUT", 4, 400),
+            client("GUUSN25573", "CASHIN", 5, 500),
+            client("INTER11998", "CASHIN", 10, 1_000)
+        ));
+        r.setProchaineReconciliation("15/12/2026");
+        String html = service.construireHtml(r, "agent", false);
+        assertThat(html).contains("3. Détail par opérateur de jeu").contains("5. Suivi et validation")
+            .contains("4. Points de vigilance");
+        // Trié par opérateur : GUUSN25573 avant INTER11998 ; sous-total pour INTER11998 (2 services).
+        assertThat(html.indexOf("GUUSN25573")).isLessThan(html.indexOf("INTER11998"));
+        assertThat(html).contains("Sous-total INTER11998").doesNotContain("Sous-total GUUSN25573");
+        assertThat(html).contains("Total (2 opérateur(s))").contains("1 900");
+    }
+
     @Test
     void clientsFiltresAffiches() {
         RapportBoPartenaireEnvoiRequest r = requete();

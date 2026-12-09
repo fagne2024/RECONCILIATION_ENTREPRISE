@@ -32,11 +32,21 @@ public class RapportBoPartenaireEnvoiRequest {
     private List<String> clientsFiltres = new ArrayList<>();
 
     private List<Ligne> lignes = new ArrayList<>();
+    /** Détail par opérateur de jeu : client (code agence) × service, nombre et volume. */
+    private List<LigneClient> lignesClients = new ArrayList<>();
     private Ligne total;
 
     private String pointsVigilance;
     private String actionsConvenues;
     private String prochaineReconciliation;
+
+    @Data
+    public static class LigneClient {
+        private String client;
+        private String service;
+        private double nombre;
+        private double volume;
+    }
 
     @Data
     public static class Ligne {

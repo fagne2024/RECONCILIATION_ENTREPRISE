@@ -77,6 +77,19 @@ describe('RapportReconciliationBoPartenaireComponent — filtre Client', () => {
     expect(sansFiltre.boNombre).toBe(22);
   });
 
+  it('détaille chaque opérateur de jeu par service (hors Multiagence)', () => {
+    const c = creer();
+    c.rebuildTable();
+    expect(c.lignesClientsEnvoi).toEqual([
+      { client: 'GUUSN25573', service: 'CASHIN', nombre: 5, volume: 500 },
+      { client: 'GUUSN25573', service: 'CASHOUT', nombre: 2, volume: 200 },
+      { client: 'INTER11998', service: 'CASHIN', nombre: 10, volume: 1000 }
+    ]);
+    c.selectedServices = ['CASHOUT'];
+    c.rebuildTable();
+    expect(c.lignesClientsEnvoi).toEqual([{ client: 'GUUSN25573', service: 'CASHOUT', nombre: 2, volume: 200 }]);
+  });
+
   it('ignore un client choisi qui n’existe plus dans le périmètre', () => {
     const c = creer();
     c.selectedClients = ['INCONNU'];

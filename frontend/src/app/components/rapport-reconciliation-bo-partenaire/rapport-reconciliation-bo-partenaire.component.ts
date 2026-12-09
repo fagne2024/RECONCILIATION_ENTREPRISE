@@ -48,6 +48,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import {
   RapportBoPartenaireEnvoi,
   RapportBoPartenaireLigne,
+  RapportBoPartenaireLigneClient,
   RapportBoPartenaireMailService
 } from '../../services/rapport-bo-partenaire-mail.service';
 
@@ -387,6 +388,41 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     return lignes;
   }
 
+  /**
+   * Détail par opérateur de jeu (client = code agence) : une ligne par client et service, nombre et
+   * volume des lignes OK du rapport sur le périmètre filtré (services affichés), hors ligne
+   * Multiagence ; les saisies du relevé manuel, sans agence, n'y figurent pas.
+   */
+  get lignesClientsEnvoi(): RapportBoPartenaireLigneClient[] {
+    const range = this.getNormalizedDateRange();
+    if (!range) {
+      return [];
+    }
+    const services = this.serviceRows.map((r) => r.service);
+    const parCle = new Map<string, RapportBoPartenaireLigneClient>();
+    for (const l of this.lastFilteredRows) {
+      const client = (l.agency || '').trim();
+      if (
+        !client ||
+        !this.isLigneRapportOk(l) ||
+        this.isLigneEcartsPartenaireMultiagence(l) ||
+        !this.isYmdInRangeInclusive(l.date, range.start, range.end) ||
+        !services.some((svc) => this.strEqual(svc, l.service))
+      ) {
+        continue;
+      }
+      const service = (l.service || '').trim();
+      const cle = `${client.toUpperCase()}${service.toUpperCase()}`;
+      const ligne = parCle.get(cle) || { client, service, nombre: 0, volume: 0 };
+      ligne.nombre += l.totalTransactions || 0;
+      ligne.volume += l.totalVolume || 0;
+      parCle.set(cle, ligne);
+    }
+    return Array.from(parCle.values()).sort(
+      (a, b) => a.client.localeCompare(b.client, 'fr') || a.service.localeCompare(b.service, 'fr')
+    );
+  }
+
   /** Libellé court du périmètre filtré (pays – période – ENV). */
   get perimetreEnvoi(): string {
     const pays =
@@ -544,6 +580,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       servicesFiltres: [...this.selectedServices],
       clientsFiltres: [...this.selectedClients],
       lignes: this.lignesRapportEnvoi,
+      lignesClients: this.lignesClientsEnvoi,
       total: {
         service: 'Total',
         statut: '',

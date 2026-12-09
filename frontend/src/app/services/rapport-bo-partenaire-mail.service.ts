@@ -14,6 +14,14 @@ export interface RapportBoPartenaireLigne {
   ecartVolume: number;
 }
 
+/** Détail par opérateur de jeu : un client (code agence) × un service. */
+export interface RapportBoPartenaireLigneClient {
+  client: string;
+  service: string;
+  nombre: number;
+  volume: number;
+}
+
 /**
  * Données du rapport BO vs Partenaire (modèle A4) : le serveur construit le HTML et le PDF
  * à partir de ces seules données (aucun HTML n'est envoyé).
@@ -31,6 +39,8 @@ export interface RapportBoPartenaireEnvoi {
   /** Codes agence (clients) retenus par le filtre (vide = tous). */
   clientsFiltres: string[];
   lignes: RapportBoPartenaireLigne[];
+  /** Détail par opérateur de jeu (clients), section 3 du rapport. */
+  lignesClients: RapportBoPartenaireLigneClient[];
   total: RapportBoPartenaireLigne;
   pointsVigilance: string;
   actionsConvenues: string;
