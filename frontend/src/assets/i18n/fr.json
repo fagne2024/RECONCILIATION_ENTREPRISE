@@ -6864,7 +6864,12 @@
       "servicesPlaceholder": "Filtrer la liste affichée…",
       "noServiceFound": "Aucun service trouvé",
       "resetServices": "Réinitialiser services et recherche",
-      "clear": "Effacer"
+      "clear": "Effacer",
+      "client": "Client",
+      "clientPlaceholder": "Rechercher un code agence…",
+      "noClientFound": "Aucun client trouvé",
+      "resetClients": "Effacer le filtre client",
+      "clientHint": "Filtré par code agence : les saisies manuelles du relevé (sans agence) ne sont pas comptées."
     },
     "kpi": {
       "boTransactions": "Nombres de Transactions BO",

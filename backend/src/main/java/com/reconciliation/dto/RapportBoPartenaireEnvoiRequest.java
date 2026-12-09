@@ -28,6 +28,8 @@ public class RapportBoPartenaireEnvoiRequest {
     private String dateFin;
     /** Services retenus par le filtre (vide = tous les services du périmètre). */
     private List<String> servicesFiltres = new ArrayList<>();
+    /** Clients (codes agence) retenus par le filtre (vide = tous les clients). */
+    private List<String> clientsFiltres = new ArrayList<>();
 
     private List<Ligne> lignes = new ArrayList<>();
     private Ligne total;

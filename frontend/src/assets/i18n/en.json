@@ -6864,7 +6864,12 @@
       "servicesPlaceholder": "Filter the displayed list…",
       "noServiceFound": "No service found",
       "resetServices": "Reset services and search",
-      "clear": "Clear"
+      "clear": "Clear",
+      "client": "Client",
+      "clientPlaceholder": "Search an agency code…",
+      "noClientFound": "No client found",
+      "resetClients": "Clear the client filter",
+      "clientHint": "Filtered by agency code: manual statement entries (without agency) are not counted."
     },
     "kpi": {
       "boTransactions": "BO Transaction counts",

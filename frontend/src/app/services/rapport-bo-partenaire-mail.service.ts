@@ -28,6 +28,8 @@ export interface RapportBoPartenaireEnvoi {
   dateDebut: string;
   dateFin: string;
   servicesFiltres: string[];
+  /** Codes agence (clients) retenus par le filtre (vide = tous). */
+  clientsFiltres: string[];
   lignes: RapportBoPartenaireLigne[];
   total: RapportBoPartenaireLigne;
   pointsVigilance: string;

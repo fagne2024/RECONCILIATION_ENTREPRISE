@@ -106,6 +106,40 @@
           <div class="rrbp-service-field-wrap">
             <div class="rrbp-service-col">
               <mat-form-field appearance="fill" class="rrbp-mat-services">
+                <mat-label>{{ 'RBP.filters.client' | translate }}</mat-label>
+                <mat-select
+                  multiple
+                  [(ngModel)]="selectedClients"
+                  [compareWith]="compareServiceOption"
+                  (selectionChange)="appliquerFiltres()"
+                  [disabled]="!availableClients.length && !selectedClients.length"
+                >
+                  <mat-option>
+                    <ngx-mat-select-search
+                      [formControl]="clientSearchCtrl"
+                      [clearSearchInput]="false"
+                      placeholderLabel="{{ 'RBP.filters.clientPlaceholder' | translate }}"
+                      noEntriesFoundLabel="{{ 'RBP.filters.noClientFound' | translate }}"
+                    ></ngx-mat-select-search>
+                  </mat-option>
+                  <mat-option *ngFor="let c of filteredClientsForSelect; trackBy: trackByString" [value]="c">{{ c }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <span class="rrbp-client-hint" *ngIf="selectedClients.length">{{ 'RBP.filters.clientHint' | translate }}</span>
+            </div>
+            <button
+              type="button"
+              class="nav-btn secondary rrbp-nav-btn-sm rrbp-effacer-svc ds-btn ds-btn--secondary ds-btn--sm"
+              *ngIf="selectedClients.length"
+              (click)="clearClientFilter()"
+              title="{{ 'RBP.filters.resetClients' | translate }}"
+            >
+              <i class="fas fa-eraser"></i> {{ 'RBP.filters.clear' | translate }}
+            </button>
+          </div>
+          <div class="rrbp-service-field-wrap">
+            <div class="rrbp-service-col">
+              <mat-form-field appearance="fill" class="rrbp-mat-services">
                 <mat-label>{{ 'RBP.filters.services' | translate }}</mat-label>
                 <mat-select
                   multiple

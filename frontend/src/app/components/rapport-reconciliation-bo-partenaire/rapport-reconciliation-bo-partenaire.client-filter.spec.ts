@@ -1,0 +1,87 @@
+import { of } from 'rxjs';
+
+jest.mock('jspdf', () => ({ jsPDF: jest.fn() }));
+jest.mock('html2canvas', () => jest.fn());
+jest.mock('xlsx', () => ({}));
+import { RapportReconciliationBoPartenaireComponent } from './rapport-reconciliation-bo-partenaire.component';
+
+/**
+ * Filtre « Client » (code agence) du rapport BO vs Partenaire : lignes du rapport et écarts J±1
+ * restreints aux agences choisies ; saisies manuelles du relevé (sans agence) non comptées.
+ */
+describe('RapportReconciliationBoPartenaireComponent — filtre Client', () => {
+  function creer(): any {
+    const stub = {} as any;
+    const cdr = { markForCheck: () => undefined, detectChanges: () => undefined } as any;
+    const appState = {
+      getUsername: () => 'agent',
+      hasCheckedAction: () => true,
+      getProfileCountryNames: () => [],
+      getUserPaysScope: () => null
+    } as any;
+    const saisies = [
+      { date: '2026-12-08', service: 'CASHIN', country: 'Sénégal', env: 'BET',
+        manualNombre: 7, manualVolume: 700, rembourseNombre: 0, rembourseVolume: 0 }
+    ];
+    const dashboard = { getReleveManualTrxRange: () => of(saisies) } as any;
+    const translate = { instant: (k: string) => k } as any;
+    const c: any = new RapportReconciliationBoPartenaireComponent(
+      stub, stub, cdr, appState, stub, dashboard, stub, stub, translate, stub, stub
+    );
+    c.selectedCountry = 'Sénégal';
+    c.dateDebut = '2026-12-08';
+    c.dateFin = '2026-12-08';
+    c.selectedEnv = 'ALL';
+    const ligne = (id: number, service: string, agency: string, n: number, v: number) => ({
+      id, date: '2026-12-08', service, country: 'Sénégal', env: 'BET', agency,
+      totalTransactions: n, totalVolume: v, status: 'OK', traitement: ''
+    });
+    c.rawReport = [
+      ligne(1, 'CASHIN', 'INTER11998', 10, 1000),
+      ligne(2, 'CASHIN', 'GUUSN25573', 5, 500),
+      ligne(3, 'CASHOUT', 'GUUSN25573', 2, 200),
+      ligne(4, 'CASHIN', 'Multiagence', 1, 100)
+    ];
+    c.ecartAll = [
+      { dateTransaction: '2026-12-08', agence: 'INTER11998', service: 'CASHIN', pays: 'Sénégal', env: 'PARTENAIRE',
+        envCode: 'BET', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 1, montantTotal: 50, statut: '' },
+      { dateTransaction: '2026-12-08', agence: 'GUUSN25573', service: 'CASHIN', pays: 'Sénégal', env: 'PARTENAIRE',
+        envCode: 'BET', typeDecalage: 'JP1_PARTENAIRE', nombreTransactions: 3, montantTotal: 300, statut: '' }
+    ];
+    return c;
+  }
+
+  it('propose les codes agence du périmètre, sans la ligne Multiagence', () => {
+    const c = creer();
+    c.rebuildTable();
+    expect(c.availableClients).toEqual(['GUUSN25573', 'INTER11998']);
+  });
+
+  it('restreint lignes, services et écarts au client choisi', () => {
+    const c = creer();
+    c.rebuildTable();
+    const sansFiltre = c.serviceRows.find((r: any) => r.service === 'CASHIN');
+
+    c.selectedClients = ['INTER11998'];
+    c.lastManualFetchKey = '';
+    c.rebuildTable();
+    expect(c.availableServices).toEqual(['CASHIN']);
+    const cashin = c.serviceRows.find((r: any) => r.service === 'CASHIN');
+    // BO = 10 (seule la ligne INTER11998, saisies du relevé non comptées)
+    expect(cashin.boNombre).toBe(10);
+    expect(cashin.boVolume).toBe(1000);
+    // Écart J+1 retenu : celui de INTER11998 seulement
+    expect(cashin.decalageJp1Nombre).toBe(1);
+    expect(cashin.decalageJp1Volume).toBe(50);
+    // Sans filtre, le relevé du service entier : rapport 15 + saisie 7
+    expect(sansFiltre.boNombre).toBe(22);
+  });
+
+  it('ignore un client choisi qui n’existe plus dans le périmètre', () => {
+    const c = creer();
+    c.selectedClients = ['INCONNU'];
+    c.rebuildTable();
+    expect(c.selectedClients).toEqual([]);
+    expect(c.serviceRows.length).toBe(2);
+  });
+});

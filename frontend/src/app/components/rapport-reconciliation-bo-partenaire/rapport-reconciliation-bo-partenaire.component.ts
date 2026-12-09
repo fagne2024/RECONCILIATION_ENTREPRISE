@@ -179,6 +179,12 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
   /** Recherche dans la liste des services (sélection = tous les résultats correspondants en temps réel). */
   serviceSearchCtrl = new FormControl<string>('', { nonNullable: true });
 
+  /** Clients = codes agence présents sur le périmètre pays / période / ENV (hors ligne Multiagence). */
+  availableClients: string[] = [];
+  /** Vide = tous les clients. */
+  selectedClients: string[] = [];
+  clientSearchCtrl = new FormControl<string>('', { nonNullable: true });
+
   commentaire = '';
 
   utilisateurLigneRapport = '';
@@ -394,7 +400,8 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       : r.start === r.end
         ? this.formatFrShort(r.start)
         : `${this.formatFrShort(r.start)} – ${this.formatFrShort(r.end)}`;
-    return `${pays} – ${periode} – ${env}`;
+    const clients = this.selectedClients.length ? ` – ${this.t('RBP.filters.client')} ${this.selectedClients.join(', ')}` : '';
+    return `${pays} – ${periode} – ${env}${clients}`;
   }
 
   async ouvrirEnvoiRapport(): Promise<void> {
@@ -535,6 +542,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       dateDebut: r?.start ?? '',
       dateFin: r?.end ?? '',
       servicesFiltres: [...this.selectedServices],
+      clientsFiltres: [...this.selectedClients],
       lignes: this.lignesRapportEnvoi,
       total: {
         service: 'Total',
@@ -623,7 +631,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     const pays = this.selectedCountry || '—';
     const env = this.selectedEnv === 'ALL' ? this.t('RBP.th.boAllEnvs') : this.selectedEnv;
     const r = this.getNormalizedDateRange();
-    return r
+    const base = r
       ? this.t('RBP.subtitle.range', {
           country: pays,
           start: this.formatFrShort(r.start),
@@ -631,6 +639,9 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
           env
         })
       : this.t('RBP.subtitle.noRange', { country: pays, env });
+    return this.selectedClients.length
+      ? `${base} · ${this.t('RBP.filters.client')} : ${this.selectedClients.join(', ')}`
+      : base;
   }
 
   /** KPI + pied de tableau : même formule que la colonne Écart (−J-1 +J+1). */
@@ -1227,7 +1238,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     const envNorm =
       this.selectedEnv === 'ALL' ? null : normalizeReconciliationReportEnv(this.selectedEnv);
 
-    const filtered = this.rawReport.filter((row) => {
+    const perimetre = this.rawReport.filter((row) => {
       if (!this.rowMatchesCountry(row, this.selectedCountry)) {
         return false;
       }
@@ -1239,6 +1250,16 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       }
       return true;
     });
+
+    // Filtre Client (code agence) : la liste des clients vient du périmètre pays / période / ENV,
+    // puis les lignes (et donc les services proposés) sont restreintes aux clients choisis.
+    this.availableClients = this.collecterClients(perimetre);
+    this.selectedClients = this.selectedClients.filter((c) =>
+      this.availableClients.some((a) => this.strEqual(a, c))
+    );
+    const filtered = this.selectedClients.length
+      ? perimetre.filter((row) => this.selectedClients.some((c) => this.strEqual(c, row.agency)))
+      : perimetre;
 
     this.recomputeUtilisateurFromFiltered(filtered);
 
@@ -1980,6 +2001,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       releves.set(key, r);
     }
 
+    const ecarts = this.ecartsDuPerimetreClient();
     let boNombre = 0;
     let boVolume = 0;
     let partenaireNombre = 0;
@@ -1997,8 +2019,8 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       const totaux = releveTotaux(
         { nombre: r.nombre, volume: r.volume },
         this.saisiesReleve(service, r.date, r.env, r.country),
-        releveSommeEcarts(releveEcartsJp1(this.ecartAll, scope)),
-        releveSommeEcarts(releveEcartsJm1(this.ecartAll, scope))
+        releveSommeEcarts(releveEcartsJp1(ecarts, scope)),
+        releveSommeEcarts(releveEcartsJm1(ecarts, scope))
       );
       boNombre += totaux.bo.nombre;
       boVolume += totaux.bo.volume;
@@ -2009,8 +2031,8 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       jm1Nombre += totaux.jm1.nombre;
       jm1Montant += totaux.jm1.volume;
       // Lignes typées « J+1 BO » / « J-1 BO » : affichées, sans effet sur les totaux (logique à venir).
-      const boJp1 = releveSommeEcarts(releveEcartsBoJp1(this.ecartAll, scope));
-      const boJm1 = releveSommeEcarts(releveEcartsBoJm1(this.ecartAll, scope));
+      const boJp1 = releveSommeEcarts(releveEcartsBoJp1(ecarts, scope));
+      const boJm1 = releveSommeEcarts(releveEcartsBoJm1(ecarts, scope));
       boJp1Nombre += boJp1.nombre;
       boJp1Montant += boJp1.volume;
       boJm1Nombre += boJm1.nombre;
@@ -2067,6 +2089,11 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       annuleNombre: 0,
       annuleVolume: 0
     };
+    // Les saisies du relevé n'ont pas d'agence : non attribuables à un client, elles ne sont pas
+    // comptées quand le filtre Client est actif.
+    if (this.selectedClients.length) {
+      return out;
+    }
     const envKey = normalizeReconciliationReportEnv(env).toUpperCase();
     for (const m of this.manualRows) {
       if (!this.strEqual(m.service, service) || releveYmd(m.date) !== date) {
@@ -2086,6 +2113,47 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       out.annuleVolume += Number(m.annuleVolume || 0);
     }
     return out;
+  }
+
+  /** Codes agence distincts du périmètre (sans la ligne Multiagence des écarts Partenaire). */
+  private collecterClients(rows: Result8Row[]): string[] {
+    const parCle = new Map<string, string>();
+    for (const row of rows) {
+      const code = (row.agency || '').trim();
+      if (!code || this.isLigneEcartsPartenaireMultiagence(row)) {
+        continue;
+      }
+      const cle = code.toUpperCase();
+      if (!parCle.has(cle)) {
+        parCle.set(cle, code);
+      }
+    }
+    return Array.from(parCle.values()).sort((a, b) => a.localeCompare(b, 'fr'));
+  }
+
+  /** Écarts J±1 retenus : tous, ou seulement ceux des agences du filtre Client. */
+  private ecartsDuPerimetreClient(): EcartBoSummary[] {
+    if (!this.selectedClients.length) {
+      return this.ecartAll;
+    }
+    return this.ecartAll.filter((e) => this.selectedClients.some((c) => this.strEqual(c, e.agence)));
+  }
+
+  /** Options du filtre Client, selon la recherche (les clients cochés restent visibles). */
+  get filteredClientsForSelect(): string[] {
+    const q = (this.clientSearchCtrl.value || '').trim().toLowerCase();
+    if (!q) {
+      return this.availableClients;
+    }
+    return this.availableClients.filter(
+      (c) => c.toLowerCase().includes(q) || this.selectedClients.some((s) => this.strEqual(s, c))
+    );
+  }
+
+  clearClientFilter(): void {
+    this.selectedClients = [];
+    this.clientSearchCtrl.setValue('', { emitEvent: false });
+    this.appliquerFiltres();
   }
 
   /** Ligne retenue par le relevé : statut OK. */
@@ -2451,6 +2519,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
             this.selectedServices.length > 0
               ? this.selectedServices.join(', ')
               : 'Tous (périmètre)',
+          Clients: this.selectedClients.length > 0 ? this.selectedClients.join(', ') : 'Tous',
           Commentaire: this.commentaire || ''
         }
       ];

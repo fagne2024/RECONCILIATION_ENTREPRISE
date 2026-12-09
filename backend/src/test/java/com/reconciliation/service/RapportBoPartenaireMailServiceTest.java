@@ -83,6 +83,15 @@ class RapportBoPartenaireMailServiceTest {
     }
 
     @Test
+    void clientsFiltresAffiches() {
+        RapportBoPartenaireEnvoiRequest r = requete();
+        assertThat(service.construireHtml(r, "agent", false)).doesNotContain("Clients (codes agence)");
+        r.setClientsFiltres(List.of("INTER11998", "GUUSN25573"));
+        assertThat(service.construireHtml(r, "agent", false))
+            .contains("Clients (codes agence)").contains("INTER11998, GUUSN25573");
+    }
+
+    @Test
     void sectionsVidesNonAffichees() {
         RapportBoPartenaireEnvoiRequest r = requete();
         r.setPointsVigilance("  ");

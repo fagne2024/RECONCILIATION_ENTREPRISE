@@ -292,12 +292,8 @@ public class RapportBoPartenaireMailService {
             }
             h.append("</tr>");
         }
-        List<String> filtres = req.getServicesFiltres() == null ? List.of() : req.getServicesFiltres();
-        if (!filtres.isEmpty()) {
-            h.append("<tr><td colspan=\"2\" style=\"padding:8px 16px;\"><div style=\"font-size:11px;color:").append(MUTED)
-                .append(";text-transform:uppercase;letter-spacing:1px;\">Services filtrés</div><div>")
-                .append(esc(String.join(", ", filtres))).append("</div></td></tr>");
-        }
+        ligneFiltre(h, "Clients (codes agence)", req.getClientsFiltres());
+        ligneFiltre(h, "Services filtrés", req.getServicesFiltres());
         h.append("</table>");
 
         // 1. Synthèse
@@ -388,6 +384,15 @@ public class RapportBoPartenaireMailService {
         h.append(pourMail ? "</td></tr></table></td></tr></table>" : "</div>");
         h.append("</body></html>");
         return h.toString();
+    }
+
+    private void ligneFiltre(StringBuilder h, String libelle, List<String> valeurs) {
+        if (valeurs == null || valeurs.isEmpty()) {
+            return;
+        }
+        h.append("<tr><td colspan=\"2\" style=\"padding:8px 16px;\"><div style=\"font-size:11px;color:").append(MUTED)
+            .append(";text-transform:uppercase;letter-spacing:1px;\">").append(esc(libelle)).append("</div><div style=\"font-weight:600;\">")
+            .append(esc(String.join(", ", valeurs))).append("</div></td></tr>");
     }
 
     private void titre(StringBuilder h, String texte, boolean saut) {
