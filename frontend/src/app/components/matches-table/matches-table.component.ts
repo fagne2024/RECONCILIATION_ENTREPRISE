@@ -24,6 +24,7 @@ import {
     MagicPartitionContext
 } from '../../utils/magic-partition.util';
 import { I18nService } from '../../services/i18n/i18n.service';
+import { matchesOperationType, readOperationType, resolveTrxboOppartConfig, ResolvedTrxboOppartConfig } from '../../utils/trxbo-oppart-config.util';
 
 @Component({
   selector: 'app-matches-table',
@@ -270,8 +271,8 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
           if (!match.partnerData) return false;
           const typeOperation = this.getTypeOperation(match.partnerData);
           if (!typeOperation) return false;
-          if (typeOperation.includes('FRAIS_TRANSACTION')) return false;
-          return typeOperation.includes('IMPACT_COMPTIMPACT-COMPTE-GENERAL');
+          if (matchesOperationType(typeOperation, this.trxboConfig.fees)) return false;
+          return matchesOperationType(typeOperation, this.trxboConfig.impact);
         });
       }
       
@@ -994,93 +995,39 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
     return keys.find(key => fixGarbledCharacters(key) === correctedKey) || correctedKey;
   }
 
+  private trxboConfigCache?: { source: unknown; resolved: ResolvedTrxboOppartConfig };
+
+  /** Configuration TRXBO/OPPART du modèle partenaire, renvoyée par le backend avec le résultat. */
+  private get trxboConfig(): ResolvedTrxboOppartConfig {
+    const source = this.response?.trxboOppartConfig;
+    if (!this.trxboConfigCache || this.trxboConfigCache.source !== source) {
+      this.trxboConfigCache = { source, resolved: resolveTrxboOppartConfig(source) };
+    }
+    return this.trxboConfigCache.resolved;
+  }
+
   /**
-   * Vérifie si les matches correspondent à une réconciliation TRXBO/OPPART
+   * Filtre « une ligne par transaction » TRXBO/OPPART : uniquement quand le backend a appliqué la
+   * logique du modèle partenaire (trxboOppartConfig présent) ET que les lignes partenaire exposent
+   * directement leur type d'opération. En SPECIAL_RATIO, partnerData est fusionné (_PARTNER_1,
+   * _PARTNER_2…) : aucun type direct, pas de filtre (sinon toutes les correspondances seraient masquées).
    */
   private isTRXBOOPPARTReconciliation(matches: Match[]): boolean {
-    if (!matches || matches.length === 0) {
+    const config = this.response?.trxboOppartConfig;
+    if (!config || Object.keys(config).length === 0 || !matches || matches.length === 0) {
       return false;
     }
-
-    let hasTRXBO = false;
-    let hasOPPART = false;
-
-    // Vérifier dans les données BO pour TRXBO
-    for (const match of matches) {
-      if (match.boData) {
-        // Vérifier les valeurs pour "TRXBO"
-        const boValues = Object.values(match.boData).join(' ').toUpperCase();
-        if (boValues.includes('TRXBO')) {
-          hasTRXBO = true;
-          break;
-        }
-        // Vérifier les colonnes spécifiques TRXBO
-        const boKeys = Object.keys(match.boData);
-        if (boKeys.some(key => ['IDTransaction', 'téléphone client', 'telephone client', 'GRX'].includes(key))) {
-          hasTRXBO = true;
-          break;
-        }
-      }
-    }
-
-    // Vérifier dans les données partenaire pour OPPART
-    for (const match of matches) {
-      if (match.partnerData) {
-        // Vérifier les valeurs pour "OPPART"
-        const partnerValues = Object.values(match.partnerData).join(' ').toUpperCase();
-        if (partnerValues.includes('OPPART')) {
-          hasOPPART = true;
-          break;
-        }
-        // Vérifier les colonnes spécifiques OPPART
-        const partnerKeys = Object.keys(match.partnerData);
-        if (partnerKeys.some(key => ['ID Opération', 'Type Opération', 'Type Operation', 'Solde avant', 'Solde après', 'Solde aprés', 'Numéro Trans GU', 'Numero Trans GU'].includes(key))) {
-          hasOPPART = true;
-          break;
-        }
-      }
-    }
-
-    if (!hasTRXBO || !hasOPPART) {
-      return false;
-    }
-
-    // Les colonnes seules ne suffisent pas : un fichier partenaire Moov / OPGU1 a aussi
-    // « Type Opération » et la BO TRXBO a « GRX ». Sans type d'opération OPPART réel,
-    // le filtre IMPACT_COMPTIMPACT masquerait toutes les correspondances (0 affichée).
     return matches.some(match => {
       const type = this.getTypeOperation(match.partnerData);
-      return !!type && (type.includes('IMPACT_COMPT') || type.includes('FRAIS_TRANSACTION'));
+      return matchesOperationType(type, this.trxboConfig.impact) || matchesOperationType(type, this.trxboConfig.fees);
     });
   }
 
   /**
-   * Extrait le type d'opération depuis les données partenaire
+   * Extrait le type d'opération depuis les données partenaire (colonnes configurées sur le modèle)
    */
   private getTypeOperation(partnerData: Record<string, any>): string {
-    if (!partnerData) {
-      return '';
-    }
-
-    const possibleKeys = [
-      'Type Opération',
-      'Type Opration', // Avec caractères d'encodage
-      'type operation',
-      'type_operation',
-      'typeOperation',
-      'TYPE_OPERATION',
-      'TypeOperation',
-      'Operation',
-      'operation'
-    ];
-
-    for (const key of possibleKeys) {
-      if (partnerData[key] !== undefined && partnerData[key] !== null && partnerData[key] !== '') {
-        return partnerData[key].toString();
-      }
-    }
-
-    return '';
+    return readOperationType(partnerData, this.trxboConfig);
   }
 
   openSuiviTrxAnnuler(match: Match): void {

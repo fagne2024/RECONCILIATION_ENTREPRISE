@@ -611,6 +611,7 @@
                 </div>
 
                 <nav class="po-nav" [attr.aria-label]="'APM.PoNavSections' | translate">
+                  <a href="#po-s-models" (click)="scrollToPoSection('po-s-models', $event)">{{ 'APM.PoModelsTitle' | translate }}<b>{{ modelForm.get('trxboOppart.boModels')?.value?.length || 0 }}</b></a>
                   <a href="#po-s-types" (click)="scrollToPoSection('po-s-types', $event)">{{ 'APM.PoTypesTitle' | translate }}</a>
                   <a href="#po-s-extra" (click)="scrollToPoSection('po-s-extra', $event)">{{ 'APM.Trxboopparttypessupplementaires' | translate }}<b>{{ trxboAdditionalTypesArray.length }}</b></a>
                   <a href="#po-s-regul" (click)="scrollToPoSection('po-s-regul', $event)">{{ 'APM.RegulRulesTitle' | translate }}<b>{{ trxboRegularisationRulesArray.length }}</b></a>
@@ -618,11 +619,59 @@
                   <a href="#po-s-agg" (click)="scrollToPoSection('po-s-agg', $event)">{{ 'APM.AggTypesTitle' | translate }}</a>
                 </nav>
 
+                <section class="po-card" id="po-s-models">
+                  <div class="po-sh">
+                    <div>
+                      <h3 class="po-title">{{ 'APM.PoModelsTitle' | translate }}</h3>
+                      <p class="po-desc">{{ 'APM.PoModelsDesc' | translate }}</p>
+                    </div>
+                  </div>
+                  <div class="po-grid po-g3">
+                    <div class="po-fld">
+                      <label>{{ 'APM.PoModelsPartner' | translate }}</label>
+                      <input class="ds-input po-inp" [value]="modelForm.get('name')?.value || ''" readonly>
+                    </div>
+                  </div>
+                  <div class="po-fld">
+                    <label>{{ 'APM.PoModelsBo' | translate }}</label>
+                    <div class="po-check-list">
+                      <label class="po-check" *ngFor="let boModel of availableBOModels">
+                        <input type="checkbox"
+                               [checked]="isTrxboBoModelSelected(boModel.name)"
+                               (change)="toggleTrxboBoModel(boModel.name, $any($event.target).checked)">
+                        <span>{{ boModel.name }}</span>
+                      </label>
+                    </div>
+                    <small class="form-text text-muted">{{ 'APM.PoModelsBoHint' | translate }}</small>
+                    <div class="po-empty" *ngIf="availableBOModels.length === 0">{{ 'APM.PoModelsBoEmpty' | translate }}</div>
+                    <div class="alert alert-warning" *ngIf="getUnknownTrxboBoModels().length > 0">
+                      <i class="fas fa-exclamation-triangle"></i>
+                      {{ 'APM.PoModelsBoUnknown' | translate }} {{ getUnknownTrxboBoModels().join(', ') }}
+                      <button type="button" class="ds-btn ds-btn--secondary btn btn-sm"
+                              *ngFor="let unknown of getUnknownTrxboBoModels()"
+                              (click)="toggleTrxboBoModel(unknown, false)">
+                        <i class="bi bi-x"></i> {{ unknown }}
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
                 <section class="po-card" id="po-s-types">
                   <div class="po-sh">
                     <div>
                       <h3 class="po-title">{{ 'APM.PoTypesTitle' | translate }}</h3>
                       <p class="po-desc">{{ 'APM.PoTypesDesc' | translate }}</p>
+                    </div>
+                  </div>
+                  <div class="po-grid po-g3">
+                    <div class="po-fld">
+                      <label for="trxboTypeColumns">{{ 'APM.Trxbooppartcolonnestype' | translate }}</label>
+                      <input id="trxboTypeColumns" formControlName="typeColumns" class="ds-input po-inp" placeholder="Type, Type Opération">
+                      <small class="form-text text-muted">{{ 'APM.Trxbooppartcolonnestypehint' | translate }}</small>
+                    </div>
+                    <div class="po-fld">
+                      <label for="trxboCompenseLabel">{{ 'APM.Trxboopparttypecompense' | translate }}</label>
+                      <input id="trxboCompenseLabel" formControlName="compenseLabel" class="ds-input po-inp po-mono" placeholder="COMPENSE">
                     </div>
                   </div>
                   <div class="po-grid po-g3">

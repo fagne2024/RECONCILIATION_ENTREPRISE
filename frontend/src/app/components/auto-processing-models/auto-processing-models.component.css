@@ -3157,3 +3157,19 @@ textarea.form-control {
   color: var(--color-text-primary);
   font-size: 13px;
 }
+
+/* Modèles BO associés à la logique TRXBO/OPPART */
+.po-check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 10px 0;
+}
+
+.po-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}

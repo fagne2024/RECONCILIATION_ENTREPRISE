@@ -43,6 +43,7 @@ import {
 } from '../../utils/date-format.util';
 import { SharedModule } from '../../shared/shared.module';
 import { TranslateService } from '@ngx-translate/core';
+import { matchesOperationType, readOperationType, resolveTrxboOppartConfig, ResolvedTrxboOppartConfig } from '../../utils/trxbo-oppart-config.util';
 import { EcartsMontantPopupComponent } from '../ecarts-montant-popup/ecarts-montant-popup.component';
 import {
     BilanDecisionEcarts as BilanDecisionEcartsMontant,
@@ -3776,7 +3777,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
         // Logique spéciale pour les cas de correspondance unique (écart partenaire)
         // Si une seule correspondance et type d'opération FRAIS_TRANSACTION -> "Régularisation FRAIS"
         // Si une seule correspondance avec autre type d'opération -> "SANS FRAIS"
-        if (typeOperationValue && typeOperationValue.includes('FRAIS_TRANSACTION')) {
+        if (matchesOperationType(typeOperationValue, this.trxboConfig.fees)) {
             return 'Régularisation FRAIS';
         }
         
@@ -6436,8 +6437,8 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
             const types = records.map(r => r.typeOperation);
             
             // Vérifier si on a les deux types spécifiques
-            const hasImpactCompte = types.includes('IMPACT_COMPTIMPACT-COMPTE-GENERAL');
-            const hasFraisTransaction = types.includes('FRAIS_TRANSACTION');
+            const hasImpactCompte = types.some(type => matchesOperationType(type, this.trxboConfig.impact));
+            const hasFraisTransaction = types.some(type => matchesOperationType(type, this.trxboConfig.fees));
 
             if (records.length >= 2 && hasImpactCompte && hasFraisTransaction) {
                 // Cas 1: Doublon TSOP complet (IMPACT + FRAIS)
@@ -6484,24 +6485,19 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
      * Extraire le type d'opération d'un enregistrement
      */
     private getTypeOperation(record: any): string {
-        const possibleKeys = [
-            'Type Opération',
-            'Type Op�ration', // Avec caractères d'encodage
-            'type operation',
-            'type_operation',
-            'typeOperation',
-            'TYPE_OPERATION',
-            'TypeOperation',
-            'Operation',
-            'operation'
-        ];
+        // Colonnes du type d'opération configurées sur le modèle partenaire, puis colonnes historiques
+        return readOperationType(record, this.trxboConfig);
+    }
 
-        for (const key of possibleKeys) {
-            if (record[key] !== undefined && record[key] !== null && record[key] !== '') {
-                return record[key].toString();
-            }
+    private trxboConfigCache?: { source: unknown; resolved: ResolvedTrxboOppartConfig };
+
+    /** Configuration TRXBO/OPPART du modèle partenaire, renvoyée par le backend avec le résultat. */
+    private get trxboConfig(): ResolvedTrxboOppartConfig {
+        const source = this.response?.trxboOppartConfig;
+        if (!this.trxboConfigCache || this.trxboConfigCache.source !== source) {
+            this.trxboConfigCache = { source, resolved: resolveTrxboOppartConfig(source) };
         }
-        return '';
+        return this.trxboConfigCache.resolved;
     }
 
     /**
@@ -6524,28 +6520,11 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
      * Vérifier si la réconciliation est entre TRXBO et OPPART
      */
     isTRXBOOPPARTReconciliation(): boolean {
-        if (!this.response) return false;
-        
-        // Vérifier les noms de fichiers ou les données pour identifier TRXBO-OPPART
-        const boData = this.response.boOnly || [];
-        const partnerData = this.response.partnerOnly || [];
-        
-        // Vérifier si on a des données TRXBO (Back Office) et OPPART (Partenaire)
-        const hasTRXBOData = boData.length > 0;
-        const hasOPPARTData = partnerData.length > 0;
-        
-        // Vérifier les types d'opérations caractéristiques de TRXBO-OPPART
-        const hasTRXBOOperations = boData.some(record => {
-            const type = this.getTypeOperation(record);
-            return type && (type.includes('total_cashin') || type.includes('total_paiement') || type.includes('FRAIS_TRANSACTION'));
-        });
-        
-        const hasOPPARTOperations = partnerData.some(record => {
-            const type = this.getTypeOperation(record);
-            return type && (type.includes('IMPACT_COMPTIMPACT-COMPTE-GENERAL') || type.includes('FRAIS_TRANSACTION'));
-        });
-        
-        return hasTRXBOData && hasOPPARTData && (hasTRXBOOperations || hasOPPARTOperations);
+        // Le backend ne renvoie trxboOppartConfig que lorsque la logique TRXBO/OPPART du modèle
+        // partenaire (SPECIAL_RATIO + modèles BO associés) a été appliquée : plus de déduction
+        // à partir des types d'opération présents dans les données.
+        const config = this.response?.trxboOppartConfig;
+        return !!config && Object.keys(config).length > 0;
     }
 
     /**
@@ -6561,11 +6540,11 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
         const typeOperation = this.getTypeOperation(record);
         
         // Logique selon les spécifications :
-        // - IMPACT_COMPTIMPACT-COMPTE-GENERAL sans FRAIS → TSF (jaune)
+        // - type « impact » configuré sans frais → TSF (jaune)
         // - FRAIS_TRANSACTION → C FRAIS (orange)
-        if (typeOperation && typeOperation.includes('FRAIS_TRANSACTION')) {
+        if (matchesOperationType(typeOperation, this.trxboConfig.fees)) {
             return 'C FRAIS';
-        } else if (typeOperation && typeOperation.includes('IMPACT_COMPTIMPACT-COMPTE-GENERAL')) {
+        } else if (matchesOperationType(typeOperation, this.trxboConfig.impact)) {
             return 'TSF';
         }
         
@@ -6586,10 +6565,10 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
         
         // Logique selon les spécifications :
         // - FRAIS_TRANSACTION → C FRAIS (orange)
-        // - IMPACT_COMPTIMPACT-COMPTE-GENERAL → TSF (jaune)
-        if (typeOperation && typeOperation.includes('FRAIS_TRANSACTION')) {
+        // - type « impact » configuré → TSF (jaune)
+        if (matchesOperationType(typeOperation, this.trxboConfig.fees)) {
             return 'C_FRAIS';
-        } else if (typeOperation && typeOperation.includes('IMPACT_COMPTIMPACT-COMPTE-GENERAL')) {
+        } else if (matchesOperationType(typeOperation, this.trxboConfig.impact)) {
             return 'TSF';
         }
         
@@ -6609,13 +6588,13 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
         // Utiliser le commentaire ajouté par le backend
         const commentaire = record['Commentaire'] || record['commentaire'] || '';
         
-        // Si le backend a ajouté un commentaire, l'utiliser
-        if (commentaire === 'TSOP' || commentaire === 'TRXSF') {
+        // Commentaire posé par le backend (libellés configurés sur le modèle) conservé tel quel
+        if (commentaire) {
             return commentaire;
         }
         
         // Par défaut, TSOP pour les écarts BO
-        return 'TSOP';
+        return this.trxboConfig.comments.tsop;
     }
 
     /**
@@ -6631,10 +6610,10 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
         // Utiliser le commentaire ajouté par le backend
         const commentaire = record['Commentaire'] || record['commentaire'] || '';
         
-        // Si le backend a ajouté un commentaire, l'utiliser
-        if (commentaire === 'TSOP') {
+        // Code de style stable (TSOP / TRXSF), quel que soit le libellé configuré sur le modèle
+        if (commentaire === this.trxboConfig.comments.tsop) {
             return 'TSOP';
-        } else if (commentaire === 'TRXSF') {
+        } else if (commentaire === this.trxboConfig.comments.trxsf) {
             return 'TRXSF';
         }
         
@@ -7090,12 +7069,12 @@ private async generateExcelFile(): Promise<ExcelJS.Workbook[]> {
                 });
                 // Appliquer le style selon le type - ÉCARTS PARTENAIRE
                 // Priorité: Commentaire du backend (Ecart, TRXSF) > Type Opération (TSF, C_FRAIS)
-                if (commentaire === 'Ecart') {
+                if (commentaire === this.trxboConfig.comments.ecart) {
                     // Style orange pour tous les Ecart
                     row.eachCell(cell => {
                         cell.style = regularisationFraisStyle;
                     });
-                } else if (commentaire === 'TRXSF') {
+                } else if (commentaire === this.trxboConfig.comments.trxsf) {
                     // Style vert pour TRXSF
                     row.eachCell(cell => {
                         cell.style = trxsfStyle;
@@ -7742,12 +7721,12 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     calculateTotalVolumePartnerOnly(): number {
         if (!this.filteredPartnerOnly || this.filteredPartnerOnly.length === 0) return 0;
         
-        // Pour OPPART, faire la somme uniquement des lignes IMPACT_COMPTIMPACT-COMPTE-GENERAL
+        // Pour OPPART, faire la somme uniquement des lignes du type « impact » configuré
         if (this.isTRXBOOPPARTReconciliation()) {
             return this.filteredPartnerOnly.reduce((total, record) => {
                 const typeOperation = this.getTypeOperation(record);
-                // Ne sommer que les lignes avec IMPACT_COMPTIMPACT-COMPTE-GENERAL
-                if (typeOperation && typeOperation.includes('IMPACT_COMPTIMPACT-COMPTE-GENERAL')) {
+                // Ne sommer que les lignes du type « impact » configuré sur le modèle
+                if (matchesOperationType(typeOperation, this.trxboConfig.impact)) {
                     const amount = this.getPartnerOnlyVolume(record);
                     // Utiliser la valeur absolue pour tous les fichiers partenaire
                     return total + Math.abs(amount);

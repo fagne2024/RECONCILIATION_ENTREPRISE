@@ -133,7 +133,9 @@ interface ColumnProcessingRule {
  * l'écran de configuration est prioritaire sur ces valeurs.
  */
 interface TrxboOppartDefaults {
-  operationTypes: { impact: string; fees: string; commission: string };
+  /** Colonnes du fichier partenaire portant le type d'opération (ordre de priorité). */
+  typeColumns: string[];
+  operationTypes: { impact: string; fees: string; commission: string; compense: string };
   comments: {
     tsop: string;
     trxsf: string;
@@ -162,10 +164,12 @@ interface TrxboAdditionalOperationType {
 }
 
 const DEFAULT_TRXBO_OPPART_CONFIG: TrxboOppartDefaults = {
+  typeColumns: ['Type', 'Type Opération', 'Type Operation'],
   operationTypes: {
     impact: 'IMPACT_COMPTE_GENERAL',
     fees: 'FRAIS_TRANSACTION',
-    commission: 'VERSEMENT_COMMISSION'
+    commission: 'VERSEMENT_COMMISSION',
+    compense: 'COMPENSE'
   },
   comments: {
     tsop: 'TSOP',
@@ -436,6 +440,11 @@ export class AutoProcessingModelsComponent implements OnInit {
       tolerance: [0.0],
       // Libellés d'opérations et commentaires de la logique TRXBO/OPPART (SPECIAL_RATIO)
       trxboOppart: this.fb.group({
+        // Modèles BO (par leur nom) avec lesquels ce modèle partenaire applique la logique ; vide = tous
+        boModels: [[] as string[]],
+        // Colonnes du type d'opération, séparées par des virgules
+        typeColumns: [DEFAULT_TRXBO_OPPART_CONFIG.typeColumns.join(', ')],
+        compenseLabel: [DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.compense],
         impactType: [DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.impact],
         feesType: [DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.fees],
         commissionType: [DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.commission],
@@ -1488,11 +1497,15 @@ export class AutoProcessingModelsComponent implements OnInit {
       return text.length > 0 ? text : fallback;
     };
 
+    const typeColumns = this.parseTypeColumns(raw.typeColumns);
     return {
+      boModels: this.normalizeBoModelNames(raw.boModels),
+      typeColumns: typeColumns.length > 0 ? typeColumns : [...DEFAULT_TRXBO_OPPART_CONFIG.typeColumns],
       operationTypes: {
         impact: pick(raw.impactType, DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.impact),
         fees: pick(raw.feesType, DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.fees),
-        commission: pick(raw.commissionType, DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.commission)
+        commission: pick(raw.commissionType, DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.commission),
+        compense: pick(raw.compenseLabel, DEFAULT_TRXBO_OPPART_CONFIG.operationTypes.compense)
       },
       comments: {
         tsop: pick(raw.commentTsop, DEFAULT_TRXBO_OPPART_CONFIG.comments.tsop),
@@ -1510,6 +1523,44 @@ export class AutoProcessingModelsComponent implements OnInit {
       regularisationRules: this.collectRegularisationRules(raw.regularisationRules),
       aggregationTypes: this.collectAggregationTypes(raw.aggregationTypes)
     };
+  }
+
+  /** « Type, Type Opération » → ['Type', 'Type Opération'] (tableau accepté tel quel). */
+  private parseTypeColumns(value: unknown): string[] {
+    const items = Array.isArray(value) ? value : (value ?? '').toString().split(',');
+    return items.map((item: unknown) => (item ?? '').toString().trim()).filter((item: string) => item.length > 0);
+  }
+
+  private normalizeBoModelNames(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+    const names = value.map(item => (item ?? '').toString().trim()).filter(item => item.length > 0);
+    return Array.from(new Set(names));
+  }
+
+  /** Modèle BO coché dans « Modèles BO associés » (logique TRXBO/OPPART). */
+  isTrxboBoModelSelected(name: string | undefined): boolean {
+    const selected: string[] = this.modelForm.get('trxboOppart.boModels')?.value || [];
+    return !!name && selected.some(item => item.toLowerCase() === name.trim().toLowerCase());
+  }
+
+  toggleTrxboBoModel(name: string | undefined, checked: boolean): void {
+    const control = this.modelForm.get('trxboOppart.boModels');
+    if (!control || !name) {
+      return;
+    }
+    const trimmed = name.trim();
+    const current: string[] = (control.value || []).filter((item: string) => item.toLowerCase() !== trimmed.toLowerCase());
+    control.setValue(checked ? [...current, trimmed] : current);
+    control.markAsDirty();
+  }
+
+  /** Noms associés qui ne correspondent plus à aucun modèle BO existant (modèle renommé ou supprimé). */
+  getUnknownTrxboBoModels(): string[] {
+    const selected: string[] = this.modelForm.get('trxboOppart.boModels')?.value || [];
+    const known = new Set(this.availableBOModels.map(model => (model.name || '').trim().toLowerCase()));
+    return selected.filter(name => !known.has(name.trim().toLowerCase()));
   }
 
   /** Ne conserve que les types supplémentaires ayant un libellé renseigné. */
@@ -2006,11 +2057,15 @@ export class AutoProcessingModelsComponent implements OnInit {
   }
 
   /** Complète la configuration TRXBO/OPPART du modèle avec les valeurs par défaut du code. */
-  private mergeTrxboOppartConfigWithDefaults(stored?: TrxboOppartConfig): Record<string, string> {
+  private mergeTrxboOppartConfigWithDefaults(stored?: TrxboOppartConfig): Record<string, string | string[]> {
     const defaults = DEFAULT_TRXBO_OPPART_CONFIG;
     const operationTypes = stored?.operationTypes || {};
     const comments = stored?.comments || {};
+    const typeColumns = this.parseTypeColumns(stored?.typeColumns);
     return {
+      boModels: this.normalizeBoModelNames(stored?.boModels),
+      typeColumns: (typeColumns.length > 0 ? typeColumns : defaults.typeColumns).join(', '),
+      compenseLabel: operationTypes.compense || defaults.operationTypes.compense,
       impactType: operationTypes.impact || defaults.operationTypes.impact,
       feesType: operationTypes.fees || defaults.operationTypes.fees,
       commissionType: operationTypes.commission || defaults.operationTypes.commission,

@@ -153,7 +153,9 @@ implements DisposableBean {
             logger.info("⚡ Threads parallèles: {}", (Object)PARALLEL_THREADS);
             ConfigurableReconciliationService.ReconciliationLogicType logicType = this.configurableReconciliationService.determineReconciliationLogic(request);
             logger.info("🔍 Vérification de la détection TRXBO/OPPART...");
-            boolean isTRXBOOPPART = this.configurableReconciliationService.detectTRXBOOPPARTContent(request);
+            // Logique TRXBO/OPPART : décidée par la configuration du modèle partenaire (et de ses
+            // modèles BO associés), plus par le contenu des fichiers.
+            boolean isTRXBOOPPART = this.configurableReconciliationService.isTrxboOppartLogic(request);
             logger.info("🔍 Résultat de la détection TRXBO/OPPART: {}", (Object)isTRXBOOPPART);
             String requestedType = request.getReconciliationType() == null ? "1-1" : request.getReconciliationType();
             boolean isCustomRatio = this.isSupportedParametricType(requestedType);
@@ -319,166 +321,6 @@ implements DisposableBean {
             logger.error("❌ Erreur lors de la réconciliation après {} ms: {}", new Object[]{totalTime, e.getMessage(), e});
             throw new RuntimeException("Erreur lors de la réconciliation: " + e.getMessage(), e);
         }
-    }
-
-    @Deprecated
-    private boolean detectTRXBOOPPARTReconciliation(ReconciliationRequest request) {
-        boolean hasNumeroTransGU;
-        Map<String, String> firstBoRecord;
-        Set<String> partnerColumns;
-        Set<String> boColumns;
-        Map<String, String> firstPartnerRecord;
-        logger.info("🔍 Début de la détection TRXBO/OPPART");
-        boolean hasTRXBO = false;
-        boolean hasOPPART = false;
-        if (!request.getPartnerFileContent().isEmpty()) {
-            firstPartnerRecord = request.getPartnerFileContent().get(0);
-            Set set = firstPartnerRecord.keySet();
-            boolean hasToken = set.contains("Token");
-            boolean hasCodePixi = set.contains("Code PIXI");
-            boolean hasCodeProxy = set.contains("Code de Proxy");
-            boolean hasGroupeReseaux = set.contains("Groupe R seaux");
-            if (hasToken && hasCodePixi && hasCodeProxy && hasGroupeReseaux) {
-                logger.info("🔍 USSDPART détecté par colonnes spécifiques - Exclusion de la logique TRXBO/OPPART");
-                return false;
-            }
-        }
-        for (Map<String, String> map : request.getBoFileContent()) {
-            for (String value : map.values()) {
-                if (value == null || !value.contains("TRXBO")) continue;
-                hasTRXBO = true;
-                logger.info("🔍 TRXBO détecté dans les valeurs: {}", (Object)value);
-                break;
-            }
-            if (!hasTRXBO) continue;
-            break;
-        }
-        for (Map<String, String> map : request.getPartnerFileContent()) {
-            for (String value : map.values()) {
-                if (value == null || !value.contains("OPPART")) continue;
-                hasOPPART = true;
-                logger.info("🔍 OPPART détecté dans les valeurs: {}", (Object)value);
-                break;
-            }
-            if (!hasOPPART) continue;
-            break;
-        }
-        if (!hasTRXBO && !request.getBoFileContent().isEmpty() && (hasTRXBO = (boColumns = request.getBoFileContent().get(0).keySet()).stream().anyMatch(col -> col.contains("TRXBO")))) {
-            logger.info("🔍 TRXBO détecté dans les colonnes BO");
-        }
-        if (!hasOPPART && !request.getPartnerFileContent().isEmpty() && (hasOPPART = (partnerColumns = request.getPartnerFileContent().get(0).keySet()).stream().anyMatch(col -> col.contains("OPPART")))) {
-            logger.info("🔍 OPPART détecté dans les colonnes Partenaire");
-        }
-        if (!hasTRXBO && !request.getBoFileContent().isEmpty()) {
-            firstBoRecord = request.getBoFileContent().get(0);
-            logger.info("🔍 Vérification des colonnes TRXBO spécifiques...");
-            boolean bl = firstBoRecord.containsKey("IDTransaction");
-            boolean hasTelephoneClient = firstBoRecord.containsKey("téléphone client") || firstBoRecord.containsKey("t l phone client");
-            boolean hasMontant = firstBoRecord.containsKey("montant");
-            boolean hasService = firstBoRecord.containsKey("Service");
-            hasNumeroTransGU = firstBoRecord.containsKey("Numéro Trans GU") || firstBoRecord.containsKey("Numero Trans GU");
-            logger.info("🔍 Colonnes TRXBO - IDTransaction: {}, téléphone client: {}, montant: {}, Service: {}, Numéro Trans GU: {}", new Object[]{bl, hasTelephoneClient, hasMontant, hasService, hasNumeroTransGU});
-            int trxboColumnCount = 0;
-            if (bl) {
-                ++trxboColumnCount;
-            }
-            if (hasTelephoneClient) {
-                ++trxboColumnCount;
-            }
-            if (hasMontant) {
-                ++trxboColumnCount;
-            }
-            if (hasService) {
-                ++trxboColumnCount;
-            }
-            if (hasNumeroTransGU) {
-                ++trxboColumnCount;
-            }
-            boolean bl2 = hasTRXBO = trxboColumnCount >= 4;
-            if (hasTRXBO) {
-                logger.info("🔍 TRXBO détecté par colonnes spécifiques ({} colonnes TRXBO)", (Object)trxboColumnCount);
-            }
-            if (!hasTRXBO) {
-                logger.info("🔍 Vérification des valeurs de service...");
-                for (Map<String, String> map : request.getBoFileContent()) {
-                    String service = map.get("Service");
-                    if (service == null || !service.contains("PAIEMENT") && !service.contains("MARCHAND")) continue;
-                    hasTRXBO = true;
-                    logger.info("🔍 TRXBO détecté par valeur de service: {}", (Object)service);
-                    break;
-                }
-            }
-            if (!hasTRXBO) {
-                boolean bl3;
-                Set<String> boColumns2 = firstBoRecord.keySet();
-                boolean bl4 = bl3 = boColumns2.contains("IDTransaction") || boColumns2.contains("téléphone client") || boColumns2.contains("t l phone client") || boColumns2.contains("montant") || boColumns2.contains("Service") || boColumns2.contains("Numéro Trans GU") || boColumns2.contains("Numero Trans GU");
-                if (bl3) {
-                    hasTRXBO = true;
-                    logger.info("🔍 Détection TRXBO basée sur les colonnes disponibles: {}", (Object)boColumns2);
-                }
-            }
-        }
-        if (!hasOPPART && !request.getPartnerFileContent().isEmpty()) {
-            firstPartnerRecord = request.getPartnerFileContent().get(0);
-            logger.info("🔍 Vérification des colonnes OPPART spécifiques...");
-            boolean bl = firstPartnerRecord.containsKey("Type Opération");
-            boolean hasMontant = firstPartnerRecord.containsKey("Montant");
-            boolean hasSoldeAvant = firstPartnerRecord.containsKey("Solde avant");
-            boolean hasSoldeApres = firstPartnerRecord.containsKey("Solde aprés") || firstPartnerRecord.containsKey("Solde après");
-            hasNumeroTransGU = firstPartnerRecord.containsKey("Numéro Trans GU") || firstPartnerRecord.containsKey("Numero Trans GU");
-            logger.info("🔍 Colonnes OPPART - Type Opération: {}, Montant: {}, Solde avant: {}, Solde aprés: {}, Numéro Trans GU: {}", new Object[]{bl, hasMontant, hasSoldeAvant, hasSoldeApres, hasNumeroTransGU});
-            int oppartColumnCount = 0;
-            if (bl) {
-                ++oppartColumnCount;
-            }
-            if (hasMontant) {
-                ++oppartColumnCount;
-            }
-            if (hasSoldeAvant) {
-                ++oppartColumnCount;
-            }
-            if (hasSoldeApres) {
-                ++oppartColumnCount;
-            }
-            if (hasNumeroTransGU) {
-                ++oppartColumnCount;
-            }
-            boolean bl5 = hasOPPART = oppartColumnCount >= 4;
-            if (hasOPPART) {
-                logger.info("🔍 OPPART détecté par colonnes spécifiques ({} colonnes OPPART)", (Object)oppartColumnCount);
-            }
-            if (!hasOPPART) {
-                logger.info("🔍 Vérification des valeurs de type d'opération...");
-                for (Map map : request.getPartnerFileContent()) {
-                    String typeOperation = (String)map.get("Type Opération");
-                    if (typeOperation == null || !typeOperation.contains("IMPACT")) continue;
-                    hasOPPART = true;
-                    logger.info("🔍 OPPART détecté par valeur de type d'opération: {}", (Object)typeOperation);
-                    break;
-                }
-            }
-            if (!hasOPPART) {
-                boolean bl6;
-                Set<String> partnerColumns3 = firstPartnerRecord.keySet();
-                boolean bl7 = bl6 = partnerColumns3.contains("Type Opération") || partnerColumns3.contains("Montant") || partnerColumns3.contains("Solde avant") || partnerColumns3.contains("Solde aprés") || partnerColumns3.contains("Solde après") || partnerColumns3.contains("Numéro Trans GU") || partnerColumns3.contains("Numero Trans GU");
-                if (bl6) {
-                    hasOPPART = true;
-                    logger.info("🔍 Détection OPPART basée sur les colonnes disponibles: {}", partnerColumns3);
-                }
-            }
-        }
-        logger.info("🔍 Détection TRXBO/OPPART - TRXBO: {}, OPPART: {}", (Object)hasTRXBO, (Object)hasOPPART);
-        if (!request.getBoFileContent().isEmpty()) {
-            firstBoRecord = request.getBoFileContent().get(0);
-            logger.info("🔍 Colonnes BO disponibles: {}", firstBoRecord.keySet());
-            logger.info("🔍 Exemple valeurs BO: {}", firstBoRecord.values());
-        }
-        if (!request.getPartnerFileContent().isEmpty()) {
-            firstPartnerRecord = request.getPartnerFileContent().get(0);
-            logger.info("🔍 Colonnes Partenaire disponibles: {}", firstPartnerRecord.keySet());
-            logger.info("🔍 Exemple valeurs Partenaire: {}", firstPartnerRecord.values());
-        }
-        return hasTRXBO && hasOPPART;
     }
 
     private ReconciliationResponse reconcileWithSpecialRatio(ReconciliationRequest request, long startTime) {
@@ -668,7 +510,7 @@ implements DisposableBean {
                     break;
                 }
                 case "MARK_AS_PARTNER_ONLY_RGFRAIS": {
-                    TrxboOppartConfig.AdditionalOperationType compenseType = findAdditionalOperationTypeByLabel(trxboOppartConfig, "COMPENSE");
+                    TrxboOppartConfig.AdditionalOperationType compenseType = findAdditionalOperationTypeByLabel(trxboOppartConfig, trxboOppartConfig.getCompenseLabel());
                     String rgfraisCommentBo = (compenseType != null && compenseType.getCommentBo() != null && !compenseType.getCommentBo().trim().isEmpty())
                             ? compenseType.getCommentBo()
                             : (compenseType != null ? compenseType.getLabel() : trxboOppartConfig.getCommentRgfrais());
@@ -725,7 +567,7 @@ implements DisposableBean {
                     if (list != null) {
                         for (Map<String, String> partnerRecordSvc : list) {
                             HashMap<String, String> partnerRecordCopy = new HashMap<String, String>(partnerRecordSvc);
-                            partnerRecordCopy.put("Commentaire", "TRXSVC");
+                            partnerRecordCopy.put("Commentaire", trxboOppartConfig.getCommentTrxsvc());
                             response.getPartnerOnly().add(partnerRecordCopy);
                         }
                     }
@@ -763,17 +605,6 @@ implements DisposableBean {
             double progress = (double)processedCount / (double)filteredBoRecords.size() * 100.0;
             logger.info("📊 Progression TRXBO/OPPART: {}% ({}/{} enregistrements)", new Object[]{String.format("%.2f", progress), processedCount, filteredBoRecords.size()});
         }
-        HashMap<String, Integer> partnerMatchCountMap = new HashMap<String, Integer>();
-        for (Map<String, String> map : filteredBoRecords) {
-            List<Map<String, String>> matchingPartnerRecords;
-            String string = this.buildCompositeKey(map, request.getBoKeyColumn(), request.getAdditionalKeys(), true);
-            if (string == null || (matchingPartnerRecords = partnerIndex.get(string)) == null) continue;
-            for (Map<String, String> partnerRecord : matchingPartnerRecords) {
-                String partnerKeyComposite = this.buildCompositeKey(partnerRecord, request.getPartnerKeyColumn(), request.getAdditionalKeys(), false);
-                if (partnerKeyComposite == null) continue;
-                partnerMatchCountMap.put(partnerKeyComposite, partnerMatchCountMap.getOrDefault(partnerKeyComposite, 0) + 1);
-            }
-        }
         HashMap<String, List<Map<String, String>>> partnerOnlyByKey = new HashMap<>();
         for (Map<String, String> map : request.getPartnerFileContent()) {
             String partnerKeyComposite = this.buildCompositeKey(map, request.getPartnerKeyColumn(), request.getAdditionalKeys(), false);
@@ -784,13 +615,11 @@ implements DisposableBean {
         for (List<Map<String, String>> list : partnerOnlyByKey.values()) {
             for (Map<String, String> partnerRecord : list) {
                 HashMap<String, String> partnerRecordWithComment = new HashMap<String, String>(partnerRecord);
-                String type = getPartnerType(partnerRecord);
-                // RGFRAIS = frais uniquement : seules les lignes FRAIS_TRANSACTION portent ce
+                String type = getPartnerType(partnerRecord, trxboOppartConfig);
+                // RGFRAIS = frais uniquement : seules les lignes du type « frais » configuré portent ce
                 // commentaire. Une compensation (Compense_client / Compense_fournisseur) reste
                 // une opération partenaire hors périmètre, avec le commentaire « partenaire seul ».
-                String feesType = trxboOppartConfig.getFeesType();
-                boolean isRgfrais = type != null && feesType != null && !feesType.trim().isEmpty()
-                        && type.toUpperCase().contains(feesType.trim().toUpperCase());
+                boolean isRgfrais = TrxboOppartConfig.matchesOperationType(type, trxboOppartConfig.getFeesType());
                 partnerRecordWithComment.put("Commentaire",
                         isRgfrais ? trxboOppartConfig.getCommentRgfrais() : trxboOppartConfig.getCommentPartnerOnly());
                 response.getPartnerOnly().add(partnerRecordWithComment);
@@ -1411,15 +1240,9 @@ implements DisposableBean {
         return null;
     }
 
-    private String getPartnerType(Map<String, String> partnerRecord) {
-        if (partnerRecord == null) {
-            return null;
-        }
-        String type = partnerRecord.get("Type");
-        if (type == null || type.trim().isEmpty()) {
-            type = partnerRecord.get("Type Opération");
-        }
-        return type != null ? type.trim() : null;
+    /** Type d'opération d'une ligne partenaire, lu dans les colonnes configurées sur le modèle. */
+    private String getPartnerType(Map<String, String> partnerRecord, TrxboOppartConfig config) {
+        return config.readOperationType(partnerRecord);
     }
 
     /**
@@ -1463,9 +1286,9 @@ implements DisposableBean {
             return "MARK_AS_BO_ONLY_TSOP";
         }
 
-        boolean hasImpact = this.containsPartnerType(partnerGroup, config.getImpactType());
-        boolean hasFrais = this.containsPartnerType(partnerGroup, config.getFeesType());
-        boolean hasCommission = this.containsPartnerType(partnerGroup, config.getCommissionType());
+        boolean hasImpact = this.containsPartnerType(partnerGroup, config.getImpactType(), config);
+        boolean hasFrais = this.containsPartnerType(partnerGroup, config.getFeesType(), config);
+        boolean hasCommission = this.containsPartnerType(partnerGroup, config.getCommissionType(), config);
 
         // Opérations fournisseur sans IMPACT_COMPTE_GENERAL : RGFRAIS (frais seul), REGCOM (commission seule),
         // RGFRAIS & REGCOM (frais et commission)
@@ -1511,13 +1334,12 @@ implements DisposableBean {
         return "MARK_AS_MISMATCH";
     }
 
-    private boolean containsPartnerType(List<Map<String, String>> partnerGroup, String expectedType) {
+    private boolean containsPartnerType(List<Map<String, String>> partnerGroup, String expectedType, TrxboOppartConfig config) {
         if (partnerGroup == null || partnerGroup.isEmpty() || expectedType == null || expectedType.trim().isEmpty()) {
             return false;
         }
         for (Map<String, String> partnerRecord : partnerGroup) {
-            String type = this.getPartnerType(partnerRecord);
-            if (type != null && type.toUpperCase().contains(expectedType.toUpperCase())) {
+            if (TrxboOppartConfig.matchesOperationType(this.getPartnerType(partnerRecord, config), expectedType)) {
                 return true;
             }
         }
@@ -1529,7 +1351,7 @@ implements DisposableBean {
             return null;
         }
         for (TrxboOppartConfig.AdditionalOperationType additionalOperationType : config.getAdditionalOperationTypes()) {
-            if (this.containsPartnerType(partnerGroup, additionalOperationType.getLabel())) {
+            if (this.containsPartnerType(partnerGroup, additionalOperationType.getLabel(), config)) {
                 return additionalOperationType;
             }
         }

@@ -9629,6 +9629,21 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         ) ?? null;
     }
 
+    /** Identifiant du modèle BO utilisé (traitement assisté ou nom du fichier BO), transmis au backend. */
+    private async resolveUsedBoModelId(boFileName: string): Promise<string | undefined> {
+        try {
+            const models = await this.autoProcessingService.getAllModelsUnrestricted();
+            const hint = this.resolveUsedBoModelHint(models, boFileName);
+            if (!hint) {
+                return undefined;
+            }
+            const id = typeof hint === 'string' ? hint : (hint.modelId || hint.id);
+            return id ? String(id) : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
     private modelHasPartnerKeyConfig(model: AutoProcessingModel): boolean {
         const rk = model.reconciliationKeys;
         if (!rk) {
@@ -10474,13 +10489,20 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             
             
             // Créer la requête de réconciliation
+            // Modèles utilisés : le backend n'applique la logique TRXBO/OPPART (SPECIAL_RATIO) que si
+            // le modèle partenaire la porte et que le modèle BO fait partie de ses modèles BO associés.
+            const usedBoModelId = await this.resolveUsedBoModelId(boFileName);
                     const reconciliationRequest = {
                         boFileContent: normalizedBoData,
                         partnerFileContent: normalizedPartnerData,
                     boKeyColumn: boKeyColumn,
                     partnerKeyColumn: partnerKeyColumn,
                         comparisonColumns: comparisonColumns,
-                boColumnFilters: []
+                boColumnFilters: [],
+                // partnerModelId (et non modelId : côté serveur, modelId désigne le modèle BO des
+                // règles de colonnes et désactive le filtre des lignes partenaire candidates).
+                ...(keyDetectionResult.modelId ? { partnerModelId: String(keyDetectionResult.modelId) } : {}),
+                ...(usedBoModelId ? { boModelId: usedBoModelId } : {})
             };
 
             const totalRows = normalizedBoData.length + normalizedPartnerData.length;

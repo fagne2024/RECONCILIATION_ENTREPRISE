@@ -17,6 +17,16 @@ public class ReconciliationRequest {
     
     // ID du modèle de traitement à utiliser pour les règles de nettoyage
     private String modelId;
+
+    /**
+     * Modèle partenaire utilisé (modelId ou id), déclaré par le front : il porte la logique de
+     * réconciliation (SPECIAL_RATIO TRXBO/OPPART, ratio, libellés). N'affecte pas les règles de
+     * traitement des colonnes, qui gardent leur résolution historique ({@link #modelId} = modèle BO).
+     */
+    private String partnerModelId;
+
+    /** Modèle BO utilisé (modelId ou id) : vérifié contre les modèles BO associés au modèle partenaire. */
+    private String boModelId;
     
     // Filtres BO pour la réconciliation
     private List<BOColumnFilter> boColumnFilters;

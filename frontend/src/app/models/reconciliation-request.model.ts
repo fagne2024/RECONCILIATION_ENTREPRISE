@@ -23,7 +23,13 @@ export interface ReconciliationRequest {
     
     // ID du modèle de traitement à utiliser pour les règles de nettoyage
     modelId?: string;
-    
+
+    /** Modèle partenaire utilisé : porte la logique de réconciliation (SPECIAL_RATIO TRXBO/OPPART). */
+    partnerModelId?: string;
+
+    /** Modèle BO utilisé : la logique TRXBO/OPPART n'est appliquée qu'avec les modèles BO associés. */
+    boModelId?: string;
+
     // Filtres BO pour la réconciliation
     boColumnFilters?: BOColumnFilter[];
     

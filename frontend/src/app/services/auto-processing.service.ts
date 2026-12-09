@@ -380,10 +380,19 @@ export interface BoModelReconciliationConfig {
 }
 
 export interface TrxboOppartConfig {
+  /**
+   * Noms des modèles BO avec lesquels ce modèle partenaire applique la logique TRXBO/OPPART.
+   * Vide : tout modèle BO. La logique n'est plus déduite du contenu des fichiers.
+   */
+  boModels?: string[];
+  /** Colonnes du fichier partenaire portant le type d'opération, par ordre de priorité. */
+  typeColumns?: string[];
   operationTypes?: {
     impact?: string;
     fees?: string;
     commission?: string;
+    /** Libellé du type supplémentaire « compense » (commentaire du cas RGFRAIS). */
+    compense?: string;
   };
   comments?: {
     tsop?: string;

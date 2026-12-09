@@ -15,7 +15,10 @@ import java.util.Map;
  *   "parameters": {
  *     "expectedRatio": "1:3",
  *     "trxboOppart": {
- *       "operationTypes": { "impact": "IMPACT_COMPTE_GENERAL", "fees": "FRAIS_TRANSACTION", "commission": "VERSEMENT_COMMISSION" },
+ *       "boModels": [ "TRXBO Cameroun" ],
+ *       "typeColumns": [ "Type", "Type Opération" ],
+ *       "operationTypes": { "impact": "IMPACT_COMPTE_GENERAL", "fees": "FRAIS_TRANSACTION",
+ *                           "commission": "VERSEMENT_COMMISSION", "compense": "COMPENSE" },
  *       "comments": { "tsop": "TSOP", "trxsf": "TRXSF", "rgfrais": "RGFRAIS",
  *                     "trxsvc": "TRXSVC", "trxsfTrxsvc": "TRXSF &amp; TRXSVC",
  *                     "ecart": "Ecart", "partnerOnly": "Ecart" }
@@ -23,6 +26,11 @@ import java.util.Map;
  *   }
  * }
  * </pre>
+ *
+ * <p>La logique s'applique au modèle partenaire qui porte cette configuration (type
+ * {@code SPECIAL_RATIO}) et, si {@code boModels} est renseigné, uniquement quand le modèle BO
+ * utilisé fait partie de la liste (comparaison sur le nom du modèle). Aucune détection par
+ * mots-clés « TRXBO » / « OPPART » dans les données n'est faite.</p>
  *
  * <p>Toute valeur absente ou vide conserve le libellé par défaut : la configuration
  * surcharge le code, elle ne le remplace pas.</p>
@@ -37,6 +45,13 @@ public class TrxboOppartConfig {
     public static final String REGULARISATION_RULES_KEY = "regularisationRules";
     /** Description des types d'agrégats des écarts (mode de régularisation BO/partenaire + libellés). */
     public static final String AGGREGATION_TYPES_KEY = "aggregationTypes";
+    /** Noms des modèles BO associés au modèle partenaire (vide = tout modèle BO). */
+    public static final String BO_MODELS_KEY = "boModels";
+    /** Colonnes du fichier partenaire portant le type d'opération, par ordre de priorité. */
+    public static final String TYPE_COLUMNS_KEY = "typeColumns";
+
+    /** Colonnes du type d'opération par défaut (fichier OPPART historique). */
+    public static final List<String> DEFAULT_TYPE_COLUMNS = List.of("Type", "Type Opération", "Type Operation");
 
     /* Modes de régularisation côté BO. */
     public static final String BO_MODE_MONTANT_FRAIS = "MONTANT_FRAIS";
@@ -302,6 +317,10 @@ public class TrxboOppartConfig {
     private String impactType = "IMPACT_COMPTE_GENERAL";
     private String feesType = "FRAIS_TRANSACTION";
     private String commissionType = "VERSEMENT_COMMISSION";
+    /** Libellé du type supplémentaire « compense » utilisé pour commenter le cas RGFRAIS. */
+    private String compenseLabel = "COMPENSE";
+    private List<String> boModelNames = new ArrayList<String>();
+    private List<String> typeColumns = new ArrayList<String>(DEFAULT_TYPE_COLUMNS);
     private List<AdditionalOperationType> additionalOperationTypes = new ArrayList<AdditionalOperationType>();
     private List<RegularisationRule> regularisationRules = new ArrayList<RegularisationRule>();
     private List<AggregationType> aggregationTypes = new ArrayList<AggregationType>();
@@ -334,6 +353,16 @@ public class TrxboOppartConfig {
             config.impactType = readValue(operationTypes, "impact", config.impactType);
             config.feesType = readValue(operationTypes, "fees", config.feesType);
             config.commissionType = readValue(operationTypes, "commission", config.commissionType);
+            config.compenseLabel = readValue(operationTypes, "compense", config.compenseLabel);
+        }
+
+        List<String> boModels = readStringList(rawConfig, BO_MODELS_KEY);
+        if (!boModels.isEmpty()) {
+            config.boModelNames = boModels;
+        }
+        List<String> typeColumns = readStringList(rawConfig, TYPE_COLUMNS_KEY);
+        if (!typeColumns.isEmpty()) {
+            config.typeColumns = typeColumns;
         }
 
         Object rawComments = rawConfig.get(COMMENTS_KEY);
@@ -469,6 +498,7 @@ public class TrxboOppartConfig {
         operationTypes.put("impact", this.impactType);
         operationTypes.put("fees", this.feesType);
         operationTypes.put("commission", this.commissionType);
+        operationTypes.put("compense", this.compenseLabel);
 
         Map<String, Object> comments = new LinkedHashMap<>();
         comments.put("tsop", this.commentTsop);
@@ -483,6 +513,8 @@ public class TrxboOppartConfig {
         comments.put("partnerOnly", this.commentPartnerOnly);
 
         Map<String, Object> config = new LinkedHashMap<>();
+        config.put(BO_MODELS_KEY, new ArrayList<String>(this.boModelNames));
+        config.put(TYPE_COLUMNS_KEY, new ArrayList<String>(this.typeColumns));
         config.put(OPERATION_TYPES_KEY, operationTypes);
         config.put(COMMENTS_KEY, comments);
         if (this.additionalOperationTypes != null && !this.additionalOperationTypes.isEmpty()) {
@@ -654,6 +686,9 @@ public class TrxboOppartConfig {
         return !this.impactType.equals(defaults.impactType)
                 || !this.feesType.equals(defaults.feesType)
                 || !this.commissionType.equals(defaults.commissionType)
+                || !this.compenseLabel.equals(defaults.compenseLabel)
+                || !this.boModelNames.isEmpty()
+                || !this.typeColumns.equals(defaults.typeColumns)
                 || !this.commentTsop.equals(defaults.commentTsop)
                 || !this.commentTrxsf.equals(defaults.commentTrxsf)
                 || !this.commentRgfrais.equals(defaults.commentRgfrais)
@@ -696,6 +731,83 @@ public class TrxboOppartConfig {
             this.additionalOperationTypes = new ArrayList<AdditionalOperationType>();
         }
         this.additionalOperationTypes.add(additionalOperationType);
+    }
+
+    /**
+     * Le modèle BO utilisé est-il associé à ce modèle partenaire ? Liste vide : tout modèle BO.
+     * Comparaison sur le nom (ou l'identifiant) du modèle, sans tenir compte de la casse.
+     */
+    public boolean acceptsBoModel(String boModelName, String boModelId) {
+        if (this.boModelNames == null || this.boModelNames.isEmpty()) {
+            return true;
+        }
+        for (String expected : this.boModelNames) {
+            if (expected == null) {
+                continue;
+            }
+            String normalized = expected.trim();
+            if ((boModelName != null && normalized.equalsIgnoreCase(boModelName.trim()))
+                    || (boModelId != null && normalized.equalsIgnoreCase(boModelId.trim()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Type d'opération d'une ligne partenaire, lu dans la première colonne configurée renseignée. */
+    public String readOperationType(Map<String, String> partnerRecord) {
+        if (partnerRecord == null) {
+            return null;
+        }
+        List<String> columns = this.typeColumns == null || this.typeColumns.isEmpty() ? DEFAULT_TYPE_COLUMNS : this.typeColumns;
+        for (String column : columns) {
+            String value = partnerRecord.get(column);
+            if (value != null && !value.trim().isEmpty()) {
+                return value.trim();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Le type d'opération lu contient-il le libellé configuré ? Les séparateurs (« - », « _ »,
+     * espaces) sont unifiés : « IMPACT_COMPTIMPACT-COMPTE-GENERAL » (valeur réelle des fichiers
+     * OPPART) contient bien « IMPACT_COMPTE_GENERAL ».
+     */
+    public static boolean matchesOperationType(String value, String expectedType) {
+        if (value == null || expectedType == null || expectedType.trim().isEmpty()) {
+            return false;
+        }
+        return normalizeOperationType(value).contains(normalizeOperationType(expectedType));
+    }
+
+    private static String normalizeOperationType(String value) {
+        return value.trim().toUpperCase().replaceAll("[\\s_-]+", "_");
+    }
+
+    public String getCompenseLabel() {
+        return this.compenseLabel;
+    }
+
+    public void setCompenseLabel(String compenseLabel) {
+        this.compenseLabel = compenseLabel;
+    }
+
+    public List<String> getBoModelNames() {
+        return this.boModelNames;
+    }
+
+    public void setBoModelNames(List<String> boModelNames) {
+        this.boModelNames = boModelNames == null ? new ArrayList<String>() : boModelNames;
+    }
+
+    public List<String> getTypeColumns() {
+        return this.typeColumns;
+    }
+
+    public void setTypeColumns(List<String> typeColumns) {
+        this.typeColumns = typeColumns == null || typeColumns.isEmpty()
+                ? new ArrayList<String>(DEFAULT_TYPE_COLUMNS) : typeColumns;
     }
 
     public String getImpactType() {

@@ -13,6 +13,8 @@ import * as XLSX from 'xlsx';
 import { TranslateModule } from '@ngx-translate/core';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { ConfigurationCalculService } from '../../services/configuration-calcul.service';
+import { AutoProcessingService } from '../../services/auto-processing.service';
+import { matchesOperationType, resolveTrxboOppartConfig } from '../../utils/trxbo-oppart-config.util';
 
 @Component({
   selector: 'app-impact-op',
@@ -87,7 +89,8 @@ export class ImpactOPComponent implements OnInit, OnDestroy {
     private popupService: PopupService,
     private compteService: CompteService,
     private operationService: OperationService,
-    private calculService: ConfigurationCalculService
+    private calculService: ConfigurationCalculService,
+    private autoProcessingService: AutoProcessingService
   ) {
     this.filterForm = this.fb.group({
       codeProprietaire: [''],
@@ -107,7 +110,39 @@ export class ImpactOPComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * Libellés des types « impact » et « frais » configurés sur les modèles partenaires en logique
+   * TRXBO/OPPART (SPECIAL_RATIO). Défauts du code tant que les modèles ne sont pas chargés ; la
+   * comparaison unifie les séparateurs (IMPACT_COMPTIMPACT-COMPTE-GENERAL ⊃ IMPACT_COMPTE_GENERAL).
+   */
+  private impactTypes: string[] = [resolveTrxboOppartConfig().impact];
+  private feesTypes: string[] = [resolveTrxboOppartConfig().fees];
+
+  private async loadTrxboOppartTypes(): Promise<void> {
+    try {
+      const models = await this.autoProcessingService.getAllModelsUnrestricted();
+      const configs = (models || [])
+        .filter(model => model.fileType === 'partner' && model.reconciliationLogic?.type === 'SPECIAL_RATIO')
+        .map(model => resolveTrxboOppartConfig(model.reconciliationLogic?.parameters?.trxboOppart));
+      if (configs.length > 0) {
+        this.impactTypes = Array.from(new Set(configs.map(config => config.impact)));
+        this.feesTypes = Array.from(new Set(configs.map(config => config.fees)));
+      }
+    } catch {
+      // Modèles inaccessibles (droits) : libellés par défaut conservés
+    }
+  }
+
+  private isImpactType(type: string | undefined | null): boolean {
+    return this.impactTypes.some(expected => matchesOperationType(type, expected));
+  }
+
+  private isFeesType(type: string | undefined | null): boolean {
+    return this.feesTypes.some(expected => matchesOperationType(type, expected));
+  }
+
   ngOnInit() {
+    void this.loadTrxboOppartTypes();
     this.loadImpactOPs();
     this.loadFilterOptions();
     this.loadStats();
@@ -966,8 +1001,7 @@ export class ImpactOPComponent implements OnInit, OnDestroy {
     });
 
     const hasBothTypes = (items: ImpactOP[]): boolean => {
-      const types = new Set(items.map(it => it.typeOperation));
-      return types.has('IMPACT_COMPTIMPACT-COMPTE-GENERAL') && types.has('FRAIS_TRANSACTION');
+      return items.some(it => this.isImpactType(it.typeOperation)) && items.some(it => this.isFeesType(it.typeOperation));
     };
 
     // 1) Règle prioritaire: si un même Numéro Trans GU contient les deux types,
@@ -975,9 +1009,9 @@ export class ImpactOPComponent implements OnInit, OnDestroy {
     groups.forEach((items) => {
       if (items.length >= 2 && hasBothTypes(items)) {
         items.forEach(it => {
-          if (it.typeOperation === 'IMPACT_COMPTIMPACT-COMPTE-GENERAL') {
+          if (this.isImpactType(it.typeOperation)) {
             it.commentaire = 'Impact TRX';
-          } else if (it.typeOperation === 'FRAIS_TRANSACTION') {
+          } else if (this.isFeesType(it.typeOperation)) {
             it.commentaire = 'Impact FRAIS';
           }
         });
@@ -989,14 +1023,14 @@ export class ImpactOPComponent implements OnInit, OnDestroy {
       const type = item.typeOperation;
 
       if (size >= 2 && hasBothTypes(group)) {
-        if (type === 'IMPACT_COMPTIMPACT-COMPTE-GENERAL') return 'Impact TRX';
-        if (type === 'FRAIS_TRANSACTION') return 'Impact FRAIS';
+        if (this.isImpactType(type)) return 'Impact TRX';
+        if (this.isFeesType(type)) return 'Impact FRAIS';
         return '';
       }
 
       if (size === 1) {
-        if (type === 'FRAIS_TRANSACTION') return 'REGUL FRAIS';
-        if (type === 'IMPACT_COMPTIMPACT-COMPTE-GENERAL') return 'SANS FRAIS';
+        if (this.isFeesType(type)) return 'REGUL FRAIS';
+        if (this.isImpactType(type)) return 'SANS FRAIS';
         return '';
       }
 
@@ -1071,22 +1105,21 @@ export class ImpactOPComponent implements OnInit, OnDestroy {
     const group = allItems.filter(x => (x.numeroTransGU || '').trim() === key);
 
     const hasBothTypes = (items: ImpactOP[]): boolean => {
-      const types = new Set(items.map(it => it.typeOperation));
-      return types.has('IMPACT_COMPTIMPACT-COMPTE-GENERAL') && types.has('FRAIS_TRANSACTION');
+      return items.some(it => this.isImpactType(it.typeOperation)) && items.some(it => this.isFeesType(it.typeOperation));
     };
 
     const size = group.length;
     const type = item.typeOperation;
 
     if (size >= 2 && hasBothTypes(group)) {
-      if (type === 'IMPACT_COMPTIMPACT-COMPTE-GENERAL') return 'Impact TRX';
-      if (type === 'FRAIS_TRANSACTION') return 'Impact FRAIS';
+      if (this.isImpactType(type)) return 'Impact TRX';
+      if (this.isFeesType(type)) return 'Impact FRAIS';
       return '';
     }
 
     if (size === 1) {
-      if (type === 'FRAIS_TRANSACTION') return 'REGUL FRAIS';
-      if (type === 'IMPACT_COMPTIMPACT-COMPTE-GENERAL') return 'SANS FRAIS';
+      if (this.isFeesType(type)) return 'REGUL FRAIS';
+      if (this.isImpactType(type)) return 'SANS FRAIS';
       return '';
     }
 

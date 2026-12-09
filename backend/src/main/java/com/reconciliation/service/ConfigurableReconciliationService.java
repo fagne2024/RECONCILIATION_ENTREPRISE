@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -18,14 +19,9 @@ public class ConfigurableReconciliationService {
     private final ColumnProcessingRuleService columnProcessingRuleService;
     private final CalculationRuleService calculationRuleService;
     
-    // Cache local pour éviter les appels multiples à getAllModels() dans la même requête
-    private AutoProcessingModel cachedPartnerModel = null;
-    private ReconciliationRequest cachedRequest = null;
-
-    // Cache local de la détection TRXBO/OPPART : éviter de rescanner tout le contenu
-    // plusieurs fois dans la même requête (détection appelée jusqu'à 3 fois par requête)
-    private boolean cachedTRXBOOPPARTResult = false;
-    private ReconciliationRequest cachedTRXBOOPPARTRequest = null;
+    // Cache par requête (modèle partenaire résolu, logique TRXBO/OPPART) : évite les appels
+    // multiples à getAllModels() pour une même réconciliation. Porté par le thread courant.
+    private final ThreadLocal<RequestCache> requestCache = new ThreadLocal<>();
 
     /**
      * Détermine la logique de réconciliation à utiliser basée sur les modèles
@@ -44,6 +40,11 @@ public class ConfigurableReconciliationService {
             if (logicType != null && !logicType.isEmpty()) {
                 switch (logicType.toUpperCase()) {
                     case "SPECIAL_RATIO":
+                        if (!this.isTrxboOppartLogic(request)) {
+                            log.info("⚠️ Modèle {} en SPECIAL_RATIO mais le modèle BO utilisé n'y est pas associé - logique standard",
+                                    partnerModel.getName());
+                            return ReconciliationLogicType.STANDARD;
+                        }
                         return ReconciliationLogicType.SPECIAL_RATIO;
                     case "STANDARD":
                         return ReconciliationLogicType.STANDARD;
@@ -55,23 +56,18 @@ public class ConfigurableReconciliationService {
                 }
             }
 
-            log.warn("⚠️ Modèle {} sans type de logique renseigné - repli sur la détection automatique", partnerModel.getName());
+            log.warn("⚠️ Modèle {} sans type de logique renseigné - repli sur le ratio configuré", partnerModel.getName());
         }
-        
-        // 2. Ratio paramétrable configuré sur le modèle : prioritaire sur la détection automatique
+
+        // 2. Ratio paramétrable configuré sur le modèle. La logique TRXBO/OPPART n'est plus
+        // déduite du contenu des fichiers : elle ne s'applique que via la configuration du modèle.
         String configuredRatio = this.getConfiguredReconciliationType(request);
         if (configuredRatio != null && !"1-1".equals(configuredRatio)) {
-            log.info("⚙️ Ratio configuré '{}' sur le modèle {} - logique paramétrique prioritaire sur la détection automatique",
+            log.info("⚙️ Ratio configuré '{}' sur le modèle {} - logique paramétrique",
                     configuredRatio, partnerModel != null ? partnerModel.getName() : "inconnu");
             return ReconciliationLogicType.SPECIAL_RATIO;
         }
 
-        // 3. Fallback: Détection automatique basée sur le contenu
-        if (detectTRXBOOPPARTContent(request)) {
-            log.info("🔍 Détection automatique TRXBO/OPPART basée sur le contenu");
-            return ReconciliationLogicType.SPECIAL_RATIO;
-        }
-        
         log.info("✅ Utilisation de la logique standard par défaut");
         return ReconciliationLogicType.STANDARD;
     }
@@ -154,7 +150,9 @@ public class ConfigurableReconciliationService {
      * @return Le modelId du modèle partenaire trouvé, ou null si aucun modèle n'est trouvé
      */
     public String getPartnerModelId(ReconciliationRequest request) {
-        AutoProcessingModel partnerModel = findMatchingPartnerModel(request);
+        // Règles de traitement des colonnes côté serveur : résolution historique inchangée
+        // (le modèle partenaire déclaré par le front ne sert qu'au choix de la logique).
+        AutoProcessingModel partnerModel = findLegacyPartnerModel(request);
         if (partnerModel != null) {
             String modelId = partnerModel.getModelId();
             log.info("🔑 ModelId du modèle partenaire trouvé: {} (modèle: {})", modelId, partnerModel.getName());
@@ -164,23 +162,99 @@ public class ConfigurableReconciliationService {
     }
 
     /**
-     * Trouve un modèle partenaire correspondant aux fichiers
-     * Utilise un cache local pour éviter les appels multiples dans la même requête
+     * Modèle partenaire qui porte la logique de réconciliation : celui déclaré par le front
+     * ({@code partnerModelId}) en priorité, sinon la résolution historique (modelId / colonnes).
      */
     private AutoProcessingModel findMatchingPartnerModel(ReconciliationRequest request) {
-        // Utiliser le cache si c'est la même requête
-        if (cachedPartnerModel != null && cachedRequest == request) {
-            return cachedPartnerModel;
+        RequestCache cache = this.cacheFor(request);
+        if (!cache.partnerModelResolved) {
+            AutoProcessingModel declared = this.loadDeclaredPartnerModel(request);
+            cache.partnerModel = declared != null ? declared : this.findLegacyPartnerModel(request);
+            cache.partnerModelResolved = true;
         }
-        
+        return cache.partnerModel;
+    }
+
+    /** Résolution historique (modelId explicite puis détection par fichier modèle / colonnes), mise en cache. */
+    private AutoProcessingModel findLegacyPartnerModel(ReconciliationRequest request) {
+        RequestCache cache = this.cacheFor(request);
+        if (!cache.legacyModelResolved) {
+            cache.legacyModel = this.resolvePartnerModel(request);
+            cache.legacyModelResolved = true;
+        }
+        return cache.legacyModel;
+    }
+
+    private AutoProcessingModel loadDeclaredPartnerModel(ReconciliationRequest request) {
+        String partnerModelId = request.getPartnerModelId();
+        if (partnerModelId == null || partnerModelId.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            AutoProcessingModel model = this.loadModel(partnerModelId);
+            if (model != null && model.getFileType() == AutoProcessingModel.FileType.PARTNER) {
+                log.info("✅ Modèle partenaire déclaré par la requête: {} (ID: {})", model.getName(), model.getModelId());
+                return model;
+            }
+            log.warn("⚠️ Modèle partenaire déclaré {} introuvable ou non partenaire - résolution automatique", partnerModelId);
+        } catch (Exception e) {
+            log.warn("⚠️ Impossible de charger le modèle partenaire déclaré {}: {}", partnerModelId, e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Cache par requête et par thread. Le service est un singleton partagé par toutes les
+     * réconciliations simultanées : un cache en champ d'instance mélangeait les modèles de deux
+     * requêtes concurrentes. La requête est tenue par référence faible (pas de rétention mémoire).
+     */
+    private RequestCache cacheFor(ReconciliationRequest request) {
+        RequestCache cache = this.requestCache.get();
+        if (cache == null || cache.request.get() != request) {
+            cache = new RequestCache(request);
+            this.requestCache.set(cache);
+        }
+        return cache;
+    }
+
+    private static final class RequestCache {
+        private final WeakReference<ReconciliationRequest> request;
+        private boolean partnerModelResolved;
+        private AutoProcessingModel partnerModel;
+        private boolean legacyModelResolved;
+        private AutoProcessingModel legacyModel;
+        private Boolean trxboOppartLogic;
+
+        private RequestCache(ReconciliationRequest request) {
+            this.request = new WeakReference<>(request);
+        }
+    }
+
+    /** Charge un modèle par modelId, puis par identifiant technique (le front envoie l'un ou l'autre). */
+    private AutoProcessingModel loadModel(String id) {
+        if (id == null || id.trim().isEmpty()) {
+            return null;
+        }
+        String trimmed = id.trim();
+        AutoProcessingModel model = autoProcessingService.getModelById(trimmed);
+        if (model != null) {
+            return model;
+        }
+        for (AutoProcessingModel candidate : autoProcessingService.getAllModels()) {
+            if (candidate.getId() != null && trimmed.equals(String.valueOf(candidate.getId()))) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private AutoProcessingModel resolvePartnerModel(ReconciliationRequest request) {
         // Si un modelId est explicitement fourni dans la requête, l'utiliser directement
         if (request.getModelId() != null && !request.getModelId().trim().isEmpty()) {
             try {
-                AutoProcessingModel explicitModel = autoProcessingService.getModelById(request.getModelId());
+                AutoProcessingModel explicitModel = this.loadModel(request.getModelId());
                 if (explicitModel != null && explicitModel.getFileType() == AutoProcessingModel.FileType.PARTNER) {
                     log.info("✅ Modèle partenaire sélectionné via modelId explicite: {} (ID: {})", explicitModel.getName(), explicitModel.getModelId());
-                    cachedPartnerModel = explicitModel;
-                    cachedRequest = request;
                     return explicitModel;
                 }
             } catch (Exception e) {
@@ -244,22 +318,15 @@ public class ConfigurableReconciliationService {
                 
                 if (bestModel != null) {
                     log.info("✅ Modèle partenaire sélectionné: {} ({} règles)", bestModel.getName(), maxRules);
-                    cachedPartnerModel = bestModel;
-                    cachedRequest = request;
                     return bestModel;
                 } else {
                     // Si aucun modèle n'a de règles, prendre le premier
                     log.info("✅ Modèle partenaire sélectionné (premier trouvé): {}", matchingModels.get(0).getName());
-                    cachedPartnerModel = matchingModels.get(0);
-                    cachedRequest = request;
                     return matchingModels.get(0);
                 }
             }
             
             log.warn("⚠️ Aucun modèle partenaire trouvé pour les fichiers");
-            // Mettre null en cache pour éviter de chercher à nouveau
-            cachedPartnerModel = null;
-            cachedRequest = request;
             return null;
         } catch (Exception e) {
             log.error("❌ Erreur lors de la récupération des modèles: {}", e.getMessage());
@@ -354,143 +421,56 @@ public class ConfigurableReconciliationService {
     }
 
     /**
-     * Détection automatique du contenu TRXBO/OPPART
-     * Mémoïsée par requête : le même objet de requête est traité plusieurs fois
-     * (determineReconciliationLogic, getDefaultCorrespondenceRules), inutile de resscanner
-     * tout le contenu à chaque appel.
+     * La logique TRXBO/OPPART (SPECIAL_RATIO) s'applique-t-elle à cette réconciliation ?
+     *
+     * <p>Décision uniquement portée par la configuration : le modèle partenaire résolu doit être
+     * en logique {@code SPECIAL_RATIO} et, si sa configuration liste des modèles BO associés
+     * ({@code trxboOppart.boModels}), le modèle BO utilisé doit en faire partie (par son nom).
+     * Plus aucune détection par mots-clés « TRXBO » / « OPPART » dans les données.</p>
      */
-    public boolean detectTRXBOOPPARTContent(ReconciliationRequest request) {
-        if (cachedTRXBOOPPARTRequest == request) {
-            return cachedTRXBOOPPARTResult;
+    public boolean isTrxboOppartLogic(ReconciliationRequest request) {
+        RequestCache cache = this.cacheFor(request);
+        if (cache.trxboOppartLogic == null) {
+            cache.trxboOppartLogic = this.computeTrxboOppartLogic(request);
         }
-        boolean result = detectTRXBOOPPARTContentInternal(request);
-        cachedTRXBOOPPARTRequest = request;
-        cachedTRXBOOPPARTResult = result;
-        return result;
+        return cache.trxboOppartLogic;
     }
 
-    private boolean detectTRXBOOPPARTContentInternal(ReconciliationRequest request) {
-        log.info("🔍 Début de la détection TRXBO/OPPART");
-        
-        // EXCLUSION EXPLICITE DE USSDPART
-        // Détecter USSDPART par ses colonnes spécifiques
-        if (!request.getPartnerFileContent().isEmpty()) {
-            Map<String, String> firstPartnerRecord = request.getPartnerFileContent().get(0);
-            Set<String> partnerColumns = firstPartnerRecord.keySet();
-            
-            // USSDPART a des colonnes spécifiques comme "Token", "Code PIXI", "Code de Proxy"
-            boolean hasToken = partnerColumns.contains("Token");
-            boolean hasCodePixi = partnerColumns.contains("Code PIXI");
-            boolean hasCodeProxy = partnerColumns.contains("Code de Proxy");
-            boolean hasGroupeReseaux = partnerColumns.contains("Groupe R seaux") || partnerColumns.contains("Groupe Réseaux");
-            
-            if (hasToken && hasCodePixi && hasCodeProxy && hasGroupeReseaux) {
-                log.info("🔍 USSDPART détecté par colonnes spécifiques - Exclusion de la logique TRXBO/OPPART");
-                return false;
-            }
+    private boolean computeTrxboOppartLogic(ReconciliationRequest request) {
+        AutoProcessingModel partnerModel = findMatchingPartnerModel(request);
+        if (partnerModel == null || partnerModel.getReconciliationLogic() == null) {
+            return false;
         }
-        
-        boolean hasTRXBO = false;
-        boolean hasOPPART = false;
-        
-        // 1. Vérifier dans les valeurs des données BO
-        for (Map<String, String> boRecord : request.getBoFileContent()) {
-            for (String value : boRecord.values()) {
-                if (value != null && value.toUpperCase().contains("TRXBO")) {
-                    hasTRXBO = true;
-                    log.info("🔍 TRXBO détecté dans les valeurs: {}", value);
-                    break;
-                }
-            }
-            if (hasTRXBO) break;
+        Object rawLogicType = partnerModel.getReconciliationLogic().get("type");
+        if (rawLogicType == null || !"SPECIAL_RATIO".equalsIgnoreCase(String.valueOf(rawLogicType).trim())) {
+            return false;
         }
-        
-        // 2. Vérifier dans les valeurs des données Partenaire
-        for (Map<String, String> partnerRecord : request.getPartnerFileContent()) {
-            for (String value : partnerRecord.values()) {
-                if (value != null && value.toUpperCase().contains("OPPART")) {
-                    hasOPPART = true;
-                    log.info("🔍 OPPART détecté dans les valeurs: {}", value);
-                    break;
-                }
-            }
-            if (hasOPPART) break;
+
+        TrxboOppartConfig config = this.getTrxboOppartConfig(request);
+        if (config.getBoModelNames().isEmpty()) {
+            log.info("⚙️ Logique TRXBO/OPPART portée par le modèle {} (aucun modèle BO associé : tout modèle BO accepté)",
+                    partnerModel.getName());
+            return true;
         }
-        
-        // 3. Vérifier dans les noms de colonnes BO
-        if (!hasTRXBO && !request.getBoFileContent().isEmpty()) {
-            Set<String> boColumns = request.getBoFileContent().get(0).keySet();
-            hasTRXBO = boColumns.stream().anyMatch(col -> col.toUpperCase().contains("TRXBO"));
-            if (hasTRXBO) {
-                log.info("🔍 TRXBO détecté dans les colonnes BO");
-            }
+
+        String boModelId = request.getBoModelId();
+        AutoProcessingModel boModel = null;
+        try {
+            boModel = this.loadModel(boModelId);
+        } catch (Exception e) {
+            log.warn("⚠️ Impossible de charger le modèle BO {}: {}", boModelId, e.getMessage());
         }
-        
-        // 4. Vérifier dans les noms de colonnes Partenaire
-        if (!hasOPPART && !request.getPartnerFileContent().isEmpty()) {
-            Set<String> partnerColumns = request.getPartnerFileContent().get(0).keySet();
-            hasOPPART = partnerColumns.stream().anyMatch(col -> col.toUpperCase().contains("OPPART"));
-            if (hasOPPART) {
-                log.info("🔍 OPPART détecté dans les colonnes Partenaire");
-            }
+        if (boModel == null) {
+            // Réconciliation manuelle ou ancien client : le modèle BO n'est pas transmis.
+            log.warn("⚠️ Modèle BO non transmis ou introuvable ({}) - association {} non vérifiable, logique du modèle {} appliquée",
+                    boModelId, config.getBoModelNames(), partnerModel.getName());
+            return true;
         }
-        
-        // 5. Détection par colonnes spécifiques TRXBO (avec variantes réelles: numeroTransGU, Telephone, etc.)
-        if (!hasTRXBO && !request.getBoFileContent().isEmpty()) {
-            Set<String> boColumns = request.getBoFileContent().get(0).keySet();
-            boolean hasIDTransaction = boColumns.contains("IDTransaction") || boColumns.contains("ID Transaction");
-            boolean hasTelephoneClient = boColumns.contains("téléphone client") || boColumns.contains("telephone client")
-                    || boColumns.contains("Telephone");
-            boolean hasMontant = boColumns.contains("montant") || boColumns.contains("Montant");
-            boolean hasService = boColumns.contains("Service") || boColumns.contains("service");
-            boolean hasNumeroTransGU = boColumns.contains("Numéro Trans GU") || boColumns.contains("Numero Trans GU")
-                    || boColumns.contains("numeroTransGU") || boColumns.contains("NumeroTransGU");
-            
-            int trxboColumnCount = 0;
-            if (hasIDTransaction) trxboColumnCount++;
-            if (hasTelephoneClient) trxboColumnCount++;
-            if (hasMontant) trxboColumnCount++;
-            if (hasService) trxboColumnCount++;
-            if (hasNumeroTransGU) trxboColumnCount++;
-            
-            hasTRXBO = trxboColumnCount >= 4; // Au moins 4 colonnes TRXBO spécifiques
-            
-            if (hasTRXBO) {
-                log.info("🔍 TRXBO détecté par colonnes spécifiques ({} colonnes TRXBO)", trxboColumnCount);
-            }
-        }
-        
-        // 6. Détection par colonnes spécifiques OPPART (avec variantes: Type, Solde_avant, Solde_Après, numeroTransGU, statutOp)
-        if (!hasOPPART && !request.getPartnerFileContent().isEmpty()) {
-            Map<String, String> firstPartnerRecord = request.getPartnerFileContent().get(0);
-            Set<String> partnerColumns = firstPartnerRecord.keySet();
-            boolean hasTypeOperation = partnerColumns.contains("Type Opération") || partnerColumns.contains("Type Operation")
-                    || partnerColumns.contains("Type");
-            boolean hasMontant = partnerColumns.contains("Montant") || partnerColumns.contains("montant");
-            boolean hasSoldeAvant = partnerColumns.contains("Solde avant") || partnerColumns.contains("Solde_avant");
-            boolean hasSoldeApres = partnerColumns.contains("Solde aprés") || partnerColumns.contains("Solde après")
-                    || partnerColumns.contains("Solde_Après") || partnerColumns.contains("Solde_apres");
-            boolean hasNumeroTransGU = partnerColumns.contains("Numéro Trans GU") || partnerColumns.contains("Numero Trans GU")
-                    || partnerColumns.contains("numeroTransGU") || partnerColumns.contains("NumeroTransGU");
-            boolean hasStatutOp = partnerColumns.contains("statutOp") || partnerColumns.contains("Statut Opération");
-            
-            int oppartColumnCount = 0;
-            if (hasTypeOperation) oppartColumnCount++;
-            if (hasMontant) oppartColumnCount++;
-            if (hasSoldeAvant) oppartColumnCount++;
-            if (hasSoldeApres) oppartColumnCount++;
-            if (hasNumeroTransGU) oppartColumnCount++;
-            if (hasStatutOp) oppartColumnCount++;
-            
-            hasOPPART = oppartColumnCount >= 4; // Au moins 4 colonnes OPPART spécifiques
-            
-            if (hasOPPART) {
-                log.info("🔍 OPPART détecté par colonnes spécifiques ({} colonnes OPPART)", oppartColumnCount);
-            }
-        }
-        
-        log.info("🔍 Détection TRXBO/OPPART - TRXBO: {}, OPPART: {}", hasTRXBO, hasOPPART);
-        return hasTRXBO && hasOPPART;
+
+        boolean accepted = config.acceptsBoModel(boModel.getName(), boModel.getModelId());
+        log.info("⚙️ Modèle BO {} {} au modèle partenaire {} (modèles BO associés : {})",
+                boModel.getName(), accepted ? "associé" : "non associé", partnerModel.getName(), config.getBoModelNames());
+        return accepted;
     }
 
     /**
@@ -538,7 +518,7 @@ public class ConfigurableReconciliationService {
         List<CorrespondenceRule> rules = new ArrayList<>();
         
         // Détecter si c'est une réconciliation TRXBO/OPPART
-        boolean isTRXBOOPPART = detectTRXBOOPPARTContent(request);
+        boolean isTRXBOOPPART = isTrxboOppartLogic(request);
         
         if (isTRXBOOPPART) {
             // Le ratio effectif (sélection manuelle ou configuration du modèle) prime sur le 1:2 historique

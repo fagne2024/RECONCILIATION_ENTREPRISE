@@ -54,6 +54,10 @@ export interface TrxboOppartAdditionalTypeConfig {
 }
 
 export interface TrxboOppartConfigResponse {
+    /** Noms des modèles BO associés au modèle partenaire (vide = tous). */
+    boModels?: string[];
+    /** Colonnes du fichier partenaire portant le type d'opération. */
+    typeColumns?: string[];
     operationTypes?: Record<string, string>;
     comments?: Record<string, string>;
     additionalOperationTypes?: TrxboOppartAdditionalTypeConfig[];
