@@ -64,7 +64,7 @@ import { FileWatcherService } from '../../services/file-watcher.service';
 import { ProgressIndicatorService } from '../../services/progress-indicator.service';
 import { ColumnRulesProcessorService } from '../../services/column-rules-processor.service';
 import { readCsvFileUltraFast, readCsvContentUltraFast, resolveCsvHeaderPlan, detectCsvDelimiter } from '../../utils/fast-csv-reader.util';
-import { findHeaderLineIndexInCsvLines, findHeaderRowIndexInGrid, detectGenericHeaderRowIndex, isMarkerCellValue } from '../../utils/model-header-detection.util';
+import { findHeaderLineIndexInCsvLines, findHeaderRowIndexInGrid, detectGenericHeaderRowIndex, isMarkerCellValue, scoreFileHeadersAgainstModel } from '../../utils/model-header-detection.util';
 import {
     BANK_BUILT_IN_EQUIVALENCES,
     mergeBuiltInEquivalences,
@@ -2007,7 +2007,21 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         if (!templateFile) {
             return [];
         }
+        const known = this.templateColumnsCache.get(templateFile);
+        if (known) {
+            return known;
+        }
+        const columns = await this.loadWatchFolderTemplateColumns(templateFile);
+        if (columns.length) {
+            this.templateColumnsCache.set(templateFile, columns);
+        }
+        return columns;
+    }
 
+    /** Colonnes des fichiers modèles déjà lues (évite une analyse par modèle à chaque réconciliation). */
+    private readonly templateColumnsCache = new Map<string, string[]>();
+
+    private async loadWatchFolderTemplateColumns(templateFile: string): Promise<string[]> {
         try {
             if (!this.availableTemplateFiles) {
                 this.availableTemplateFiles = await firstValueFrom(
@@ -9557,12 +9571,18 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 }
             }
 
-            // Priorité 1 : correspondance par nom de fichier partenaire
-            let partnerModels = models.filter(model =>
+            // Priorité 1 : modèles reconnus par les en-têtes du fichier partenaire (colonnes du
+            // fichier modèle configuré), puis correspondance par nom de fichier partenaire.
+            const byHeaders = this.headerMatchedPartnerModelIds
+                .map(id => models.find(m => (m.modelId || m.id) === id || m.id === id))
+                .filter((m): m is AutoProcessingModel => !!m);
+            const byFileName = models.filter(model =>
                 (model.fileType === 'partner' || model.fileType === 'both') &&
                 partnerFileName &&
-                this.matchesFilePattern(partnerFileName, model.filePattern)
+                this.matchesFilePattern(partnerFileName, model.filePattern) &&
+                !byHeaders.includes(model)
             );
+            let partnerModels = [...byHeaders, ...byFileName];
 
             // Priorité 2 : correspondance par nom de fichier BO (ex. TRXBO lié au modèle partenaire)
             if (partnerModels.length === 0 && boFileName) {
@@ -9620,6 +9640,15 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         if (this.assistedBoTreatmentModelId) {
             return this.assistedBoTreatmentModelId;
         }
+        // Modèle BO reconnu par les en-têtes du fichier : prioritaire sur le nom du fichier.
+        if (this.headerMatchedBoModelId) {
+            const byHeaders = models.find(m =>
+                (m.modelId || m.id) === this.headerMatchedBoModelId || m.id === this.headerMatchedBoModelId
+            );
+            if (byHeaders) {
+                return byHeaders;
+            }
+        }
         if (!boFileName) {
             return null;
         }
@@ -9627,6 +9656,72 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             (m.fileType === 'bo' || m.fileType === 'both')
             && this.matchesFilePattern(boFileName, m.filePattern)
         ) ?? null;
+    }
+
+    /** Modèles partenaires reconnus par les en-têtes du fichier partenaire (meilleur score d'abord). */
+    private headerMatchedPartnerModelIds: string[] = [];
+    /** Modèle BO reconnu par les en-têtes du fichier BO. */
+    private headerMatchedBoModelId: string | null = null;
+
+    /**
+     * Rattache les fichiers déposés à leurs modèles par les en-têtes : les colonnes du fichier
+     * modèle configuré (watch-folder) doivent se retrouver dans le fichier, en tenant compte des
+     * équivalents de Configuration > Normalisation modèle et des libellés FR/EN.
+     * Indépendant du nom de fichier (ex. TRXBO_GA_20261208.csv, OPPART_08.csv).
+     */
+    private async detectModelsByHeaders(
+        models: AutoProcessingModel[],
+        boRows: Record<string, string>[],
+        partnerRows: Record<string, string>[]
+    ): Promise<void> {
+        this.headerMatchedPartnerModelIds = [];
+        this.headerMatchedBoModelId = null;
+        const headersOf = (rows: Record<string, string>[]): string[] => {
+            const headers = new Set<string>();
+            for (const row of (rows || []).slice(0, 20)) {
+                Object.keys(row || {}).forEach(key => headers.add(key));
+            }
+            return Array.from(headers);
+        };
+        const rank = async (headers: string[], types: string[]): Promise<{ id: string; name: string; score: number }[]> => {
+            if (headers.length < 2) {
+                return [];
+            }
+            const candidates = models.filter(m => types.includes(m.fileType) && !!m.templateFile?.trim());
+            const scored: { id: string; name: string; score: number }[] = [];
+            // Séquentiel : la liste des fichiers modèles est chargée une seule fois puis mise en cache.
+            for (const m of candidates) {
+                try {
+                    const templateColumns = await this.resolveWatchFolderTemplateColumns(m);
+                    if (!templateColumns.length) {
+                        continue;
+                    }
+                    const equivalences = await this.modelNormalizationService.getForModels([m.modelId, m.id]);
+                    const alternatives = equivalences.length
+                        ? new Map(equivalences.map(eq => [eq.columnName, eq.equivalents]))
+                        : undefined;
+                    const score = scoreFileHeadersAgainstModel(headers, templateColumns, alternatives);
+                    const id = m.modelId || m.id;
+                    if (score > 0 && id) {
+                        scored.push({ id: String(id), name: m.name, score });
+                    }
+                } catch {
+                    // Modèle illisible : ignoré, les autres critères (nom de fichier) restent valables
+                }
+            }
+            return scored.sort((a, b) => b.score - a.score);
+        };
+
+        const partnerRanking = await rank(headersOf(partnerRows), ['partner', 'both']);
+        const boRanking = await rank(headersOf(boRows), ['bo', 'both']);
+        this.headerMatchedPartnerModelIds = partnerRanking.map(r => r.id);
+        this.headerMatchedBoModelId = boRanking[0]?.id ?? null;
+        if (partnerRanking.length || boRanking.length) {
+            console.log('[reconcile] Modèles reconnus par les en-têtes', {
+                partenaire: partnerRanking.map(r => `${r.name} (${Math.round(r.score * 100)} %)`),
+                bo: boRanking.map(r => `${r.name} (${Math.round(r.score * 100)} %)`)
+            });
+        }
     }
 
     /** Identifiant du modèle BO utilisé (traitement assisté ou nom du fichier BO), transmis au backend. */
@@ -10164,9 +10259,14 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             const sameId = (m: AutoProcessingModel, id: string | null | undefined) =>
                 !!id && (m.id === id || m.modelId === id);
 
+            // En-têtes des fichiers déposés comparés aux colonnes des fichiers modèles, AVANT tout
+            // renommage : un fichier est rattaché à son modèle même si son nom ne suit pas le motif.
+            await this.detectModelsByHeaders(models, boRows, partnerRows);
+
             const partnerModels = models.filter(m =>
                 (m.fileType === 'partner' || m.fileType === 'both') && (
                     sameId(m, this.assistedPartnerReconciliationModelId)
+                    || this.headerMatchedPartnerModelIds.some(id => sameId(m, id))
                     || (!!partnerFileName && this.matchesFilePattern(partnerFileName, m.filePattern))
                 )
             );
@@ -10178,6 +10278,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 (m.fileType === 'bo' || m.fileType === 'both') && (
                     linkedBoIds.has(m.modelId || '') || linkedBoIds.has(m.id || '')
                     || sameId(m, this.assistedBoTreatmentModelId)
+                    || sameId(m, this.headerMatchedBoModelId)
                     || (!!boFileName && this.matchesFilePattern(boFileName, m.filePattern))
                 )
             );

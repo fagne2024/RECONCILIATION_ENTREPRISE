@@ -40,6 +40,50 @@ export function scoreHeaderRowMatch(
   expectedColumns: string[],
   alternatives?: ReadonlyMap<string, readonly string[]>
 ): number {
+  const { matches, total } = countHeaderMatches(rowCells, expectedColumns, alternatives);
+  if (!total) {
+    return 0;
+  }
+
+  const minMatches = Math.max(2, Math.ceil(total * 0.35));
+  if (matches < minMatches) {
+    return 0;
+  }
+
+  const ratio = matches / total;
+  return matches * 100 + ratio * 50;
+}
+
+/** Part minimale des colonnes du fichier modèle présentes dans un fichier pour l'associer au modèle. */
+export const MODEL_HEADER_MIN_RATIO = 0.6;
+/** Nombre minimal de colonnes du fichier modèle retrouvées. */
+export const MODEL_HEADER_MIN_MATCHES = 3;
+
+/**
+ * Le fichier correspond-il au modèle par ses en-têtes ? Compare les en-têtes du fichier aux
+ * colonnes du fichier modèle configuré (mêmes règles que la détection de la ligne d'en-tête :
+ * libellés, équivalents de Configuration > Normalisation modèle, colonnes FR/EN).
+ * @returns part des colonnes du modèle retrouvées (0 si sous les seuils).
+ */
+export function scoreFileHeadersAgainstModel(
+  fileHeaders: string[],
+  templateColumns: string[],
+  alternatives?: ReadonlyMap<string, readonly string[]>
+): number {
+  const { matches, total } = countHeaderMatches(fileHeaders, templateColumns, alternatives);
+  if (!total || matches < Math.min(MODEL_HEADER_MIN_MATCHES, total)) {
+    return 0;
+  }
+  const ratio = matches / total;
+  return ratio >= MODEL_HEADER_MIN_RATIO ? ratio : 0;
+}
+
+/** Nombre de colonnes attendues retrouvées dans une ligne d'en-tête. */
+export function countHeaderMatches(
+  rowCells: string[],
+  expectedColumns: string[],
+  alternatives?: ReadonlyMap<string, readonly string[]>
+): { matches: number; total: number } {
   const expected = (expectedColumns || [])
     .map(col => ({
       norm: normalizeHeaderLabelForMatch(col),
@@ -50,7 +94,7 @@ export function scoreHeaderRowMatch(
     }))
     .filter(e => !!e.norm);
   if (!expected.length) {
-    return 0;
+    return { matches: 0, total: 0 };
   }
 
   const rawCells = (rowCells || []).map(cell => String(cell ?? ''));
@@ -58,7 +102,7 @@ export function scoreHeaderRowMatch(
     .map(cell => normalizeHeaderLabelForMatch(cell))
     .filter(Boolean);
   if (row.length < 2) {
-    return 0;
+    return { matches: 0, total: expected.length };
   }
   const rowIds = new Set<string>();
   const rowTrxboIds = new Set<string>();
@@ -84,13 +128,7 @@ export function scoreHeaderRowMatch(
     }
   }
 
-  const minMatches = Math.max(2, Math.ceil(expected.length * 0.35));
-  if (matches < minMatches) {
-    return 0;
-  }
-
-  const ratio = matches / expected.length;
-  return matches * 100 + ratio * 50;
+  return { matches, total: expected.length };
 }
 
 /** Cherche la meilleure ligne d'en-tête dans une grille (CSV / Excel). */
