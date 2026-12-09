@@ -1040,3 +1040,143 @@
 .rrbp-footer textarea::placeholder {
   color: var(--rd-text3);
 }
+
+// ------------------------------------------------------------------ Envoi du rapport (modèle A4)
+.rrbp-envoi-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--color-overlay-backdrop);
+  box-sizing: border-box;
+}
+
+.rrbp-envoi-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1240px;
+  height: calc(100vh - 2 * var(--space-4));
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-overlay);
+  font-family: var(--font-ui);
+}
+
+.rrbp-envoi-accent {
+  height: 3px;
+  flex-shrink: 0;
+  background: var(--color-accent);
+}
+
+.rrbp-envoi-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+
+  h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.rrbp-envoi-scope {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.rrbp-envoi-body {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+.rrbp-envoi-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  overflow-y: auto;
+  border-right: var(--border-width) solid var(--color-border);
+
+  textarea.ds-textarea {
+    min-height: auto;
+    padding: var(--space-2) var(--space-3);
+    resize: vertical;
+  }
+
+  > .ds-btn {
+    align-self: flex-start;
+  }
+}
+
+.rrbp-envoi-apercu {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg);
+}
+
+.rrbp-envoi-apercu-titre {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.rrbp-envoi-apercu-etat {
+  padding: var(--space-5);
+  color: var(--color-text-muted);
+}
+
+.rrbp-envoi-erreur {
+  color: var(--color-error);
+}
+
+.rrbp-envoi-iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #ffffff;
+}
+
+.rrbp-envoi-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.rrbp-envoi-spacer {
+  flex: 1;
+}
+
+@media (max-width: 900px) {
+  .rrbp-envoi-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(360px, 1fr);
+    overflow-y: auto;
+  }
+
+  .rrbp-envoi-form {
+    border-right: 0;
+    border-bottom: var(--border-width) solid var(--color-border);
+    overflow: visible;
+  }
+}

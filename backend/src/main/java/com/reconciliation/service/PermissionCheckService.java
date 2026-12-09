@@ -446,6 +446,11 @@ public class PermissionCheckService {
                 return checkPermissionAcrossModules(username, apiPath, httpMethod, moduleOverride, permissionOverride, action);
             }
         }
+        // Rapport BO vs Partenaire (modèle A4) : aperçu / PDF = consultation, envoi = « envoyer_rapport ».
+        if (normalizedPath.startsWith("/api/rapport-bo-partenaire")) {
+            String action = normalizedPath.startsWith("/api/rapport-bo-partenaire/envoyer") ? "envoyer_rapport" : "consulter";
+            return checkPermissionAcrossModules(username, apiPath, httpMethod, moduleOverride, permissionOverride, action);
+        }
 
         // Consultation / utilisation des modèles dans le flux réconciliation :
         // permissions du module Réconciliation, pas du module Modèles (sauf override explicite Modèles).

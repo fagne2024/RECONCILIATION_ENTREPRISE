@@ -59,6 +59,7 @@ public final class ApiModuleMapping {
         if (apiPath.startsWith("/api/result8rec")) return "Résultats";
         if (apiPath.startsWith("/api/ecart-bo-summary")) return "Résultats";
         if (apiPath.startsWith("/api/bo-partenaire-controle-interne")) return "Résultats";
+        if (apiPath.startsWith("/api/rapport-bo-partenaire")) return "Résultats";
         if (apiPath.startsWith("/api/report-dashboard")) return "Résultats";
         if (apiPath.startsWith("/api/service-references")) return "Dashboard";
         if (apiPath.startsWith("/api/aide")) return "AIDE";

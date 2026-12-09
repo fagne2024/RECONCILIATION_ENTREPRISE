@@ -254,6 +254,9 @@ public class PermissionGeneratorService {
      * Extrait une action spécifique basée sur des patterns connus
      */
     private String extractSpecificAction(String lowerPath, String lowerMethodName, String defaultAction) {
+        if (lowerPath.contains("rapport-bo-partenaire")) {
+            return lowerPath.contains("/envoyer") || "envoyer".equals(lowerMethodName) ? "envoyer_rapport" : "consulter";
+        }
         if (lowerPath.contains("bo-partenaire-controle-interne")) {
             if (lowerPath.contains("/validate") || "validate".equals(lowerMethodName)) {
                 return "valider_controle_interne";

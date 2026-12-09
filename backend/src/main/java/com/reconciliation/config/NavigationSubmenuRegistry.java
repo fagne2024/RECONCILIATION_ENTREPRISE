@@ -151,8 +151,8 @@ public final class NavigationSubmenuRegistry {
         new SubmenuAccessDefinition(
             "Résultats · Rapport BO vs Partenaire",
             "Résultats",
-            List.of("/api/result8rec"),
-            List.of("/api/result8rec"),
+            List.of("/api/result8rec", "/api/rapport-bo-partenaire"),
+            List.of("/api/result8rec", "/api/rapport-bo-partenaire"),
             "/rapport-reconciliation-bo-partenaire"
         ),
         new SubmenuAccessDefinition(
@@ -318,6 +318,9 @@ public final class NavigationSubmenuRegistry {
         if (normalized.contains("suivi des ecarts j-1")) {
             return ecartBoSummaryFallbackActions();
         }
+        if (normalized.contains("rapport bo vs partenaire")) {
+            return rapportBoPartenaireFallbackActions();
+        }
 
         List<Map<String, Object>> actions = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
@@ -337,6 +340,15 @@ public final class NavigationSubmenuRegistry {
         actions.add(fallbackAction("modifier", "PUT", "/api/ecart-bo-summary/{id}"));
         actions.add(fallbackAction("modifier", "POST", "/api/ecart-bo-summary/batch/status-links/apply"));
         actions.add(fallbackAction("supprimer", "DELETE", "/api/ecart-bo-summary/{id}"));
+        return actions;
+    }
+
+    private static List<Map<String, Object>> rapportBoPartenaireFallbackActions() {
+        List<Map<String, Object>> actions = new ArrayList<>();
+        actions.add(fallbackAction("consulter", "GET", "/api/result8rec"));
+        actions.add(fallbackAction("consulter", "POST", "/api/rapport-bo-partenaire/apercu"));
+        actions.add(fallbackAction("consulter", "POST", "/api/rapport-bo-partenaire/pdf"));
+        actions.add(fallbackAction("envoyer_rapport", "POST", "/api/rapport-bo-partenaire/envoyer"));
         return actions;
     }
 

@@ -190,7 +190,14 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
-        
+
+        <!-- Rendu PDF (A4) du rapport BO vs Partenaire envoyé par e-mail -->
+        <dependency>
+            <groupId>io.github.openhtmltopdf</groupId>
+            <artifactId>openhtmltopdf-pdfbox</artifactId>
+            <version>1.1.22</version>
+        </dependency>
+
         <!-- Caffeine Cache pour le cache en mémoire -->
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>

@@ -251,8 +251,8 @@ export const APP_NAVIGATION_CATALOG: AppNavigationGroup[] = [
         labelKey: 'NAV.rapportBoPartenaire',
         route: '/rapport-reconciliation-bo-partenaire',
         moduleName: 'Résultats',
-        apiPathPrefixes: ['/api/result8rec'],
-        actionPathPrefixes: ['/api/result8rec'],
+        apiPathPrefixes: ['/api/result8rec', '/api/rapport-bo-partenaire'],
+        actionPathPrefixes: ['/api/result8rec', '/api/rapport-bo-partenaire'],
         icon: 'fa-file-contract'
       },
       {

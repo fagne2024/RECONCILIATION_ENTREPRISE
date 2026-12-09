@@ -44,6 +44,12 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
 import { I18nService } from '../../services/i18n/i18n.service';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import {
+  RapportBoPartenaireEnvoi,
+  RapportBoPartenaireLigne,
+  RapportBoPartenaireMailService
+} from '../../services/rapport-bo-partenaire-mail.service';
 
 /** Entrées GET /api/result8rec/{id}/audit-history (même modèle que le rapport réconciliation détaillé). */
 interface Result8RecAuditEntry {
@@ -273,7 +279,9 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     private dashboardService: DashboardService,
     private popupService: PopupService,
     private reportCache: BoPartenaireReportCacheService,
-    private translate: TranslateService
+    private translate: TranslateService,
+    private rapportMailService: RapportBoPartenaireMailService,
+    private sanitizer: DomSanitizer
   ) {}
 
   private t(key: string, params?: any): string {
@@ -324,6 +332,252 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
   ngOnDestroy(): void {
     this.manualFetchSub?.unsubscribe();
     this.subs.unsubscribe();
+    this.apercuSub?.unsubscribe();
+  }
+
+  // ------------------------------------------------------------------ Envoi du rapport (modèle A4)
+
+  private static readonly ACCES_RAPPORT = 'Résultats · Rapport BO vs Partenaire';
+  private static readonly ADRESSE_RE = /^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@,;<>()]+$/;
+
+  envoiOuvert = false;
+  envoiEnCours = false;
+  pdfEnCours = false;
+  apercuChargement = false;
+  apercuHtml: SafeHtml | null = null;
+  apercuErreur: string | null = null;
+  envoiForm = {
+    destinataires: '',
+    copie: '',
+    objet: '',
+    message: '',
+    pointsVigilance: '',
+    actionsConvenues: '',
+    prochaineReconciliation: ''
+  };
+  private apercuSub?: Subscription;
+
+  /** Bouton « Envoyer le rapport » : action « envoyer_rapport » cochée sur le sous-menu (admins : toujours). */
+  get canEnvoyerRapport(): boolean {
+    return this.appState.hasCheckedAction(RapportReconciliationBoPartenaireComponent.ACCES_RAPPORT, 'envoyer_rapport');
+  }
+
+  get lignesRapportEnvoi(): RapportBoPartenaireLigne[] {
+    const lignes: RapportBoPartenaireLigne[] = [];
+    for (const bloc of this.tableDisplayBlocks) {
+      for (const r of bloc.members) {
+        lignes.push({
+          service: r.service,
+          statut: this.libelleStatutFromTraitement(r.traitement),
+          boNombre: r.boNombre,
+          boVolume: r.boVolume,
+          partenaireNombre: r.partenaireNombre,
+          partenaireVolume: r.partenaireVolume,
+          ecartNombre: r.ecartNombre,
+          ecartVolume: r.ecartVolume
+        });
+      }
+    }
+    return lignes;
+  }
+
+  /** Libellé court du périmètre filtré (pays – période – ENV). */
+  get perimetreEnvoi(): string {
+    const pays =
+      this.selectedCountry === RapportReconciliationBoPartenaireComponent.ALL_COUNTRIES
+        ? this.t('RBP.mail.allCountries')
+        : this.selectedCountry || '—';
+    const env = this.selectedEnv === 'ALL' ? this.t('RBP.mail.allEnvs') : this.selectedEnv;
+    const r = this.getNormalizedDateRange();
+    const periode = !r
+      ? '—'
+      : r.start === r.end
+        ? this.formatFrShort(r.start)
+        : `${this.formatFrShort(r.start)} – ${this.formatFrShort(r.end)}`;
+    return `${pays} – ${periode} – ${env}`;
+  }
+
+  async ouvrirEnvoiRapport(): Promise<void> {
+    if (this.lignesRapportEnvoi.length === 0) {
+      await this.popupService.showWarning(this.t('RBP.mail.noRows'));
+      return;
+    }
+    const scope = this.perimetreEnvoi;
+    this.envoiForm = {
+      destinataires: this.envoiForm.destinataires,
+      copie: this.envoiForm.copie,
+      objet: this.t('RBP.mail.defaultSubject', { scope }),
+      message: this.t('RBP.mail.defaultMessage', { scope }),
+      pointsVigilance: (this.commentaire || '').trim(),
+      actionsConvenues: this.envoiForm.actionsConvenues,
+      prochaineReconciliation: this.envoiForm.prochaineReconciliation
+    };
+    this.envoiOuvert = true;
+    this.chargerApercu();
+  }
+
+  fermerEnvoiRapport(): void {
+    if (this.envoiEnCours) {
+      return;
+    }
+    this.envoiOuvert = false;
+    this.apercuSub?.unsubscribe();
+    this.apercuHtml = null;
+    this.apercuErreur = null;
+  }
+
+  chargerApercu(): void {
+    this.apercuSub?.unsubscribe();
+    this.apercuChargement = true;
+    this.apercuErreur = null;
+    this.apercuSub = this.rapportMailService.apercu(this.construirePayloadEnvoi([], [])).subscribe({
+      next: (html) => {
+        this.apercuHtml = this.sanitizer.bypassSecurityTrustHtml(html);
+        this.apercuChargement = false;
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.apercuChargement = false;
+        this.apercuHtml = null;
+        this.apercuErreur = this.t('RBP.mail.previewError', { message: this.messageErreurHttp(err) });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  telechargerPdfRapport(): void {
+    if (this.pdfEnCours) {
+      return;
+    }
+    this.pdfEnCours = true;
+    this.rapportMailService.pdf(this.construirePayloadEnvoi([], [])).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${this.buildExportBaseName()}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.pdfEnCours = false;
+        this.cdr.markForCheck();
+      },
+      error: async (err) => {
+        this.pdfEnCours = false;
+        this.cdr.markForCheck();
+        const message = await this.messageErreurHttpAsync(err);
+        await this.popupService.showError(this.t('RBP.mail.pdfError', { message }));
+      }
+    });
+  }
+
+  async envoyerRapport(): Promise<void> {
+    if (this.envoiEnCours) {
+      return;
+    }
+    const a = RapportReconciliationBoPartenaireComponent.decouperAdresses(this.envoiForm.destinataires);
+    const cc = RapportReconciliationBoPartenaireComponent.decouperAdresses(this.envoiForm.copie);
+    if (a.length === 0) {
+      await this.popupService.showWarning(this.t('RBP.mail.noRecipient'));
+      return;
+    }
+    const invalide = [...a, ...cc].find((x) => !RapportReconciliationBoPartenaireComponent.ADRESSE_RE.test(x));
+    if (invalide) {
+      await this.popupService.showWarning(this.t('RBP.mail.invalidAddress', { address: invalide }));
+      return;
+    }
+    this.envoiEnCours = true;
+    this.cdr.markForCheck();
+    this.rapportMailService.envoyer(this.construirePayloadEnvoi(a, cc)).subscribe({
+      next: async (res) => {
+        this.envoiEnCours = false;
+        this.fermerEnvoiRapport();
+        this.cdr.markForCheck();
+        await this.popupService.showSuccess(
+          this.t('RBP.mail.sent', { count: res?.destinataires ?? a.length + cc.length })
+        );
+      },
+      error: async (err) => {
+        this.envoiEnCours = false;
+        this.cdr.markForCheck();
+        await this.popupService.showError(this.t('RBP.mail.error', { message: this.messageErreurHttp(err) }));
+      }
+    });
+  }
+
+  static decouperAdresses(texte: string): string[] {
+    const vues = new Set<string>();
+    const out: string[] = [];
+    for (const morceau of (texte || '').split(/[,;\s]+/)) {
+      const adresse = morceau.trim();
+      const cle = adresse.toLowerCase();
+      if (adresse && !vues.has(cle)) {
+        vues.add(cle);
+        out.push(adresse);
+      }
+    }
+    return out;
+  }
+
+  private construirePayloadEnvoi(destinataires: string[], copie: string[]): RapportBoPartenaireEnvoi {
+    const r = this.getNormalizedDateRange();
+    return {
+      destinataires,
+      copie,
+      objet: this.envoiForm.objet,
+      message: this.envoiForm.message,
+      pays:
+        this.selectedCountry === RapportReconciliationBoPartenaireComponent.ALL_COUNTRIES
+          ? this.t('RBP.mail.allCountries')
+          : this.selectedCountry,
+      environnement: this.selectedEnv,
+      dateDebut: r?.start ?? '',
+      dateFin: r?.end ?? '',
+      servicesFiltres: [...this.selectedServices],
+      lignes: this.lignesRapportEnvoi,
+      total: {
+        service: 'Total',
+        statut: '',
+        boNombre: this.totalBoNombre,
+        boVolume: this.totalBoVolume,
+        partenaireNombre: this.totalPartNombre,
+        partenaireVolume: this.totalPartVolume,
+        ecartNombre: this.totalEcartNombreAjuste,
+        ecartVolume: this.totalEcartVolumeAjuste
+      },
+      pointsVigilance: this.envoiForm.pointsVigilance,
+      actionsConvenues: this.envoiForm.actionsConvenues,
+      prochaineReconciliation: this.envoiForm.prochaineReconciliation
+    };
+  }
+
+  private messageErreurHttp(err: unknown): string {
+    if (err instanceof HttpErrorResponse) {
+      const e = err.error;
+      if (e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string') {
+        return (e as { message: string }).message;
+      }
+      if (typeof e === 'string' && e.trim()) {
+        return e.trim().slice(0, 300);
+      }
+      return err.statusText || `HTTP ${err.status}`;
+    }
+    return err instanceof Error ? err.message : String(err);
+  }
+
+  /** Erreur d'un appel `responseType: 'blob'` : le corps JSON arrive sous forme de Blob. */
+  private async messageErreurHttpAsync(err: unknown): Promise<string> {
+    if (err instanceof HttpErrorResponse && err.error instanceof Blob) {
+      try {
+        const texte = await err.error.text();
+        const json = JSON.parse(texte) as { message?: string };
+        return json.message || texte;
+      } catch {
+        return err.statusText || `HTTP ${err.status}`;
+      }
+    }
+    return this.messageErreurHttp(err);
   }
 
   get displayUserName(): string {

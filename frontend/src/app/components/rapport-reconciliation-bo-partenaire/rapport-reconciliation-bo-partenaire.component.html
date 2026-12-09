@@ -45,6 +45,16 @@
       >
         <i class="fas fa-file-pdf"></i> {{ (isExportingPdf ? 'RBP.nav.exporting' : 'RBP.nav.exportPdf') | translate }}
       </button>
+      <button
+        *ngIf="canEnvoyerRapport"
+        type="button"
+        class="nav-btn secondary"
+        (click)="ouvrirEnvoiRapport()"
+        [disabled]="loading || !canExportPdf"
+        title="{{ 'RBP.mail.sendTitle' | translate }}"
+      >
+        <i class="fas fa-paper-plane"></i> {{ 'RBP.mail.send' | translate }}
+      </button>
       <button type="button" class="nav-btn secondary" (click)="retourRapport()">
         <i class="fas fa-arrow-left"></i> {{ 'RBP.nav.backToReport' | translate }}
       </button>
@@ -520,5 +530,97 @@
       </footer>
     </div>
   </div>
+  </div>
+  <!-- Envoi du rapport A4 par e-mail (À / Cc), aperçu et PDF générés par le serveur -->
+  <div
+    *ngIf="envoiOuvert"
+    class="rrbp-envoi-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="rrbp-envoi-titre"
+    (keydown.escape)="fermerEnvoiRapport()"
+  >
+    <div class="rrbp-envoi-modal">
+      <div class="rrbp-envoi-accent"></div>
+      <header class="rrbp-envoi-header">
+        <div>
+          <h2 id="rrbp-envoi-titre">{{ 'RBP.mail.modalTitle' | translate }}</h2>
+          <p class="rrbp-envoi-scope">
+            {{ 'RBP.mail.scope' | translate }} : <strong>{{ perimetreEnvoi }}</strong> ·
+            {{ 'RBP.mail.services' | translate: { count: lignesRapportEnvoi.length } }}
+          </p>
+        </div>
+        <button type="button" class="ds-btn ds-btn--ghost ds-btn--icon" (click)="fermerEnvoiRapport()" [attr.aria-label]="'RBP.mail.cancel' | translate">
+          <i class="fas fa-times"></i>
+        </button>
+      </header>
+
+      <div class="rrbp-envoi-body">
+        <form class="rrbp-envoi-form" (ngSubmit)="envoyerRapport()" autocomplete="off">
+          <label class="ds-field">
+            <span class="ds-label">{{ 'RBP.mail.to' | translate }} *</span>
+            <textarea class="ds-textarea" rows="2" name="destinataires" [(ngModel)]="envoiForm.destinataires" placeholder="{{ 'RBP.mail.toPlaceholder' | translate }}"></textarea>
+          </label>
+          <label class="ds-field">
+            <span class="ds-label">{{ 'RBP.mail.cc' | translate }}</span>
+            <textarea class="ds-textarea" rows="2" name="copie" [(ngModel)]="envoiForm.copie" placeholder="{{ 'RBP.mail.ccPlaceholder' | translate }}"></textarea>
+            <span class="ds-hint">{{ 'RBP.mail.addressesHint' | translate }}</span>
+          </label>
+          <label class="ds-field">
+            <span class="ds-label">{{ 'RBP.mail.subject' | translate }}</span>
+            <input class="ds-input" name="objet" maxlength="200" [(ngModel)]="envoiForm.objet" />
+          </label>
+          <label class="ds-field">
+            <span class="ds-label">{{ 'RBP.mail.message' | translate }}</span>
+            <textarea class="ds-textarea" rows="4" name="message" maxlength="5000" [(ngModel)]="envoiForm.message"></textarea>
+          </label>
+          <label class="ds-field">
+            <span class="ds-label">{{ 'RBP.mail.vigilance' | translate }}</span>
+            <textarea class="ds-textarea" rows="3" name="pointsVigilance" maxlength="5000" [(ngModel)]="envoiForm.pointsVigilance"></textarea>
+          </label>
+          <label class="ds-field">
+            <span class="ds-label">{{ 'RBP.mail.actions' | translate }}</span>
+            <textarea class="ds-textarea" rows="2" name="actionsConvenues" maxlength="5000" [(ngModel)]="envoiForm.actionsConvenues"></textarea>
+          </label>
+          <label class="ds-field">
+            <span class="ds-label">{{ 'RBP.mail.next' | translate }}</span>
+            <input class="ds-input" name="prochaineReconciliation" maxlength="5000" [(ngModel)]="envoiForm.prochaineReconciliation" />
+          </label>
+          <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" (click)="chargerApercu()" [disabled]="apercuChargement">
+            <i class="fas" [ngClass]="apercuChargement ? 'fa-spinner fa-spin' : 'fa-sync-alt'"></i>
+            {{ 'RBP.mail.refreshPreview' | translate }}
+          </button>
+        </form>
+
+        <section class="rrbp-envoi-apercu" [attr.aria-label]="'RBP.mail.preview' | translate">
+          <div class="rrbp-envoi-apercu-titre">{{ 'RBP.mail.preview' | translate }}</div>
+          <div *ngIf="apercuChargement" class="rrbp-envoi-apercu-etat">
+            <i class="fas fa-spinner fa-spin"></i> {{ 'RBP.mail.loadingPreview' | translate }}
+          </div>
+          <div *ngIf="!apercuChargement && apercuErreur" class="rrbp-envoi-apercu-etat rrbp-envoi-erreur">{{ apercuErreur }}</div>
+          <iframe
+            *ngIf="!apercuChargement && apercuHtml"
+            class="rrbp-envoi-iframe"
+            sandbox=""
+            [attr.title]="'RBP.mail.preview' | translate"
+            [srcdoc]="apercuHtml"
+          ></iframe>
+        </section>
+      </div>
+
+      <footer class="rrbp-envoi-footer">
+        <button type="button" class="ds-btn ds-btn--secondary" (click)="telechargerPdfRapport()" [disabled]="pdfEnCours">
+          <i class="fas" [ngClass]="pdfEnCours ? 'fa-spinner fa-spin' : 'fa-file-pdf'"></i> {{ 'RBP.mail.downloadPdf' | translate }}
+        </button>
+        <span class="rrbp-envoi-spacer"></span>
+        <button type="button" class="ds-btn ds-btn--ghost" (click)="fermerEnvoiRapport()" [disabled]="envoiEnCours">
+          {{ 'RBP.mail.cancel' | translate }}
+        </button>
+        <button type="button" class="ds-btn ds-btn--primary" (click)="envoyerRapport()" [disabled]="envoiEnCours">
+          <i class="fas" [ngClass]="envoiEnCours ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>
+          {{ (envoiEnCours ? 'RBP.mail.sending' : 'RBP.mail.submit') | translate }}
+        </button>
+      </footer>
+    </div>
   </div>
 </div>

@@ -1,0 +1,56 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+
+/** Ligne du rapport A4 (chiffres affichés à l'écran pour un service). */
+export interface RapportBoPartenaireLigne {
+  service: string;
+  statut: string;
+  boNombre: number;
+  boVolume: number;
+  partenaireNombre: number;
+  partenaireVolume: number;
+  ecartNombre: number;
+  ecartVolume: number;
+}
+
+/**
+ * Données du rapport BO vs Partenaire (modèle A4) : le serveur construit le HTML et le PDF
+ * à partir de ces seules données (aucun HTML n'est envoyé).
+ */
+export interface RapportBoPartenaireEnvoi {
+  destinataires: string[];
+  copie: string[];
+  objet: string;
+  message: string;
+  pays: string;
+  environnement: string;
+  dateDebut: string;
+  dateFin: string;
+  servicesFiltres: string[];
+  lignes: RapportBoPartenaireLigne[];
+  total: RapportBoPartenaireLigne;
+  pointsVigilance: string;
+  actionsConvenues: string;
+  prochaineReconciliation: string;
+}
+
+/** Rapport BO vs Partenaire ↔ `RapportBoPartenaireController` (/api/rapport-bo-partenaire). */
+@Injectable({ providedIn: 'root' })
+export class RapportBoPartenaireMailService {
+  private readonly baseUrl = '/api/rapport-bo-partenaire';
+
+  constructor(private http: HttpClient) {}
+
+  apercu(payload: RapportBoPartenaireEnvoi): Observable<string> {
+    return this.http.post(`${this.baseUrl}/apercu`, payload, { responseType: 'text' });
+  }
+
+  pdf(payload: RapportBoPartenaireEnvoi): Observable<Blob> {
+    return this.http.post(`${this.baseUrl}/pdf`, payload, { responseType: 'blob' });
+  }
+
+  envoyer(payload: RapportBoPartenaireEnvoi): Observable<{ message: string; destinataires: number }> {
+    return this.http.post<{ message: string; destinataires: number }>(`${this.baseUrl}/envoyer`, payload);
+  }
+}

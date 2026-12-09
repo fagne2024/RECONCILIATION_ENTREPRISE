@@ -117,6 +117,53 @@ public class EmailService {
     }
 
     /**
+     * E-mail HTML (avec version texte) et une pièce jointe, à plusieurs destinataires avec copie
+     * (ex. rapport BO vs Partenaire + PDF). Lève une exception si l'e-mail n'a pas pu partir.
+     */
+    public void sendHtmlEmailWithAttachment(
+        List<String> to,
+        List<String> cc,
+        String replyTo,
+        String subject,
+        String html,
+        String plainText,
+        String attachmentName,
+        byte[] attachment,
+        String attachmentContentType
+    ) {
+        if (fromEmail == null || fromEmail.trim().isEmpty()) {
+            String recipients = String.join(", ", to) + (cc.isEmpty() ? "" : " | Cc : " + String.join(", ", cc));
+            printToConsole(recipients, subject, plainText);
+            throw new IllegalStateException(
+                "SMTP non configuré (spring.mail.username vide) : e-mail non envoyé — copie imprimée dans la console du backend.");
+        }
+        try {
+            jakarta.mail.internet.MimeMessage message = mailSender.createMimeMessage();
+            org.springframework.mail.javamail.MimeMessageHelper helper =
+                new org.springframework.mail.javamail.MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(fromEmail);
+            helper.setTo(to.toArray(String[]::new));
+            if (!cc.isEmpty()) {
+                helper.setCc(cc.toArray(String[]::new));
+            }
+            if (replyTo != null && !replyTo.isBlank()) {
+                helper.setReplyTo(replyTo);
+            }
+            helper.setSubject(subject);
+            helper.setText(plainText, html);
+            if (attachment != null && attachment.length > 0) {
+                helper.addAttachment(
+                    attachmentName,
+                    new org.springframework.core.io.ByteArrayResource(attachment),
+                    attachmentContentType);
+            }
+            mailSender.send(message);
+        } catch (jakarta.mail.MessagingException e) {
+            throw new IllegalStateException("Erreur lors de la préparation de l'e-mail : " + e.getMessage(), e);
+        }
+    }
+
+    /**
      * Alerte « volume par client » (nombre de transactions anormal sur un numéro).
      * Lève une exception si l'e-mail n'a pas pu partir (SMTP absent ou en erreur).
      */
