@@ -4,6 +4,7 @@ import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest;
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest.Ligne;
 import com.reconciliation.exception.ControleInterneAccessDeniedException;
+import com.reconciliation.repository.EntrepriseBrandingRepository;
 import com.reconciliation.repository.EntrepriseRepository;
 import com.reconciliation.repository.UserRepository;
 import com.reconciliation.tenant.TenantContext;
@@ -15,11 +16,14 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -61,17 +65,36 @@ public class RapportBoPartenaireMailService {
     private final EmailService emailService;
     private final PermissionCheckService permissionCheckService;
     private final EntrepriseRepository entrepriseRepository;
+    private final EntrepriseBrandingRepository brandingRepository;
     private final UserRepository userRepository;
+
+    /** Logo de l'application (icône « flèches circulaires » de ReconciliApp), lu une fois. */
+    private volatile Image logoApplication;
+
+    /** Image intégrée au rapport (data URL pour l'aperçu / le PDF, pièce inline « cid: » pour le mail). */
+    record Image(byte[] donnees, String type) {
+        String dataUrl() {
+            return "data:" + type + ";base64," + Base64.getEncoder().encodeToString(donnees);
+        }
+    }
+
+    static final String CID_LOGO_APP = "logo-reconciliapp";
+    static final String CID_LOGO_ENTREPRISE = "logo-entreprise";
+    /** Formats lus par openhtmltopdf et affichés par tous les clients mail (pas de SVG / WebP). */
+    private static final Set<String> TYPES_IMAGE = Set.of("image/png", "image/jpeg", "image/jpg", "image/gif");
+    private static final int MAX_LOGO_OCTETS = 2 * 1024 * 1024;
 
     public RapportBoPartenaireMailService(
         EmailService emailService,
         PermissionCheckService permissionCheckService,
         EntrepriseRepository entrepriseRepository,
+        EntrepriseBrandingRepository brandingRepository,
         UserRepository userRepository
     ) {
         this.emailService = emailService;
         this.permissionCheckService = permissionCheckService;
         this.entrepriseRepository = entrepriseRepository;
+        this.brandingRepository = brandingRepository;
         this.userRepository = userRepository;
     }
 
@@ -112,15 +135,24 @@ public class RapportBoPartenaireMailService {
             objet = "Rapport de réconciliation – " + perimetre(req);
         }
 
-        String html = construireHtml(req, username, true);
-        byte[] pdf = rendrePdf(construireHtml(req, username, false));
+        Image logoEntreprise = logoEntreprise();
+        String html = construireHtml(req, username, true, logoEntreprise);
+        byte[] pdf = rendrePdf(construireHtml(req, username, false, logoEntreprise));
+        List<EmailService.ImageIntegree> images = new ArrayList<>();
+        Image logoApp = logoApplication();
+        if (logoApp != null) {
+            images.add(new EmailService.ImageIntegree(CID_LOGO_APP, logoApp.donnees(), logoApp.type()));
+        }
+        if (logoEntreprise != null) {
+            images.add(new EmailService.ImageIntegree(CID_LOGO_ENTREPRISE, logoEntreprise.donnees(), logoEntreprise.type()));
+        }
         String replyTo = userRepository.findByUsername(username)
             .map(u -> u.getEmail())
             .filter(e -> e != null && !e.isBlank())
             .orElse(null);
 
         emailService.sendHtmlEmailWithAttachment(
-            a, cc, replyTo, objet, html, texteBrut(req), nomFichierPdf(req), pdf, "application/pdf");
+            a, cc, replyTo, objet, html, texteBrut(req), images, nomFichierPdf(req), pdf, "application/pdf");
         log.info("Rapport BO vs Partenaire envoyé par {} ({}) : À={} Cc={}", username, reference(req), a, cc);
         return a.size() + cc.size();
     }
@@ -180,6 +212,18 @@ public class RapportBoPartenaireMailService {
     // ------------------------------------------------------------------ rendu
 
     String construireHtml(RapportBoPartenaireEnvoiRequest req, String username, boolean pourMail) {
+        return construireHtml(req, username, pourMail, logoEntreprise());
+    }
+
+    /**
+     * @param pourMail corps du mail (images en « cid: », message d'introduction) ; sinon aperçu / PDF
+     *                 (images en data URL).
+     */
+    String construireHtml(RapportBoPartenaireEnvoiRequest req, String username, boolean pourMail, Image logoEntreprise) {
+        Image logoApp = logoApplication();
+        String srcLogoApp = logoApp == null ? null : (pourMail ? "cid:" + CID_LOGO_APP : logoApp.dataUrl());
+        String srcLogoEntreprise = logoEntreprise == null ? null
+            : (pourMail ? "cid:" + CID_LOGO_ENTREPRISE : logoEntreprise.dataUrl());
         List<Ligne> lignes = req.getLignes();
         Ligne total = req.getTotal() != null ? req.getTotal() : somme(lignes);
         String entreprise = nomEntreprise();
@@ -217,9 +261,12 @@ public class RapportBoPartenaireMailService {
         // En-tête
         h.append("<div style=\"border-top:5px solid ").append(ACCENT_2).append(";padding-top:18px;\">")
             .append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;\"><tr>")
-            .append("<td style=\"width:30px;height:30px;background:").append(ACCENT)
-            .append(";color:#ffffff;font-weight:bold;text-align:center;vertical-align:middle;font-size:14px;\">R</td>")
-            .append("<td style=\"padding-left:9px;color:").append(ACCENT).append(";font-weight:bold;font-size:15px;\">ReconciliApp</td>")
+            .append("<td style=\"width:32px;height:32px;vertical-align:middle;\">")
+            .append(srcLogoApp != null
+                ? "<img src=\"" + srcLogoApp + "\" width=\"32\" height=\"32\" alt=\"ReconciliApp\" style=\"display:block;width:32px;height:32px;border:0;\"/>"
+                : "")
+            .append("</td>")
+            .append("<td style=\"padding-left:9px;color:").append(ACCENT).append(";font-weight:bold;font-size:15px;vertical-align:middle;\">ReconciliApp</td>")
             .append("</tr></table>")
             .append("<h1 style=\"font-size:26px;font-weight:600;margin:14px 0 2px;color:").append(INK).append(";\">Rapport de réconciliation</h1>")
             .append("<div style=\"color:").append(MUTED).append(";font-size:14px;margin-bottom:12px;\">Comparatif des transactions : back-office et partenaire</div>")
@@ -293,22 +340,42 @@ public class RapportBoPartenaireMailService {
         h.append("<p style=\"font-size:11px;color:").append(MUTED).append(";margin:6px 0 0;\">Taux d'écart global : ")
             .append(esc(tauxEcart(total))).append(". Montants exprimés dans la devise de référence de la période.</p>");
 
-        // 3. Points de vigilance (nouvelle page à l'impression)
-        titre(h, "3. Points de vigilance", true);
-        paragrapheOuDefaut(h, req.getPointsVigilance(), "Aucun point de vigilance signalé.");
+        // Sections facultatives : affichées seulement si renseignées à l'envoi (numérotation continue).
+        int numero = 3;
+        boolean saut = true; // la première section facultative ouvre une nouvelle page à l'impression
+        if (renseigne(req.getPointsVigilance())) {
+            titre(h, numero++ + ". Points de vigilance", saut);
+            saut = false;
+            paragraphe(h, req.getPointsVigilance());
+        }
+        boolean actions = renseigne(req.getActionsConvenues());
+        boolean prochaine = renseigne(req.getProchaineReconciliation());
+        if (actions || prochaine) {
+            titre(h, numero + ". Suivi et validation", saut);
+            if (actions) {
+                h.append("<h3 style=\"font-size:14px;font-weight:600;margin:12px 0 4px;\">Actions convenues</h3>");
+                paragraphe(h, req.getActionsConvenues());
+            }
+            if (prochaine) {
+                h.append("<h3 style=\"font-size:14px;font-weight:600;margin:12px 0 4px;\">Prochaine réconciliation</h3>");
+                paragraphe(h, req.getProchaineReconciliation());
+            }
+        }
 
-        // 4. Suivi et validation
-        titre(h, "4. Suivi et validation", false);
-        h.append("<h3 style=\"font-size:14px;font-weight:600;margin:12px 0 4px;\">Actions convenues</h3>");
-        paragrapheOuDefaut(h, req.getActionsConvenues(), "Aucune action à ce stade.");
-        h.append("<h3 style=\"font-size:14px;font-weight:600;margin:12px 0 4px;\">Prochaine réconciliation</h3>");
-        paragrapheOuDefaut(h, req.getProchaineReconciliation(), "À définir.");
-
-        h.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:26px;border-collapse:collapse;\"><tr>");
-        for (String partie : new String[] {"Pour " + entreprise, "Pour le partenaire"}) {
-            h.append("<td width=\"50%\" style=\"vertical-align:top;padding-right:12px;\"><div style=\"border-top:1px solid ")
-                .append(LINE).append(";padding-top:7px;font-size:12px;color:").append(MUTED).append(";height:64px;\">")
-                .append(esc(partie)).append("<br/><br/><span style=\"color:#9aa5ab;font-style:italic;\">Nom, fonction, date et signature</span></div></td>");
+        // Bas de page : signatures, avec le logo de l'entreprise connectée au-dessus de « Pour <entreprise> ».
+        h.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:18px;border-collapse:collapse;page-break-inside:avoid;\"><tr>");
+        for (int i = 0; i < 2; i++) {
+            String partie = i == 0 ? "Pour " + entreprise : "Pour le partenaire";
+            h.append("<td width=\"50%\" style=\"vertical-align:bottom;padding-right:12px;\">");
+            h.append("<div style=\"height:46px;\">");
+            if (i == 0 && srcLogoEntreprise != null) {
+                h.append("<img src=\"").append(srcLogoEntreprise).append("\" height=\"42\" alt=\"").append(esc(entreprise))
+                    .append("\" style=\"display:block;height:42px;width:auto;max-width:200px;border:0;\"/>");
+            }
+            h.append("</div>");
+            h.append("<div style=\"border-top:1px solid ").append(LINE).append(";padding-top:7px;font-size:12px;color:").append(MUTED)
+                .append(";height:46px;\">").append(esc(partie))
+                .append("<br/><span style=\"color:#9aa5ab;font-style:italic;\">Nom, fonction, date et signature</span></div></td>");
         }
         h.append("</tr></table>");
 
@@ -359,11 +426,73 @@ public class RapportBoPartenaireMailService {
         h.append("</tr>");
     }
 
-    private void paragrapheOuDefaut(StringBuilder h, String texte, String defaut) {
-        if (texte == null || texte.isBlank()) {
-            h.append("<p style=\"margin:0 0 8px;color:").append(MUTED).append(";font-style:italic;\">").append(esc(defaut)).append("</p>");
-        } else {
-            h.append("<p style=\"margin:0 0 8px;\">").append(multiligne(texte)).append("</p>");
+    private static boolean renseigne(String texte) {
+        return texte != null && !texte.isBlank();
+    }
+
+    private void paragraphe(StringBuilder h, String texte) {
+        h.append("<p style=\"margin:0 0 8px;\">").append(multiligne(texte)).append("</p>");
+    }
+
+    // ------------------------------------------------------------------ logos
+
+    Image logoApplication() {
+        Image logo = logoApplication;
+        if (logo == null) {
+            try (InputStream in = getClass().getResourceAsStream("/rapport/logo-reconciliapp.png")) {
+                if (in != null) {
+                    logo = new Image(in.readAllBytes(), "image/png");
+                    logoApplication = logo;
+                }
+            } catch (IOException e) {
+                log.warn("Logo ReconciliApp illisible : {}", e.getMessage());
+            }
+        }
+        return logo;
+    }
+
+    /** Logo de l'entreprise connectée (Configuration › Logo), s'il est dans un format affichable. */
+    Image logoEntreprise() {
+        try {
+            Long id = TenantContext.get();
+            if (id == null || id <= 0) {
+                return null;
+            }
+            return brandingRepository.findById(id)
+                .map(b -> decoderDataUrl(b.getLogoData()))
+                .orElse(null);
+        } catch (Exception e) {
+            log.debug("Logo d'entreprise indisponible : {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** « data:image/png;base64,… » → image ; null si absent, non base64, trop gros ou format non pris en charge. */
+    static Image decoderDataUrl(String dataUrl) {
+        if (dataUrl == null) {
+            return null;
+        }
+        String v = dataUrl.trim();
+        int virgule = v.indexOf(',');
+        if (!v.regionMatches(true, 0, "data:", 0, 5) || virgule < 0) {
+            return null;
+        }
+        String entete = v.substring(5, virgule).toLowerCase(Locale.ROOT);
+        if (!entete.endsWith(";base64")) {
+            return null;
+        }
+        String type = entete.substring(0, entete.length() - ";base64".length()).trim();
+        if (!TYPES_IMAGE.contains(type)) {
+            return null;
+        }
+        try {
+            byte[] octets = Base64.getMimeDecoder().decode(v.substring(virgule + 1));
+            if (octets.length == 0 || octets.length > MAX_LOGO_OCTETS) {
+                return null;
+            }
+            return new Image(octets, "image/jpg".equals(type) ? "image/jpeg" : type);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 

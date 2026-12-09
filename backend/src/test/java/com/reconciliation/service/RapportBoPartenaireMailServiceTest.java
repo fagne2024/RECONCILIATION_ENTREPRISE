@@ -3,11 +3,15 @@ package com.reconciliation.service;
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest;
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest.Ligne;
 import com.reconciliation.exception.ControleInterneAccessDeniedException;
+import com.reconciliation.entity.EntrepriseBrandingEntity;
+import com.reconciliation.repository.EntrepriseBrandingRepository;
 import com.reconciliation.repository.EntrepriseRepository;
+import com.reconciliation.tenant.TenantContext;
 import com.reconciliation.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,9 +31,14 @@ class RapportBoPartenaireMailServiceTest {
     private final EmailService emailService = mock(EmailService.class);
     private final PermissionCheckService permissions = mock(PermissionCheckService.class);
     private final EntrepriseRepository entreprises = mock(EntrepriseRepository.class);
+    private final EntrepriseBrandingRepository branding = mock(EntrepriseBrandingRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final RapportBoPartenaireMailService service =
-        new RapportBoPartenaireMailService(emailService, permissions, entreprises, users);
+        new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users);
+
+    /** PNG 1×1 transparent. */
+    private static final String PNG_1X1 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
     private static Ligne ligne(String service, double bo, double boVol, double part, double partVol, double ecN, double ecV) {
         Ligne l = new Ligne();
@@ -74,6 +83,49 @@ class RapportBoPartenaireMailServiceTest {
     }
 
     @Test
+    void sectionsVidesNonAffichees() {
+        RapportBoPartenaireEnvoiRequest r = requete();
+        r.setPointsVigilance("  ");
+        String html = service.construireHtml(r, "agent", false);
+        assertThat(html).doesNotContain("Points de vigilance").doesNotContain("Suivi et validation");
+        assertThat(html).contains("Pour le partenaire");
+
+        r.setProchaineReconciliation("15/12/2026");
+        html = service.construireHtml(r, "agent", false);
+        // Points de vigilance absents : « Suivi et validation » prend le numéro 3.
+        assertThat(html).contains("3. Suivi et validation").contains("Prochaine réconciliation")
+            .doesNotContain("Actions convenues");
+    }
+
+    @Test
+    void logosApplicationEtEntreprise() {
+        EntrepriseBrandingEntity b = new EntrepriseBrandingEntity();
+        b.setEntrepriseId(7L);
+        b.setLogoData("data:image/png;base64," + PNG_1X1);
+        when(branding.findById(7L)).thenReturn(Optional.of(b));
+        TenantContext.runAs(7L, () -> {
+            String apercu = service.construireHtml(requete(), "agent", false);
+            assertThat(apercu).contains("alt=\"ReconciliApp\"").contains("data:image/png;base64," + PNG_1X1);
+            String mail = service.construireHtml(requete(), "agent", true);
+            assertThat(mail).contains("src=\"cid:logo-reconciliapp\"").contains("src=\"cid:logo-entreprise\"");
+        });
+        // Sans logo d'entreprise : pas d'image en bas de page.
+        assertThat(service.construireHtml(requete(), "agent", false)).doesNotContain("cid:logo-entreprise")
+            .doesNotContain(PNG_1X1);
+    }
+
+    @Test
+    void logoEntrepriseDecode() {
+        assertThat(RapportBoPartenaireMailService.decoderDataUrl("data:image/png;base64," + PNG_1X1).type()).isEqualTo("image/png");
+        assertThat(RapportBoPartenaireMailService.decoderDataUrl("data:image/jpg;base64," + PNG_1X1).type()).isEqualTo("image/jpeg");
+        assertThat(RapportBoPartenaireMailService.decoderDataUrl("data:image/svg+xml;base64,"
+            + Base64.getEncoder().encodeToString("<svg/>".getBytes(StandardCharsets.UTF_8)))).isNull();
+        assertThat(RapportBoPartenaireMailService.decoderDataUrl("https://exemple.com/logo.png")).isNull();
+        assertThat(RapportBoPartenaireMailService.decoderDataUrl("data:image/png;base64,@@@")).isNull();
+        assertThat(RapportBoPartenaireMailService.decoderDataUrl(null)).isNull();
+    }
+
+    @Test
     void formatsFrancais() {
         assertThat(RapportBoPartenaireMailService.nombre(7_858_553)).isEqualTo("7 858 553");
         assertThat(RapportBoPartenaireMailService.nombre(1234.5)).isEqualTo("1 234,50");
@@ -104,7 +156,7 @@ class RapportBoPartenaireMailServiceTest {
         assertThatThrownBy(() -> service.envoyer(requete(), "agent"))
             .isInstanceOf(ControleInterneAccessDeniedException.class);
         verify(emailService, never()).sendHtmlEmailWithAttachment(
-            anyList(), anyList(), any(), anyString(), anyString(), anyString(), anyString(), any(), anyString());
+            anyList(), anyList(), any(), anyString(), anyString(), anyString(), anyList(), anyString(), any(), anyString());
     }
 
     @Test
@@ -120,6 +172,7 @@ class RapportBoPartenaireMailServiceTest {
             eq(null),
             eq("Rapport Bcc: pirate@exemple.com"),
             anyString(), anyString(),
+            anyList(),
             eq("RBP-SENEGAL-20261208-BET.pdf"),
             any(), eq("application/pdf"));
     }

@@ -116,9 +116,13 @@ public class EmailService {
         mailSender.send(message);
     }
 
+    /** Image affichée dans le corps HTML via {@code <img src="cid:contentId">} (logos). */
+    public record ImageIntegree(String contentId, byte[] data, String contentType) {}
+
     /**
-     * E-mail HTML (avec version texte) et une pièce jointe, à plusieurs destinataires avec copie
-     * (ex. rapport BO vs Partenaire + PDF). Lève une exception si l'e-mail n'a pas pu partir.
+     * E-mail HTML (avec version texte), images intégrées et une pièce jointe, à plusieurs
+     * destinataires avec copie (ex. rapport BO vs Partenaire + PDF). Lève une exception si
+     * l'e-mail n'a pas pu partir.
      */
     public void sendHtmlEmailWithAttachment(
         List<String> to,
@@ -127,6 +131,7 @@ public class EmailService {
         String subject,
         String html,
         String plainText,
+        List<ImageIntegree> inlineImages,
         String attachmentName,
         byte[] attachment,
         String attachmentContentType
@@ -151,6 +156,14 @@ public class EmailService {
             }
             helper.setSubject(subject);
             helper.setText(plainText, html);
+            if (inlineImages != null) {
+                for (ImageIntegree image : inlineImages) {
+                    helper.addInline(
+                        image.contentId(),
+                        new org.springframework.core.io.ByteArrayResource(image.data()),
+                        image.contentType());
+                }
+            }
             if (attachment != null && attachment.length > 0) {
                 helper.addAttachment(
                     attachmentName,
