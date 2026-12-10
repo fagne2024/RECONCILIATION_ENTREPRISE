@@ -15220,14 +15220,11 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        const currentTraitement = this.releveData.traitement || 'Niveau Support';
         if (this.isReleveCdoClosed()) {
-            // Déterminer le niveau suivant avant la validation
-            const paysCode = this.releveData.country || 'GNL';
-            const nextTraitement = this.getNextTraitement(paysCode, currentTraitement) || 'Niveau GROUP';
             await this.closeReleveAtGroupLevel();
-            // Afficher le niveau CIBLE (après validation)
-            await this.sendReleveValidationEmailNotification(nextTraitement, false);
+            if (this.isReleveFullyClosed()) {
+                await this.sendReleveValidationEmailNotification('Terminé', false);
+            }
             return;
         }
 
@@ -15248,7 +15245,7 @@ reportData: ReconciliationReportData[] = [];
         }
 
         const paysCode = this.releveData.country || 'GNL';
-        const currentTraitement = this.releveData.traitement || 'Niveau Support';
+        const currentTraitement = this.getReleveScopeTraitement();
 
         // Vérifier qu'un profil est configuré pour le niveau suivant
         const nextNiveau = this.niveauxValidationConfig.findNextNiveau(paysCode, currentTraitement);
@@ -15324,7 +15321,8 @@ reportData: ReconciliationReportData[] = [];
     }
 
     /**
-     * Clôture au niveau GROUP : passe le traitement au niveau suivant configuré.
+     * Clôture d'un relevé resté au Niveau GROUP : contrôle des droits sur le niveau suivant
+     * configuré, puis passage des lignes à « Terminé ».
      */
     private async closeReleveAtGroupLevel(): Promise<void> {
         if (!this.releveData) {
@@ -15332,7 +15330,7 @@ reportData: ReconciliationReportData[] = [];
         }
 
         const paysCode = this.releveData.country || 'GNL';
-        const currentTraitement = this.releveData.traitement || 'Niveau Support';
+        const currentTraitement = this.getReleveScopeTraitement();
 
         // Vérifier qu'un profil est configuré pour le niveau suivant
         const nextNiveau = this.niveauxValidationConfig.findNextNiveau(paysCode, currentTraitement);
@@ -15383,7 +15381,26 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        await this.applyReleveTraitementToScope(unlockedLines, nextTraitement, this.translateKey('RPT.releve.closeGroupDone'));
+        await this.applyReleveTraitementToScope(unlockedLines, 'Terminé', this.translateKey('RPT.releve.closeGroupDone'));
+    }
+
+    /**
+     * Traitement actuel du relevé, lu sur les lignes OK non verrouillées du périmètre (le moins
+     * avancé si elles diffèrent) : releveData n'est qu'un instantané de la ligne ouverte.
+     */
+    private getReleveScopeTraitement(): string {
+        const data = this.releveData;
+        const fallback = data?.traitement || 'Niveau Support';
+        if (!data) {
+            return fallback;
+        }
+        const lignes = this.reportData.filter(l => l.status === 'OK' && this.isSameReleveScope(l, data) && !this.isRowLocked(l));
+        const valeurs = lignes.map(l => this.normalizeTraitementValue(l.traitement)).filter(v => !!v);
+        if (valeurs.length === 0) {
+            return fallback;
+        }
+        const rang = (v: string) => (v === 'Terminé' ? 3 : v === this.traitementNiveauGroup ? 2 : v === this.defaultOkTraitement ? 1 : 0);
+        return valeurs.reduce((min, v) => (rang(v) < rang(min) ? v : min));
     }
 
     private async applyReleveTraitementToScope(
@@ -15428,6 +15445,9 @@ reportData: ReconciliationReportData[] = [];
             }
 
             this.isReleveValidated = this.isReleveCdoClosed();
+            if (successCount > 0 && this.releveData) {
+                this.releveData = { ...this.releveData, traitement: targetTraitement };
+            }
 
             if (successCount > 0) {
                 this.notifyResult8RecUpdated();
