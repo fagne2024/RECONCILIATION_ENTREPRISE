@@ -389,9 +389,11 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
   }
 
   /**
-   * Détail par opérateur de jeu (client = code agence) : une ligne par client et service, nombre et
-   * volume des lignes OK du rapport sur le périmètre filtré (services affichés), hors ligne
-   * Multiagence ; les saisies du relevé manuel, sans agence, n'y figurent pas.
+   * Détail par opérateur de jeu (client = code agence) : une ligne par client et service, avec la
+   * même comparaison que le détail par service, calculée comme si le filtre Client ne retenait que
+   * ce client : BO = lignes OK du rapport (hors Multiagence) ; Partenaire = BO + J+1 BO + J-1 BO
+   * de l'agence, relevé par relevé (jour, ENV, pays) ; les saisies du relevé, sans agence, n'y
+   * figurent pas. `nombre` / `volume` = côté BO (compatibilité).
    */
   get lignesClientsEnvoi(): RapportBoPartenaireLigneClient[] {
     const range = this.getNormalizedDateRange();
@@ -399,7 +401,8 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       return [];
     }
     const services = this.serviceRows.map((r) => r.service);
-    const parCle = new Map<string, RapportBoPartenaireLigneClient>();
+    type Releve = { date: string; env: string; country: string; nombre: number; volume: number };
+    const parCle = new Map<string, { client: string; service: string; releves: Map<string, Releve> }>();
     for (const l of this.lastFilteredRows) {
       const client = (l.agency || '').trim();
       if (
@@ -412,13 +415,49 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
         continue;
       }
       const service = (l.service || '').trim();
-      const cle = `${client.toUpperCase()}${service.toUpperCase()}`;
-      const ligne = parCle.get(cle) || { client, service, nombre: 0, volume: 0 };
-      ligne.nombre += l.totalTransactions || 0;
-      ligne.volume += l.totalVolume || 0;
-      parCle.set(cle, ligne);
+      const cle = `${client.toUpperCase()}\u001e${service.toUpperCase()}`;
+      const groupe = parCle.get(cle) || { client, service, releves: new Map<string, Releve>() };
+      const date = releveYmd(l.date);
+      const env = normalizeReconciliationReportEnv(l.env);
+      const country = (l.country || '').trim();
+      const cleReleve = `${date}|${env.toUpperCase()}|${country.toUpperCase()}`;
+      const r = groupe.releves.get(cleReleve) || { date, env, country, nombre: 0, volume: 0 };
+      r.nombre += l.totalTransactions || 0;
+      r.volume += l.totalVolume || 0;
+      groupe.releves.set(cleReleve, r);
+      parCle.set(cle, groupe);
     }
-    return Array.from(parCle.values()).sort(
+    const lignes: RapportBoPartenaireLigneClient[] = [];
+    for (const g of parCle.values()) {
+      const ecarts = this.ecartAll.filter((e) => this.strEqual(g.client, e.agence));
+      let boN = 0, boV = 0, partN = 0, partV = 0, jp1N = 0, jp1V = 0, jm1N = 0, jm1V = 0;
+      for (const r of g.releves.values()) {
+        const scope = { date: r.date, service: g.service, country: r.country, env: r.env };
+        const jp1 = releveSommeEcarts(releveEcartsBoJp1(ecarts, scope));
+        const jm1 = releveSommeEcarts(releveEcartsBoJm1(ecarts, scope));
+        boN += r.nombre;
+        boV += r.volume;
+        partN += r.nombre + jp1.nombre + jm1.nombre;
+        partV += r.volume + jp1.volume + jm1.volume;
+        jp1N += jp1.nombre;
+        jp1V += jp1.volume;
+        jm1N += jm1.nombre;
+        jm1V += jm1.volume;
+      }
+      lignes.push({
+        client: g.client,
+        service: g.service,
+        nombre: boN,
+        volume: boV,
+        boNombre: boN,
+        boVolume: boV,
+        partenaireNombre: partN,
+        partenaireVolume: partV,
+        ecartNombre: boN - partN + jp1N + jm1N,
+        ecartVolume: boV - partV + jp1V + jm1V
+      });
+    }
+    return lignes.sort(
       (a, b) => a.client.localeCompare(b.client, 'fr') || a.service.localeCompare(b.service, 'fr')
     );
   }

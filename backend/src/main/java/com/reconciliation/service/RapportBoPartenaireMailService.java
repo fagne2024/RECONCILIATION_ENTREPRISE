@@ -8,6 +8,7 @@ import com.reconciliation.exception.ControleInterneAccessDeniedException;
 import com.reconciliation.repository.EntrepriseBrandingRepository;
 import com.reconciliation.repository.EntrepriseRepository;
 import com.reconciliation.repository.UserRepository;
+import com.reconciliation.service.PartenaireRapportService.PartenaireRapport;
 import com.reconciliation.tenant.TenantContext;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
@@ -15,6 +16,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -29,6 +34,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import javax.imageio.ImageIO;
 
 /**
  * Rapport BO vs Partenaire au format du modèle A4 « Rapport de réconciliation » : aperçu HTML,
@@ -63,18 +69,21 @@ public class RapportBoPartenaireMailService {
     private static final String OK = "#3f7d6a";
     private static final String KO = "#b5473a";
     private static final String FONT = "'Segoe UI','Helvetica Neue',Arial,sans-serif";
+    /** Séparateur vertical entre les blocs Back-office / Partenaire / Écart des tableaux comparatifs. */
+    private static final String SEP = "border-left:2px solid " + ACCENT_2 + ";";
 
     private final EmailService emailService;
     private final PermissionCheckService permissionCheckService;
     private final EntrepriseRepository entrepriseRepository;
     private final EntrepriseBrandingRepository brandingRepository;
     private final UserRepository userRepository;
+    private final PartenaireRapportService partenaireRapportService;
 
     /** Logo de l'application (icône « flèches circulaires » de ReconciliApp), lu une fois. */
     private volatile Image logoApplication;
 
     /** Image intégrée au rapport (data URL pour l'aperçu / le PDF, pièce inline « cid: » pour le mail). */
-    record Image(byte[] donnees, String type) {
+    public record Image(byte[] donnees, String type) {
         String dataUrl() {
             return "data:" + type + ";base64," + Base64.getEncoder().encodeToString(donnees);
         }
@@ -82,22 +91,31 @@ public class RapportBoPartenaireMailService {
 
     static final String CID_LOGO_APP = "logo-reconciliapp";
     static final String CID_LOGO_ENTREPRISE = "logo-entreprise";
+    static final String CID_LOGO_PARTENAIRE = "logo-partenaire-";
+    /** Logos de partenaires affichés au plus dans le bloc de signature. */
+    private static final int MAX_LOGOS_PARTENAIRES = 6;
     /** Formats lus par openhtmltopdf et affichés par tous les clients mail (pas de SVG / WebP). */
     private static final Set<String> TYPES_IMAGE = Set.of("image/png", "image/jpeg", "image/jpg", "image/gif");
     private static final int MAX_LOGO_OCTETS = 2 * 1024 * 1024;
+    /** Image source acceptée avant conversion en PNG (BMP, TIFF…). */
+    private static final int MAX_LOGO_SOURCE_OCTETS = 20 * 1024 * 1024;
+    /** Plus grand côté d'un logo converti. */
+    private static final int COTE_MAX_LOGO = 800;
 
     public RapportBoPartenaireMailService(
         EmailService emailService,
         PermissionCheckService permissionCheckService,
         EntrepriseRepository entrepriseRepository,
         EntrepriseBrandingRepository brandingRepository,
-        UserRepository userRepository
+        UserRepository userRepository,
+        PartenaireRapportService partenaireRapportService
     ) {
         this.emailService = emailService;
         this.permissionCheckService = permissionCheckService;
         this.entrepriseRepository = entrepriseRepository;
         this.brandingRepository = brandingRepository;
         this.userRepository = userRepository;
+        this.partenaireRapportService = partenaireRapportService;
     }
 
     /** Aperçu (page HTML complète, identique au corps du mail sans message d'introduction). */
@@ -151,8 +169,9 @@ public class RapportBoPartenaireMailService {
         }
 
         Image logoEntreprise = logoEntreprise();
-        String html = construireHtml(req, emetteur, true, logoEntreprise);
-        byte[] pdf = rendrePdf(construireHtml(req, emetteur, false, logoEntreprise));
+        List<PartenaireRapport> partenaires = partenaires(req);
+        String html = construireHtml(req, emetteur, true, logoEntreprise, partenaires);
+        byte[] pdf = rendrePdf(construireHtml(req, emetteur, false, logoEntreprise, partenaires));
         List<EmailService.ImageIntegree> images = new ArrayList<>();
         Image logoApp = logoApplication();
         if (logoApp != null) {
@@ -160,6 +179,13 @@ public class RapportBoPartenaireMailService {
         }
         if (logoEntreprise != null) {
             images.add(new EmailService.ImageIntegree(CID_LOGO_ENTREPRISE, logoEntreprise.donnees(), logoEntreprise.type()));
+        }
+        int n = 0;
+        for (PartenaireRapport partenaire : partenaires) {
+            if (partenaire.logo() != null && n < MAX_LOGOS_PARTENAIRES) {
+                images.add(new EmailService.ImageIntegree(CID_LOGO_PARTENAIRE + n, partenaire.logo().donnees(), partenaire.logo().type()));
+                n++;
+            }
         }
         emailService.sendHtmlEmailWithAttachment(
             a, cc, replyTo, objet, html, texteBrut(req), images, nomFichierPdf(req), pdf, "application/pdf");
@@ -224,14 +250,15 @@ public class RapportBoPartenaireMailService {
     // ------------------------------------------------------------------ rendu
 
     String construireHtml(RapportBoPartenaireEnvoiRequest req, String username, boolean pourMail) {
-        return construireHtml(req, username, pourMail, logoEntreprise());
+        return construireHtml(req, username, pourMail, logoEntreprise(), partenaires(req));
     }
 
     /**
      * @param pourMail corps du mail (images en « cid: », message d'introduction) ; sinon aperçu / PDF
      *                 (images en data URL).
      */
-    String construireHtml(RapportBoPartenaireEnvoiRequest req, String username, boolean pourMail, Image logoEntreprise) {
+    String construireHtml(RapportBoPartenaireEnvoiRequest req, String username, boolean pourMail, Image logoEntreprise,
+                          List<PartenaireRapport> partenaires) {
         Image logoApp = logoApplication();
         String srcLogoApp = logoApp == null ? null : (pourMail ? "cid:" + CID_LOGO_APP : logoApp.dataUrl());
         String srcLogoEntreprise = logoEntreprise == null ? null
@@ -270,15 +297,23 @@ public class RapportBoPartenaireMailService {
             h.append("<div style=\"margin:0 0 18px;font-size:13px;\">").append(multiligne(req.getMessage())).append("</div>");
         }
 
-        // En-tête
+        // En-tête : ReconciliApp à gauche, l'entreprise (nom + logo) en face, à droite.
         h.append("<div style=\"border-top:5px solid ").append(ACCENT_2).append(";padding-top:18px;\">")
-            .append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;\"><tr>")
+            .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;\"><tr>")
             .append("<td style=\"width:32px;height:32px;vertical-align:middle;\">")
             .append(srcLogoApp != null
                 ? "<img src=\"" + srcLogoApp + "\" width=\"32\" height=\"32\" alt=\"ReconciliApp\" style=\"display:block;width:32px;height:32px;border:0;\"/>"
                 : "")
             .append("</td>")
-            .append("<td style=\"padding-left:9px;color:").append(ACCENT).append(";font-weight:bold;font-size:15px;vertical-align:middle;\">ReconciliApp</td>")
+            .append("<td style=\"padding-left:9px;color:").append(ACCENT).append(";font-weight:bold;font-size:15px;vertical-align:middle;white-space:nowrap;\">ReconciliApp</td>")
+            .append("<td align=\"right\" style=\"text-align:right;vertical-align:middle;padding-left:12px;color:").append(INK)
+            .append(";font-weight:bold;font-size:15px;\">").append(esc(entreprise)).append("</td>")
+            .append("<td align=\"right\" style=\"width:1px;vertical-align:middle;padding-left:").append(srcLogoEntreprise != null ? "10" : "0").append("px;\">")
+            .append(srcLogoEntreprise != null
+                ? "<img src=\"" + srcLogoEntreprise + "\" height=\"36\" alt=\"" + esc(entreprise)
+                    + "\" style=\"display:block;height:36px;width:auto;max-width:160px;border:0;\"/>"
+                : "")
+            .append("</td>")
             .append("</tr></table>")
             .append("<h1 style=\"font-size:26px;font-weight:600;margin:14px 0 2px;color:").append(INK).append(";\">Rapport de réconciliation</h1>")
             .append("<div style=\"color:").append(MUTED).append(";font-size:14px;margin-bottom:12px;\">Comparatif des transactions : back-office et partenaire</div>")
@@ -326,20 +361,13 @@ public class RapportBoPartenaireMailService {
         titre(h, "2. Détail par service", false);
         h.append("<p style=\"margin:0 0 8px;color:").append(MUTED)
             .append(";\">Pour chaque service : le nombre et le volume côté back-office, côté partenaire, puis l'écart constaté (décalages J-1 / J+1 pris en compte).</p>");
-        String th = "background:" + SOFT + ";color:" + MUTED + ";font-weight:600;padding:6px;border-bottom:1px solid " + LINE + ";font-size:11px;";
+        String th = styleEnTete();
         h.append("<table class=\"detail\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:12px;\">")
             .append("<thead><tr>")
             .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;\">Service</th>")
             .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;\">Statut</th>")
-            .append("<th colspan=\"2\" style=\"").append(th).append("text-align:right;\">Back-office</th>")
-            .append("<th colspan=\"2\" style=\"").append(th).append("text-align:right;\">Partenaire</th>")
-            .append("<th colspan=\"2\" style=\"").append(th).append("text-align:right;\">Écart</th>")
-            .append("</tr><tr>");
-        for (int i = 0; i < 3; i++) {
-            h.append("<th style=\"").append(th).append("text-align:right;\">Nombre</th>")
-                .append("<th style=\"").append(th).append("text-align:right;\">Volume</th>");
-        }
-        h.append("</tr></thead><tbody>");
+            .append(enTetesComparaison(th))
+            .append("</tr></thead><tbody>");
         for (Ligne l : lignes) {
             ligneTableau(h, l, false);
         }
@@ -378,15 +406,22 @@ public class RapportBoPartenaireMailService {
             }
         }
 
-        // Bas de page : signatures, avec le logo de l'entreprise connectée au-dessus de « Pour <entreprise> ».
+        // Bas de page : signatures, avec le logo de l'entreprise connectée au-dessus de « Pour <entreprise> »
+        // et ceux des partenaires des services du rapport au-dessus de « Pour <partenaire(s)> ».
+        List<PartenaireRapport> parts = partenaires == null ? List.of() : partenaires;
+        String nomsPartenaires = String.join(" / ", parts.stream().map(PartenaireRapport::nom).toList());
         h.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:18px;border-collapse:collapse;page-break-inside:avoid;\"><tr>");
         for (int i = 0; i < 2; i++) {
-            String partie = i == 0 ? "Pour " + entreprise : "Pour le partenaire";
+            String partie = i == 0 ? "Pour " + entreprise
+                : nomsPartenaires.isEmpty() ? "Pour le partenaire" : "Pour " + nomsPartenaires;
             h.append("<td width=\"50%\" style=\"vertical-align:bottom;padding-right:12px;\">");
             h.append("<div style=\"height:46px;\">");
             if (i == 0 && srcLogoEntreprise != null) {
                 h.append("<img src=\"").append(srcLogoEntreprise).append("\" height=\"42\" alt=\"").append(esc(entreprise))
                     .append("\" style=\"display:block;height:42px;width:auto;max-width:200px;border:0;\"/>");
+            }
+            if (i == 1) {
+                logosPartenaires(h, parts, pourMail);
             }
             h.append("</div>");
             h.append("<div style=\"border-top:1px solid ").append(LINE).append(";padding-top:7px;font-size:12px;color:").append(MUTED)
@@ -406,21 +441,60 @@ public class RapportBoPartenaireMailService {
         return h.toString();
     }
 
+    private static String styleEnTete() {
+        return "background:" + SOFT + ";color:" + MUTED + ";font-weight:600;padding:6px;border-bottom:1px solid " + LINE
+            + ";font-size:11px;white-space:nowrap;";
+    }
+
     /**
-     * Une ligne par opérateur (code agence) et service ; l'opérateur est en gras sur sa première ligne,
-     * sous-total quand il a plusieurs services, total général en fin de tableau.
+     * En-têtes « Back-office | Partenaire | Écart » (Nombre / Volume) : fin de la première ligne
+     * d'en-tête puis seconde ligne, avec un séparateur vertical devant chaque bloc.
+     */
+    private static String enTetesComparaison(String th) {
+        StringBuilder h = new StringBuilder();
+        for (String bloc : new String[] {"Back-office", "Partenaire", "Écart"}) {
+            h.append("<th colspan=\"2\" style=\"").append(th).append(SEP).append("text-align:center;\">").append(esc(bloc)).append("</th>");
+        }
+        h.append("</tr><tr>");
+        for (int i = 0; i < 3; i++) {
+            h.append("<th style=\"").append(th).append(SEP).append("text-align:right;\">Nombre</th>")
+                .append("<th style=\"").append(th).append("text-align:right;\">Volume</th>");
+        }
+        return h.toString();
+    }
+
+    /** Cellules « BO | Partenaire | Écart » (nombre, volume) d'une ligne, séparateur devant chaque bloc. */
+    private static void cellulesComparaison(StringBuilder h, String base, double boN, double boV, double partN, double partV,
+                                            double ecartN, double ecartV) {
+        String num = base + "text-align:right;white-space:nowrap;";
+        h.append("<td style=\"").append(num).append(SEP).append("\">").append(nombre(boN)).append("</td>")
+            .append("<td style=\"").append(num).append("\">").append(nombre(boV)).append("</td>")
+            .append("<td style=\"").append(num).append(SEP).append("\">").append(nombre(partN)).append("</td>")
+            .append("<td style=\"").append(num).append("\">").append(nombre(partV)).append("</td>");
+        boolean premier = true;
+        for (double ecart : new double[] {ecartN, ecartV}) {
+            boolean nul = Math.abs(ecart) < 0.005;
+            h.append("<td style=\"").append(num).append(premier ? SEP : "").append(nul ? "" : "color:" + KO + ";").append("\">")
+                .append(nombre(ecart)).append("</td>");
+            premier = false;
+        }
+    }
+
+    /**
+     * Détail par opérateur de jeu : une ligne d'en-tête par opérateur (code agence, en gras, avec ses
+     * totaux), ses services en retrait en dessous, puis le total général ; même comparaison
+     * back-office / partenaire / écart que le détail par service.
      */
     private void detailOperateurs(StringBuilder h, List<LigneClient> clients) {
         h.append("<p style=\"margin:0 0 8px;color:").append(MUTED)
-            .append(";\">Pour chaque opérateur de jeu (code agence) : les services utilisés, le nombre de transactions et le volume")
-            .append(" côté back-office (lignes du rapport, hors saisies manuelles du relevé).</p>");
-        String th = "background:" + SOFT + ";color:" + MUTED + ";font-weight:600;padding:6px;border-bottom:1px solid " + LINE + ";font-size:11px;";
+            .append(";\">Pour chaque opérateur de jeu (code agence) puis pour chacun de ses services : le nombre et le volume")
+            .append(" côté back-office, côté partenaire, puis l'écart (décalages J-1 / J+1 de l'agence pris en compte ;")
+            .append(" les saisies manuelles du relevé, sans agence, n'y figurent pas).</p>");
+        String th = styleEnTete();
         h.append("<table class=\"detail\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:12px;\">")
             .append("<thead><tr>")
-            .append("<th style=\"").append(th).append("text-align:left;\">Opérateur de jeu</th>")
-            .append("<th style=\"").append(th).append("text-align:left;\">Service</th>")
-            .append("<th style=\"").append(th).append("text-align:right;\">Nombre</th>")
-            .append("<th style=\"").append(th).append("text-align:right;\">Volume</th>")
+            .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;\">Opérateur de jeu / Service</th>")
+            .append(enTetesComparaison(th))
             .append("</tr></thead><tbody>");
         List<LigneClient> tries = new ArrayList<>(clients);
         tries.sort((a, b) -> {
@@ -428,49 +502,46 @@ public class RapportBoPartenaireMailService {
             return c != 0 ? c : valeurOuTiret(a.getService()).compareToIgnoreCase(valeurOuTiret(b.getService()));
         });
         String base = "padding:6px;border-bottom:1px solid " + LINE + ";vertical-align:middle;";
-        String num = base + "text-align:right;white-space:nowrap;";
-        String sousTotal = "font-weight:600;color:" + MUTED + ";";
-        double totalNombre = 0;
-        double totalVolume = 0;
+        String enTeteOperateur = base + "font-weight:600;background:#fafcfb;";
+        double[] total = new double[6];
+        int operateurs = 0;
         int i = 0;
         while (i < tries.size()) {
             String client = valeurOuTiret(tries.get(i).getClient());
             int debut = i;
-            double nombre = 0;
-            double volume = 0;
+            double[] sousTotal = new double[6];
             while (i < tries.size() && valeurOuTiret(tries.get(i).getClient()).equalsIgnoreCase(client)) {
-                LigneClient l = tries.get(i);
-                h.append("<tr>")
-                    // Code répété sur chaque ligne (lisible même si le groupe est coupé entre deux pages).
-                    .append("<td style=\"").append(base).append(i == debut ? "font-weight:600;" : "color:" + MUTED + ";").append("\">")
-                    .append(esc(client)).append("</td>")
-                    .append("<td style=\"").append(base).append("\">").append(esc(valeurOuTiret(l.getService()))).append("</td>")
-                    .append("<td style=\"").append(num).append("\">").append(nombre(l.getNombre())).append("</td>")
-                    .append("<td style=\"").append(num).append("\">").append(nombre(l.getVolume())).append("</td>")
-                    .append("</tr>");
-                nombre += l.getNombre();
-                volume += l.getVolume();
+                ajouter(sousTotal, tries.get(i));
                 i++;
             }
-            if (i - debut > 1) {
-                h.append("<tr>")
-                    .append("<td style=\"").append(base).append("\"></td>")
-                    .append("<td style=\"").append(base).append(sousTotal).append("\">Sous-total ").append(esc(client)).append("</td>")
-                    .append("<td style=\"").append(num).append(sousTotal).append("\">").append(nombre(nombre)).append("</td>")
-                    .append("<td style=\"").append(num).append(sousTotal).append("\">").append(nombre(volume)).append("</td>")
-                    .append("</tr>");
+            operateurs++;
+            h.append("<tr><td style=\"").append(enTeteOperateur).append("\">").append(esc(client)).append("</td>");
+            cellulesComparaison(h, enTeteOperateur, sousTotal[0], sousTotal[1], sousTotal[2], sousTotal[3], sousTotal[4], sousTotal[5]);
+            h.append("</tr>");
+            for (int j = debut; j < i; j++) {
+                LigneClient l = tries.get(j);
+                h.append("<tr><td style=\"").append(base).append("padding-left:22px;color:").append(MUTED).append(";\">")
+                    .append(esc(valeurOuTiret(l.getService()))).append("</td>");
+                cellulesComparaison(h, base, l.bo(false), l.bo(true), l.partenaire(false), l.partenaire(true), l.ecart(false), l.ecart(true));
+                h.append("</tr>");
             }
-            totalNombre += nombre;
-            totalVolume += volume;
+            for (int k = 0; k < total.length; k++) {
+                total[k] += sousTotal[k];
+            }
         }
-        String total = base + "font-weight:600;background:" + SOFT + ";";
-        h.append("<tr>")
-            .append("<td colspan=\"2\" style=\"").append(total).append("\">Total (")
-            .append(tries.stream().map(l -> valeurOuTiret(l.getClient()).toUpperCase(Locale.ROOT)).distinct().count())
-            .append(" opérateur(s))</td>")
-            .append("<td style=\"").append(total).append("text-align:right;white-space:nowrap;\">").append(nombre(totalNombre)).append("</td>")
-            .append("<td style=\"").append(total).append("text-align:right;white-space:nowrap;\">").append(nombre(totalVolume)).append("</td>")
-            .append("</tr></tbody></table>");
+        String styleTotal = base + "font-weight:600;background:" + SOFT + ";";
+        h.append("<tr><td style=\"").append(styleTotal).append("\">Total (").append(operateurs).append(" opérateur(s))</td>");
+        cellulesComparaison(h, styleTotal, total[0], total[1], total[2], total[3], total[4], total[5]);
+        h.append("</tr></tbody></table>");
+    }
+
+    private static void ajouter(double[] cumul, LigneClient l) {
+        cumul[0] += l.bo(false);
+        cumul[1] += l.bo(true);
+        cumul[2] += l.partenaire(false);
+        cumul[3] += l.partenaire(true);
+        cumul[4] += l.ecart(false);
+        cumul[5] += l.ecart(true);
     }
 
     private void ligneFiltre(StringBuilder h, String libelle, List<String> valeurs) {
@@ -488,17 +559,20 @@ public class RapportBoPartenaireMailService {
             .append(esc(texte)).append("</h2>");
     }
 
+    /**
+     * Indicateur de la synthèse : libellé et montant chacun sur une seule ligne (jamais de retour à
+     * la ligne, ni dans le mail ni dans le PDF), pour que les quatre montants restent alignés.
+     */
     private void kpi(StringBuilder h, String libelle, String valeur, String couleur) {
-        h.append("<td width=\"25%\" style=\"background:").append(SOFT).append(";padding:10px 12px;vertical-align:top;\">")
-            .append("<div style=\"font-size:10px;color:").append(MUTED).append(";text-transform:uppercase;letter-spacing:1px;\">")
-            .append(esc(libelle)).append("</div><div style=\"font-size:18px;font-weight:600;margin-top:3px;color:")
+        h.append("<td width=\"25%\" style=\"background:").append(SOFT).append(";padding:10px;vertical-align:top;white-space:nowrap;\">")
+            .append("<div style=\"font-size:11px;line-height:15px;height:15px;color:").append(MUTED).append(";white-space:nowrap;\">")
+            .append(esc(libelle)).append("</div><div style=\"font-size:17px;line-height:24px;font-weight:600;margin-top:4px;white-space:nowrap;color:")
             .append(couleur).append(";\">").append(esc(valeur)).append("</div></td>");
     }
 
     private void ligneTableau(StringBuilder h, Ligne l, boolean estTotal) {
         String base = "padding:6px;border-bottom:1px solid " + LINE + ";vertical-align:middle;"
             + (estTotal ? "font-weight:600;background:" + SOFT + ";" : "");
-        String num = base + "text-align:right;white-space:nowrap;";
         h.append("<tr>")
             .append("<td style=\"").append(base).append("\">").append(esc(estTotal ? "Total" : valeurOuTiret(l.getService()))).append("</td>")
             .append("<td style=\"").append(base).append("\">");
@@ -506,15 +580,9 @@ public class RapportBoPartenaireMailService {
             h.append("<span style=\"display:inline-block;padding:1px 8px;border-radius:99px;font-size:10px;background:#f5f0e1;color:#8a6d1f;\">")
                 .append(esc(l.getStatut())).append("</span>");
         }
-        h.append("</td>")
-            .append("<td style=\"").append(num).append("\">").append(nombre(l.getBoNombre())).append("</td>")
-            .append("<td style=\"").append(num).append("\">").append(nombre(l.getBoVolume())).append("</td>")
-            .append("<td style=\"").append(num).append("\">").append(nombre(l.getPartenaireNombre())).append("</td>")
-            .append("<td style=\"").append(num).append("\">").append(nombre(l.getPartenaireVolume())).append("</td>");
-        for (double ecart : new double[] {l.getEcartNombre(), l.getEcartVolume()}) {
-            boolean nul = Math.abs(ecart) < 0.005;
-            h.append("<td style=\"").append(num).append(nul ? "" : "color:" + KO + ";").append("\">").append(nombre(ecart)).append("</td>");
-        }
+        h.append("</td>");
+        cellulesComparaison(h, base, l.getBoNombre(), l.getBoVolume(), l.getPartenaireNombre(), l.getPartenaireVolume(),
+            l.getEcartNombre(), l.getEcartVolume());
         h.append("</tr>");
     }
 
@@ -527,6 +595,42 @@ public class RapportBoPartenaireMailService {
     }
 
     // ------------------------------------------------------------------ logos
+
+    /** Logos des partenaires, côte à côte (cid: dans le mail, data URL pour l'aperçu / le PDF). */
+    private static void logosPartenaires(StringBuilder h, List<PartenaireRapport> partenaires, boolean pourMail) {
+        List<String> cellules = new ArrayList<>();
+        int n = 0;
+        for (PartenaireRapport p : partenaires) {
+            if (p.logo() == null || n >= MAX_LOGOS_PARTENAIRES) {
+                continue;
+            }
+            String src = pourMail ? "cid:" + CID_LOGO_PARTENAIRE + n : p.logo().dataUrl();
+            cellules.add("<td style=\"vertical-align:bottom;padding-right:10px;\"><img src=\"" + src + "\" height=\"42\" alt=\""
+                + esc(p.nom()) + "\" style=\"display:block;height:42px;width:auto;max-width:140px;border:0;\"/></td>");
+            n++;
+        }
+        if (!cellules.isEmpty()) {
+            h.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;\"><tr>")
+                .append(String.join("", cellules)).append("</tr></table>");
+        }
+    }
+
+    /** Partenaires (nom, logo) des services du rapport ; vide si non configurés ou en cas d'erreur. */
+    List<PartenaireRapport> partenaires(RapportBoPartenaireEnvoiRequest req) {
+        if (partenaireRapportService == null || req == null || req.getLignes() == null) {
+            return List.of();
+        }
+        try {
+            Long id = TenantContext.get();
+            if (id == null || id <= 0) {
+                return List.of();
+            }
+            return partenaireRapportService.partenairesDesServices(req.getLignes().stream().map(Ligne::getService).toList());
+        } catch (Exception e) {
+            log.debug("Partenaires du rapport indisponibles : {}", e.getMessage());
+            return List.of();
+        }
+    }
 
     Image logoApplication() {
         Image logo = logoApplication;
@@ -559,7 +663,11 @@ public class RapportBoPartenaireMailService {
         }
     }
 
-    /** « data:image/png;base64,… » → image ; null si absent, non base64, trop gros ou format non pris en charge. */
+    /**
+     * « data:image/…;base64,… » → image affichable dans le mail et le PDF. PNG, JPEG et GIF de 2 Mo au plus
+     * sont gardés tels quels ; les autres formats que Java sait lire (BMP, TIFF, WBMP…) sont convertis en PNG.
+     * Null si absent, non base64, trop gros ou illisible (SVG, WebP, HEIC : à convertir côté navigateur).
+     */
     static Image decoderDataUrl(String dataUrl) {
         if (dataUrl == null) {
             return null;
@@ -573,17 +681,56 @@ public class RapportBoPartenaireMailService {
         if (!entete.endsWith(";base64")) {
             return null;
         }
-        String type = entete.substring(0, entete.length() - ";base64".length()).trim();
-        if (!TYPES_IMAGE.contains(type)) {
+        int pointVirgule = entete.indexOf(';');
+        String type = entete.substring(0, pointVirgule).trim();
+        // Base64 de 20 Mo ≈ 27 M caractères : refus avant de décoder.
+        if (v.length() - virgule > MAX_LOGO_SOURCE_OCTETS / 3 * 4 + 8) {
             return null;
         }
+        byte[] octets;
         try {
-            byte[] octets = Base64.getMimeDecoder().decode(v.substring(virgule + 1));
-            if (octets.length == 0 || octets.length > MAX_LOGO_OCTETS) {
+            octets = Base64.getMimeDecoder().decode(v.substring(virgule + 1));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        if (octets.length == 0) {
+            return null;
+        }
+        if (TYPES_IMAGE.contains(type) && octets.length <= MAX_LOGO_OCTETS) {
+            return new Image(octets, "image/jpg".equals(type) ? "image/jpeg" : type);
+        }
+        byte[] png = convertirEnPng(octets);
+        return png == null || png.length > MAX_LOGO_OCTETS ? null : new Image(png, "image/png");
+    }
+
+    /** Data URL normalisée pour le stockage : convertie en PNG si besoin ; null si l'image est illisible. */
+    static String normaliserDataUrl(String dataUrl) {
+        Image image = decoderDataUrl(dataUrl);
+        return image == null ? null : "data:" + image.type() + ";base64," + Base64.getEncoder().encodeToString(image.donnees());
+    }
+
+    /** Relit l'image avec ImageIO (réduite à 800 px au plus) et la réécrit en PNG ; null si illisible. */
+    static byte[] convertirEnPng(byte[] octets) {
+        try {
+            BufferedImage source = ImageIO.read(new ByteArrayInputStream(octets));
+            if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
                 return null;
             }
-            return new Image(octets, "image/jpg".equals(type) ? "image/jpeg" : type);
-        } catch (IllegalArgumentException e) {
+            double ratio = Math.min(1d, (double) COTE_MAX_LOGO / Math.max(source.getWidth(), source.getHeight()));
+            int l = Math.max(1, (int) Math.round(source.getWidth() * ratio));
+            int h = Math.max(1, (int) Math.round(source.getHeight() * ratio));
+            BufferedImage cible = new BufferedImage(l, h, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = cible.createGraphics();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                g.drawImage(source, 0, 0, l, h, null);
+            } finally {
+                g.dispose();
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            return ImageIO.write(cible, "png", out) ? out.toByteArray() : null;
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }

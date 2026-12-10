@@ -14,12 +14,21 @@ export interface RapportBoPartenaireLigne {
   ecartVolume: number;
 }
 
-/** Détail par opérateur de jeu : un client (code agence) × un service. */
+/**
+ * Détail par opérateur de jeu : un client (code agence) × un service, comparé comme le détail par
+ * service (back-office, partenaire, écart). `nombre` / `volume` = côté back-office.
+ */
 export interface RapportBoPartenaireLigneClient {
   client: string;
   service: string;
   nombre: number;
   volume: number;
+  boNombre: number;
+  boVolume: number;
+  partenaireNombre: number;
+  partenaireVolume: number;
+  ecartNombre: number;
+  ecartVolume: number;
 }
 
 /**

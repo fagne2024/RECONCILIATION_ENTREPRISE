@@ -81,7 +81,7 @@ class RapportBoPartenaireCalculServiceTest {
             ecart("2026-12-08", "INTER11998", "JP1_BO", 1, 50),
             ecart("2026-12-08", "GUUSN25573", "JP1_BO", 3, 300),
             ecart("2026-12-08", "GUUSN25573", "JM1_BO", 2, 20),
-            // lignes J±1 Partenaire (typées ou anciennes sans type) : hors totaux
+            // lignes J±1 Partenaire (typée J-1, ancienne sans type du jour = J+1) : soustraites
             ecart("2026-12-08", "GUUSN25573", "JM1_PARTENAIRE", 5, 500),
             ecart("2026-12-08", "GUUSN25573", null, 7, 700));
     }
@@ -103,10 +103,10 @@ class RapportBoPartenaireCalculServiceTest {
         // BO = rapport 15 (Multiagence exclue) + saisie 7
         assertThat(cashin.getBoNombre()).isEqualTo(22);
         assertThat(cashin.getBoVolume()).isEqualTo(2200);
-        // Partenaire = BO + J+1 BO (1 + 3) + J-1 BO (2) ; les J±1 Partenaire n'entrent pas
-        assertThat(cashin.getPartenaireNombre()).isEqualTo(28);
-        assertThat(cashin.getPartenaireVolume()).isEqualTo(2200 + 350 + 20);
-        // Écart = BO − Partenaire + J+1 BO + J-1 BO = 22 − 28 + 4 + 2
+        // Partenaire = BO + J+1 BO (1 + 3) + J-1 BO (2) − J+1 Partenaire (7) − J-1 Partenaire (5)
+        assertThat(cashin.getPartenaireNombre()).isEqualTo(16);
+        assertThat(cashin.getPartenaireVolume()).isEqualTo(2200 + 350 + 20 - 700 - 500);
+        // Écart = BO − Partenaire + J+1 BO + J-1 BO − J+1 P − J-1 P = 22 − 16 + 4 + 2 − 7 − 5
         assertThat(cashin.getEcartNombre()).isEqualTo(0);
         // Traitement le moins avancé du service
         assertThat(cashin.getStatut()).isEqualTo("En cours de traitement");
@@ -135,6 +135,21 @@ class RapportBoPartenaireCalculServiceTest {
         RapportBoPartenaireEnvoiRequest seul = calculer(null, List.of("CASHOUT"), List.of());
         assertThat(seul.getLignes()).extracting(Ligne::getService).containsExactly("CASHOUT");
         assertThat(seul.getLignesClients()).hasSize(1);
+    }
+
+    @Test
+    void detailParOperateurCompareBoEtPartenaireCommeLeFiltreClient() {
+        RapportBoPartenaireEnvoiRequest r = calculer("Sénégal", List.of(), List.of());
+        var guu = r.getLignesClients().stream()
+            .filter(l -> l.getClient().equals("GUUSN25573") && l.getService().equals("CASHIN")).findFirst().orElseThrow();
+        // Partenaire = BO 5 + J+1 BO (3) + J-1 BO (2) − J+1 P (7) − J-1 P (5) de l'agence
+        assertThat(guu.getBoNombre()).isEqualTo(5);
+        assertThat(guu.getPartenaireNombre()).isEqualTo(-2);
+        assertThat(guu.getPartenaireVolume()).isEqualTo(500 + 300 + 20 - 700 - 500);
+        assertThat(guu.getEcartNombre()).isEqualTo(0);
+        // Même chiffre que la ligne de service filtrée sur ce seul client
+        RapportBoPartenaireEnvoiRequest filtre = calculer("Sénégal", List.of("CASHIN"), List.of("GUUSN25573"));
+        assertThat(filtre.getLignes().get(0).getPartenaireNombre()).isEqualTo(guu.getPartenaireNombre());
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest;
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest.Ligne;
 import com.reconciliation.exception.ControleInterneAccessDeniedException;
 import com.reconciliation.entity.EntrepriseBrandingEntity;
+import com.reconciliation.entity.EntrepriseEntity;
 import com.reconciliation.repository.EntrepriseBrandingRepository;
 import com.reconciliation.repository.EntrepriseRepository;
 import com.reconciliation.tenant.TenantContext;
@@ -33,8 +34,9 @@ class RapportBoPartenaireMailServiceTest {
     private final EntrepriseRepository entreprises = mock(EntrepriseRepository.class);
     private final EntrepriseBrandingRepository branding = mock(EntrepriseBrandingRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final PartenaireRapportService partenaires = mock(PartenaireRapportService.class);
     private final RapportBoPartenaireMailService service =
-        new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users);
+        new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users, partenaires);
 
     /** PNG 1×1 transparent. */
     private static final String PNG_1X1 =
@@ -105,10 +107,64 @@ class RapportBoPartenaireMailServiceTest {
         String html = service.construireHtml(r, "agent", false);
         assertThat(html).contains("3. Détail par opérateur de jeu").contains("5. Suivi et validation")
             .contains("4. Points de vigilance");
-        // Trié par opérateur : GUUSN25573 avant INTER11998 ; sous-total pour INTER11998 (2 services).
-        assertThat(html.indexOf("GUUSN25573")).isLessThan(html.indexOf("INTER11998"));
-        assertThat(html).contains("Sous-total INTER11998").doesNotContain("Sous-total GUUSN25573");
-        assertThat(html).contains("Total (2 opérateur(s))").contains("1 900");
+        // Trié par opérateur : GUUSN25573 avant INTER11998 ; chaque opérateur en en-tête (avec ses
+        // totaux), ses services en retrait en dessous.
+        assertThat(html).contains("Opérateur de jeu / Service");
+        int guu = html.indexOf(">GUUSN25573<");
+        int inter = html.indexOf(">INTER11998<");
+        assertThat(guu).isPositive().isLessThan(inter);
+        assertThat(html.indexOf(">CASHIN<", inter)).isLessThan(html.indexOf(">CASHOUT<", inter));
+        // Ancien format (nombre / volume seuls) : partenaire = BO, écart nul ; INTER11998 = 14 / 1 400.
+        assertThat(html.substring(inter, html.indexOf("</tr>", inter))).contains("1\u00a0400").contains(">14<");
+        assertThat(html).contains("Total (2 opérateur(s))").contains("1\u00a0900");
+    }
+
+    @Test
+    void detailParOperateurCompareBoEtPartenaire() {
+        RapportBoPartenaireEnvoiRequest r = requete();
+        RapportBoPartenaireEnvoiRequest.LigneClient l = client("INTER11998", "CASHIN", 10, 1_000);
+        l.setBoNombre(10.0);
+        l.setBoVolume(1_000.0);
+        l.setPartenaireNombre(9.0);
+        l.setPartenaireVolume(987_654.0);
+        l.setEcartNombre(1.0);
+        l.setEcartVolume(-123_456.0);
+        r.setLignesClients(List.of(l));
+        String html = service.construireHtml(r, "agent", false);
+        assertThat(html).contains("987\u00a0654").contains("-123\u00a0456");
+        // Séparateurs entre Back-office, Partenaire et Écart (en-têtes et cellules).
+        assertThat(html).contains("border-left:2px solid");
+    }
+
+    @Test
+    void enTeteAvecEntrepriseEtSyntheseSurUneLigne() {
+        EntrepriseEntity e = new EntrepriseEntity();
+        e.setNom("InTouch");
+        when(entreprises.findById(7L)).thenReturn(Optional.of(e));
+        TenantContext.runAs(7L, () -> {
+            String html = service.construireHtml(requete(), "agent", false);
+            assertThat(html.indexOf("InTouch")).isLessThan(html.indexOf("Rapport de réconciliation</h1>"));
+            assertThat(html).contains("Pour InTouch");
+        });
+        String html = service.construireHtml(requete(), "agent", false);
+        int kpi = html.indexOf("Transactions partenaire</div>");
+        assertThat(html.substring(html.lastIndexOf("<div", kpi), kpi)).contains("white-space:nowrap");
+    }
+
+    @Test
+    void logosDesPartenairesDesServices() {
+        RapportBoPartenaireMailService.Image logo = RapportBoPartenaireMailService.decoderDataUrl("data:image/png;base64," + PNG_1X1);
+        when(partenaires.partenairesDesServices(anyList())).thenReturn(List.of(
+            new PartenaireRapportService.PartenaireRapport("Wave", logo),
+            new PartenaireRapportService.PartenaireRapport("Orange", null)));
+        TenantContext.runAs(7L, () -> {
+            String apercu = service.construireHtml(requete(), "agent", false);
+            assertThat(apercu).contains("Pour Wave / Orange").contains("alt=\"Wave\"").doesNotContain("alt=\"Orange\"");
+            String mail = service.construireHtml(requete(), "agent", true);
+            assertThat(mail).contains("src=\"cid:logo-partenaire-0\"");
+        });
+        // Sans entreprise (hors contexte) : aucun partenaire recherché.
+        assertThat(service.construireHtml(requete(), "agent", false)).contains("Pour le partenaire");
     }
 
     @Test
@@ -161,6 +217,27 @@ class RapportBoPartenaireMailServiceTest {
         assertThat(RapportBoPartenaireMailService.decoderDataUrl("https://exemple.com/logo.png")).isNull();
         assertThat(RapportBoPartenaireMailService.decoderDataUrl("data:image/png;base64,@@@")).isNull();
         assertThat(RapportBoPartenaireMailService.decoderDataUrl(null)).isNull();
+    }
+
+    @Test
+    void logoBmpOuTiffConvertiEnPng() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(1200, 600, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (String format : List.of("bmp", "tiff")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            assertThat(javax.imageio.ImageIO.write(img, format, out)).isTrue();
+            String dataUrl = "data:image/" + format + ";base64," + Base64.getEncoder().encodeToString(out.toByteArray());
+
+            RapportBoPartenaireMailService.Image logo = RapportBoPartenaireMailService.decoderDataUrl(dataUrl);
+            assertThat(logo).isNotNull();
+            assertThat(logo.type()).isEqualTo("image/png");
+            java.awt.image.BufferedImage relu = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(logo.donnees()));
+            assertThat(relu.getWidth()).isEqualTo(800);
+            assertThat(relu.getHeight()).isEqualTo(400);
+            assertThat(RapportBoPartenaireMailService.normaliserDataUrl(dataUrl)).startsWith("data:image/png;base64,");
+        }
+        // Type annoncé faux mais contenu PNG lisible : accepté (converti).
+        assertThat(RapportBoPartenaireMailService.decoderDataUrl("data:application/octet-stream;base64," + PNG_1X1).type())
+            .isEqualTo("image/png");
     }
 
     @Test

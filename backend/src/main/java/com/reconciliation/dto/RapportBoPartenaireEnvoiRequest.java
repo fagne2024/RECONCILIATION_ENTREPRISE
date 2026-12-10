@@ -40,12 +40,39 @@ public class RapportBoPartenaireEnvoiRequest {
     private String actionsConvenues;
     private String prochaineReconciliation;
 
+    /**
+     * Opérateur de jeu (code agence) × service, comparé comme le détail par service. {@code nombre} /
+     * {@code volume} = côté back-office (ancien format : seuls ces deux champs étaient envoyés).
+     */
     @Data
     public static class LigneClient {
         private String client;
         private String service;
         private double nombre;
         private double volume;
+        /** Null = ancien format : on reprend {@code nombre} / {@code volume}. */
+        private Double boNombre;
+        private Double boVolume;
+        /** Null = ancien format : partenaire = back-office (écart nul). */
+        private Double partenaireNombre;
+        private Double partenaireVolume;
+        private Double ecartNombre;
+        private Double ecartVolume;
+
+        public double bo(boolean volume) {
+            Double v = volume ? boVolume : boNombre;
+            return v != null ? v : (volume ? this.volume : this.nombre);
+        }
+
+        public double partenaire(boolean volume) {
+            Double v = volume ? partenaireVolume : partenaireNombre;
+            return v != null ? v : bo(volume);
+        }
+
+        public double ecart(boolean volume) {
+            Double v = volume ? ecartVolume : ecartNombre;
+            return v != null ? v : bo(volume) - partenaire(volume);
+        }
     }
 
     @Data

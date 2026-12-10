@@ -9,9 +9,20 @@ import {
   EnvoiMailOptions,
   EnvoiMailPlanifie,
   EnvoiMailPlanifieService,
-  EnvoiMailRequest
+  EnvoiMailRequest,
+  PartenaireRapport
 } from '../../services/envoi-mail-planifie.service';
 import { PopupService } from '../../services/popup.service';
+import { LogoService } from '../../services/logo.service';
+import { ACCEPT_LOGO, convertirEnPng, logoAffichableDansRapport, preparerLogoRapport } from '../../utils/logo-rapport.util';
+
+/** Formulaire d'un partenaire du rapport. */
+interface PartenaireForm {
+  id: number | null;
+  nom: string;
+  services: string[];
+  logo: string | null;
+}
 
 /** Formulaire d'édition : adresses saisies en texte libre (virgule, point-virgule ou retour à la ligne). */
 interface EnvoiForm {
@@ -65,6 +76,12 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
   saving = false;
   busy: string | null = null;
 
+  /** Logos du rapport : logo de l'entreprise (Configuration › Logo) et partenaires. */
+  logoEntreprise: string | null = null;
+  partenaires: PartenaireRapport[] = [];
+  partenaireEdite: PartenaireForm | null = null;
+  partenaireServiceAjout = '';
+
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -72,11 +89,17 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
     private popupService: PopupService,
     private translate: TranslateService,
     private location: Location,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private logoService: LogoService
   ) {}
 
   ngOnInit(): void {
     this.load();
+    this.logoService.logo$.pipe(takeUntil(this.destroy$)).subscribe(logo => {
+      this.logoEntreprise = logo;
+      this.cdr.markForCheck();
+    });
+    this.loadPartenaires();
   }
 
   ngOnDestroy(): void {
@@ -302,6 +325,132 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
         else this.popupService.showError(res.message);
         this.load();
       },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  // ------------------------------------------------------------ Logos du rapport
+
+  readonly acceptLogo = ACCEPT_LOGO;
+
+  /** Le logo est-il affichable tel quel dans le rapport (PNG / JPEG / GIF) ? */
+  logoAffichableDansRapport(dataUrl: string | null): boolean {
+    return logoAffichableDansRapport(dataUrl);
+  }
+
+  /** Lit le fichier choisi (toute image) et le convertit en PNG si le rapport ne sait pas l'afficher. */
+  private async lireLogo(event: Event): Promise<string | null> {
+    const input = event.target as HTMLInputElement;
+    const fichier = input.files?.[0];
+    input.value = '';
+    if (!fichier) return null;
+    const res = await preparerLogoRapport(fichier);
+    if (res.ok === true) return res.dataUrl;
+    const raison = (res as { raison: 'format' | 'taille' | 'illisible' }).raison;
+    this.popupService.showWarning(this.t(raison === 'taille' ? 'logoTooBig' : raison === 'format' ? 'logoNotImage' : 'logoUnreadable'));
+    return null;
+  }
+
+  async changerLogoEntreprise(event: Event): Promise<void> {
+    const logo = await this.lireLogo(event);
+    if (logo) this.enregistrerLogoEntreprise(logo);
+  }
+
+  /** Logo d'entreprise existant dans un format que le rapport n'affiche pas (SVG, WebP…) : le convertit en PNG. */
+  async convertirLogoEntreprise(): Promise<void> {
+    if (!this.logoEntreprise) return;
+    const png = await convertirEnPng(this.logoEntreprise);
+    if (png) this.enregistrerLogoEntreprise(png);
+    else this.popupService.showWarning(this.t('logoUnreadable'));
+  }
+
+  private enregistrerLogoEntreprise(logo: string): void {
+    this.busy = 'logo-entreprise';
+    this.cdr.markForCheck();
+    this.logoService.save(logo).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.cdr.markForCheck();
+    })).subscribe(() => this.popupService.showSuccess(this.t('logoSaved')));
+  }
+
+  loadPartenaires(): void {
+    this.service.listerPartenaires().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.partenaires = list || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { /* logos facultatifs */ }
+    });
+  }
+
+  nouveauPartenaire(): void {
+    this.partenaireEdite = { id: null, nom: '', services: [], logo: null };
+    this.partenaireServiceAjout = '';
+  }
+
+  modifierPartenaire(p: PartenaireRapport): void {
+    this.partenaireEdite = { id: p.id, nom: p.nom, services: [...(p.services || [])], logo: p.logo };
+    this.partenaireServiceAjout = '';
+  }
+
+  annulerPartenaire(): void {
+    this.partenaireEdite = null;
+  }
+
+  async choisirLogoPartenaire(event: Event): Promise<void> {
+    const logo = await this.lireLogo(event);
+    if (logo && this.partenaireEdite) {
+      this.partenaireEdite.logo = logo;
+      this.cdr.markForCheck();
+    }
+  }
+
+  retirerLogoPartenaire(): void {
+    if (this.partenaireEdite) this.partenaireEdite.logo = null;
+  }
+
+  ajouterServicePartenaire(): void {
+    if (!this.partenaireEdite) return;
+    for (const v of decouper(this.partenaireServiceAjout)) {
+      if (!this.partenaireEdite.services.some(x => x.toLowerCase() === v.toLowerCase())) {
+        this.partenaireEdite.services = [...this.partenaireEdite.services, v];
+      }
+    }
+    this.partenaireServiceAjout = '';
+  }
+
+  retirerServicePartenaire(v: string): void {
+    if (this.partenaireEdite) this.partenaireEdite.services = this.partenaireEdite.services.filter(x => x !== v);
+  }
+
+  enregistrerPartenaire(): void {
+    if (!this.partenaireEdite) return;
+    this.ajouterServicePartenaire();
+    const f = this.partenaireEdite;
+    const req = { nom: f.nom.trim(), services: f.services, logo: f.logo };
+    this.busy = 'partenaire';
+    const appel = f.id == null ? this.service.creerPartenaire(req) : this.service.modifierPartenaire(f.id, req);
+    appel.pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: () => {
+        this.partenaireEdite = null;
+        this.popupService.showSuccess(this.t('partnerSaved'));
+        this.loadPartenaires();
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  async supprimerPartenaire(p: PartenaireRapport): Promise<void> {
+    if (!(await this.popupService.showConfirm(this.t('confirmDeletePartner', { nom: p.nom })))) return;
+    this.busy = 'del-partenaire-' + p.id;
+    this.service.supprimerPartenaire(p.id).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: () => this.loadPartenaires(),
       error: err => this.popupService.showError(this.errorMessage(err))
     });
   }

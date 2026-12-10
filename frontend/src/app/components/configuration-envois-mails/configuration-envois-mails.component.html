@@ -220,6 +220,128 @@
     </div>
   </section>
 
+  <!-- Logos du rapport : entreprise et partenaires -->
+  <section class="card wide">
+    <div class="card-head">
+      <i class="fas fa-image"></i>
+      <div>
+        <h2>{{ 'CFG.envoisMails.logosTitle' | translate }}</h2>
+        <p>{{ 'CFG.envoisMails.logosHint' | translate }}</p>
+      </div>
+    </div>
+
+    <div class="em-logo-ent">
+      <div class="em-logo-box">
+        <img *ngIf="logoEntreprise" [src]="logoEntreprise" alt="">
+        <i *ngIf="!logoEntreprise" class="fas fa-building"></i>
+      </div>
+      <div class="em-logo-text">
+        <b>{{ 'CFG.envoisMails.companyLogo' | translate }}</b>
+        <div class="muted">{{ 'CFG.envoisMails.companyLogoHint' | translate }}</div>
+        <div class="em-warn" *ngIf="logoEntreprise && !logoAffichableDansRapport(logoEntreprise)">
+          <i class="fas fa-triangle-exclamation"></i> {{ 'CFG.envoisMails.logoNotInReport' | translate }}
+          <button type="button" class="btn ghost em-convert" (click)="convertirLogoEntreprise()" [disabled]="anyBusy">
+            <i class="fas fa-wand-magic-sparkles"></i> {{ 'CFG.envoisMails.convertLogo' | translate }}
+          </button>
+        </div>
+      </div>
+      <label class="btn ghost em-file">
+        <i class="fas" [ngClass]="busy === 'logo-entreprise' ? 'fa-spinner fa-spin' : 'fa-upload'"></i>
+        {{ (logoEntreprise ? 'CFG.envoisMails.changeLogo' : 'CFG.envoisMails.uploadLogo') | translate }}
+        <input type="file" [accept]="acceptLogo" (change)="changerLogoEntreprise($event)" [disabled]="anyBusy">
+      </label>
+    </div>
+
+    <div class="em-section em-partners-head">
+      <span><i class="fas fa-handshake"></i> {{ 'CFG.envoisMails.partnersTitle' | translate }}</span>
+      <button type="button" class="btn p" (click)="nouveauPartenaire()" [disabled]="!!partenaireEdite || anyBusy">
+        <i class="fas fa-plus"></i> {{ 'CFG.envoisMails.addPartner' | translate }}
+      </button>
+    </div>
+    <p class="muted em-partners-hint">{{ 'CFG.envoisMails.partnersHint' | translate }}</p>
+
+    <form class="source-form em-form" *ngIf="partenaireEdite" (ngSubmit)="enregistrerPartenaire()">
+      <label class="fld span2">
+        <span>{{ 'CFG.envoisMails.partnerName' | translate }}</span>
+        <input type="text" name="nomPartenaire" [(ngModel)]="partenaireEdite.nom" maxlength="150" required>
+      </label>
+      <div class="fld span2">
+        <span>{{ 'CFG.envoisMails.partnerLogo' | translate }}</span>
+        <div class="row-inline">
+          <div class="em-logo-box sm">
+            <img *ngIf="partenaireEdite.logo" [src]="partenaireEdite.logo" alt="">
+            <i *ngIf="!partenaireEdite.logo" class="fas fa-image"></i>
+          </div>
+          <label class="btn ghost em-file">
+            <i class="fas fa-upload"></i> {{ (partenaireEdite.logo ? 'CFG.envoisMails.changeLogo' : 'CFG.envoisMails.uploadLogo') | translate }}
+            <input type="file" [accept]="acceptLogo" (change)="choisirLogoPartenaire($event)">
+          </label>
+          <button type="button" class="btn ghost" *ngIf="partenaireEdite.logo" (click)="retirerLogoPartenaire()">
+            <i class="fas fa-times"></i> {{ 'CFG.envoisMails.removeLogo' | translate }}
+          </button>
+        </div>
+        <small>{{ 'CFG.envoisMails.logoFormat' | translate }}</small>
+      </div>
+      <div class="fld span-all">
+        <span>{{ 'CFG.envoisMails.partnerServices' | translate }}</span>
+        <div class="em-chips">
+          <span class="em-chip" *ngFor="let s of partenaireEdite.services">{{ s }}
+            <button type="button" (click)="retirerServicePartenaire(s)" [title]="'CFG.envoisMails.remove' | translate"><i class="fas fa-times"></i></button>
+          </span>
+          <span class="muted" *ngIf="!partenaireEdite.services.length">{{ 'CFG.envoisMails.noPartnerService' | translate }}</span>
+        </div>
+        <div class="row-inline">
+          <input type="text" name="partenaireServiceAjout" [(ngModel)]="partenaireServiceAjout" list="em-services-partenaire"
+                 (keydown.enter)="$event.preventDefault(); ajouterServicePartenaire()" [placeholder]="'CFG.envoisMails.addServicePlaceholder' | translate">
+          <datalist id="em-services-partenaire"><option *ngFor="let s of options?.services || []" [value]="s"></option></datalist>
+          <button type="button" class="btn ghost" (click)="ajouterServicePartenaire()"><i class="fas fa-plus"></i> {{ 'CFG.envoisMails.addValue' | translate }}</button>
+        </div>
+        <small>{{ 'CFG.envoisMails.partnerServicesHint' | translate }}</small>
+      </div>
+      <div class="acts span-all">
+        <button type="button" class="btn ghost" (click)="annulerPartenaire()" [disabled]="busy === 'partenaire'">{{ 'CFG.envoisMails.cancel' | translate }}</button>
+        <button type="submit" class="btn p" [disabled]="busy === 'partenaire'">
+          <i class="fas" [ngClass]="busy === 'partenaire' ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+          {{ 'CFG.envoisMails.save' | translate }}
+        </button>
+      </div>
+    </form>
+
+    <p class="empty" *ngIf="!partenaires.length && !partenaireEdite">{{ 'CFG.envoisMails.noPartner' | translate }}</p>
+    <div class="tbl-wrap" *ngIf="partenaires.length">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>{{ 'CFG.envoisMails.partnerLogo' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.partnerName' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.partnerServices' | translate }}</th>
+            <th class="actions-col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of partenaires">
+            <td>
+              <div class="em-logo-box sm">
+                <img *ngIf="p.logo" [src]="p.logo" alt="">
+                <i *ngIf="!p.logo" class="fas fa-image"></i>
+              </div>
+            </td>
+            <td><b>{{ p.nom }}</b></td>
+            <td><div class="msg" [title]="p.services.join(', ')">{{ p.services.length ? p.services.join(', ') : '—' }}</div></td>
+            <td class="actions-col">
+              <button type="button" class="icon-btn sm" (click)="modifierPartenaire(p)" [disabled]="anyBusy || !!partenaireEdite" [title]="'CFG.envoisMails.edit' | translate">
+                <i class="fas fa-pen"></i>
+              </button>
+              <button type="button" class="icon-btn sm danger" (click)="supprimerPartenaire(p)" [disabled]="anyBusy" [title]="'CFG.envoisMails.delete' | translate">
+                <i class="fas" [ngClass]="busy === 'del-partenaire-' + p.id ? 'fa-spinner fa-spin' : 'fa-trash'"></i>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <!-- Journal des envois -->
   <section class="card wide">
     <div class="card-head">

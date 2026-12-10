@@ -131,7 +131,7 @@ public class RapportBoPartenaireCalculService {
         List<Ligne> lignes = new ArrayList<>();
         Ligne total = new Ligne();
         total.setService("Total");
-        double totalJm1Nombre = 0, totalJm1Volume = 0, totalJp1Nombre = 0, totalJp1Volume = 0;
+        double totalDecN = 0, totalDecV = 0;
         for (String service : services) {
             List<Result8RecEntity> serviceLines = filtered.stream()
                 .filter(l -> strEqual(l.getService(), service)
@@ -154,23 +154,21 @@ public class RapportBoPartenaireCalculService {
                 s[1] += l.getTotalVolume();
                 releveScope.putIfAbsent(key, new String[] {ymd, env, country});
             }
-            double boN = 0, boV = 0, partN = 0, partV = 0, jp1N = 0, jp1V = 0, jm1N = 0, jm1V = 0;
+            double boN = 0, boV = 0, partN = 0, partV = 0, decN = 0, decV = 0;
             for (Map.Entry<String, double[]> e : releves.entrySet()) {
                 String[] sc = releveScope.get(e.getKey());
                 double[] saisie = clients.isEmpty() ? saisiesReleve(saisies, service, sc[0], sc[1], sc[2]) : new double[6];
-                double[] jp1 = somme(ecartsBoJp1(ecarts, sc[0], service, sc[2], sc[1]));
-                double[] jm1 = somme(ecartsBoJm1(ecarts, sc[0], service, sc[2], sc[1]));
-                // BO = Rapport + Trx traité − Trx annulé ; Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé.
+                double[] dec = decalageNet(ecarts, sc[0], service, sc[2], sc[1]);
+                // BO = Rapport + Trx traité − Trx annulé ;
+                // Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + Trx remboursé.
                 double bN = e.getValue()[0] + saisie[0] - saisie[4];
                 double bV = e.getValue()[1] + saisie[1] - saisie[5];
                 boN += bN;
                 boV += bV;
-                partN += bN + jp1[0] + jm1[0] + saisie[2];
-                partV += bV + jp1[1] + jm1[1] + saisie[3];
-                jp1N += jp1[0];
-                jp1V += jp1[1];
-                jm1N += jm1[0];
-                jm1V += jm1[1];
+                partN += bN + dec[0] + saisie[2];
+                partV += bV + dec[1] + saisie[3];
+                decN += dec[0];
+                decV += dec[1];
             }
             Ligne ligne = new Ligne();
             ligne.setService(service);
@@ -179,20 +177,18 @@ public class RapportBoPartenaireCalculService {
             ligne.setBoVolume(boV);
             ligne.setPartenaireNombre(partN);
             ligne.setPartenaireVolume(partV);
-            ligne.setEcartNombre(boN - partN + jp1N + jm1N);
-            ligne.setEcartVolume(boV - partV + jp1V + jm1V);
+            ligne.setEcartNombre(boN - partN + decN);
+            ligne.setEcartVolume(boV - partV + decV);
             lignes.add(ligne);
             total.setBoNombre(total.getBoNombre() + boN);
             total.setBoVolume(total.getBoVolume() + boV);
             total.setPartenaireNombre(total.getPartenaireNombre() + partN);
             total.setPartenaireVolume(total.getPartenaireVolume() + partV);
-            totalJm1Nombre += jm1N;
-            totalJm1Volume += jm1V;
-            totalJp1Nombre += jp1N;
-            totalJp1Volume += jp1V;
+            totalDecN += decN;
+            totalDecV += decV;
         }
-        total.setEcartNombre(total.getBoNombre() - total.getPartenaireNombre() + totalJp1Nombre + totalJm1Nombre);
-        total.setEcartVolume(total.getBoVolume() - total.getPartenaireVolume() + totalJp1Volume + totalJm1Volume);
+        total.setEcartNombre(total.getBoNombre() - total.getPartenaireNombre() + totalDecN);
+        total.setEcartVolume(total.getBoVolume() - total.getPartenaireVolume() + totalDecV);
 
         RapportBoPartenaireEnvoiRequest req = new RapportBoPartenaireEnvoiRequest();
         req.setPays(pays == null ? "Tous les pays" : pays);
@@ -203,13 +199,21 @@ public class RapportBoPartenaireCalculService {
         req.setClientsFiltres(new ArrayList<>(clients));
         req.setLignes(lignes);
         req.setTotal(total);
-        req.setLignesClients(lignesClients(filtered, services, start, end));
+        req.setLignesClients(lignesClients(filtered, services, start, end, ecarts));
         return req;
     }
 
-    /** Détail par opérateur de jeu : client (code agence) × service, lignes OK hors Multiagence. */
-    private List<LigneClient> lignesClients(List<Result8RecEntity> filtered, List<String> services, String start, String end) {
+    /**
+     * Détail par opérateur de jeu : client (code agence) × service, lignes OK hors Multiagence, comparé
+     * comme une ligne de service filtrée sur ce seul client : Partenaire = BO + J+1 BO + J-1 BO
+     * − J+1 Partenaire − J-1 Partenaire de l'agence, relevé par relevé (les saisies du relevé, sans agence, n'y figurent pas).
+     */
+    private List<LigneClient> lignesClients(List<Result8RecEntity> filtered, List<String> services, String start, String end,
+                                            List<EcartBoSummaryEntity> ecarts) {
+        // clé client|service → clé relevé (jour|ENV|pays) → [ymd, env, pays] et [nombre, volume]
         Map<String, LigneClient> parCle = new TreeMap<>();
+        Map<String, Map<String, double[]>> releves = new LinkedHashMap<>();
+        Map<String, String[]> scopes = new LinkedHashMap<>();
         for (Result8RecEntity l : filtered) {
             String client = l.getAgency() == null ? "" : l.getAgency().trim();
             String ymd = releveYmd(l.getDate());
@@ -220,14 +224,42 @@ public class RapportBoPartenaireCalculService {
             }
             String service = l.getService().trim();
             String cle = client.toUpperCase(Locale.ROOT) + "\u001e" + service.toUpperCase(Locale.ROOT);
-            LigneClient lc = parCle.computeIfAbsent(cle, k -> {
+            parCle.computeIfAbsent(cle, k -> {
                 LigneClient n = new LigneClient();
                 n.setClient(client);
                 n.setService(service);
                 return n;
             });
-            lc.setNombre(lc.getNombre() + l.getTotalTransactions());
-            lc.setVolume(lc.getVolume() + l.getTotalVolume());
+            String env = normalizeEnv(l.getEnv());
+            String country = l.getCountry() == null ? "" : l.getCountry().trim();
+            String cleReleve = ymd + "|" + env.toUpperCase(Locale.ROOT) + "|" + country.toUpperCase(Locale.ROOT);
+            double[] s = releves.computeIfAbsent(cle, k -> new LinkedHashMap<>()).computeIfAbsent(cleReleve, k -> new double[2]);
+            s[0] += l.getTotalTransactions();
+            s[1] += l.getTotalVolume();
+            scopes.putIfAbsent(cleReleve, new String[] {ymd, env, country});
+        }
+        for (Map.Entry<String, LigneClient> e : parCle.entrySet()) {
+            LigneClient lc = e.getValue();
+            List<EcartBoSummaryEntity> ecartsClient = ecarts.stream().filter(x -> strEqual(lc.getClient(), x.getAgence())).toList();
+            double boN = 0, boV = 0, partN = 0, partV = 0, decN = 0, decV = 0;
+            for (Map.Entry<String, double[]> r : releves.get(e.getKey()).entrySet()) {
+                String[] sc = scopes.get(r.getKey());
+                double[] dec = decalageNet(ecartsClient, sc[0], lc.getService(), sc[2], sc[1]);
+                boN += r.getValue()[0];
+                boV += r.getValue()[1];
+                partN += r.getValue()[0] + dec[0];
+                partV += r.getValue()[1] + dec[1];
+                decN += dec[0];
+                decV += dec[1];
+            }
+            lc.setNombre(boN);
+            lc.setVolume(boV);
+            lc.setBoNombre(boN);
+            lc.setBoVolume(boV);
+            lc.setPartenaireNombre(partN);
+            lc.setPartenaireVolume(partV);
+            lc.setEcartNombre(boN - partN + decN);
+            lc.setEcartVolume(boV - partV + decV);
         }
         List<LigneClient> out = new ArrayList<>(parCle.values());
         out.sort((a, b) -> {
@@ -268,6 +300,42 @@ public class RapportBoPartenaireCalculService {
     /** Écart « J-1 BO » : lignes typées JM1_BO datées du jour du rapport. */
     static List<EcartBoSummaryEntity> ecartsBoJm1(List<EcartBoSummaryEntity> ecarts, String date, String service, String country, String env) {
         return lignesTypees(ecarts, date, service, country, env, "JM1_BO");
+    }
+
+    /** Écart « J+1 Partenaire » : lignes typées JP1_PARTENAIRE + anciennes lignes Partenaire sans type, du jour du rapport. */
+    static List<EcartBoSummaryEntity> ecartsJp1(List<EcartBoSummaryEntity> ecarts, String date, String service, String country, String env) {
+        List<EcartBoSummaryEntity> out = new ArrayList<>();
+        for (EcartBoSummaryEntity e : lignesDuJour(ecarts, date, service, country, env)) {
+            String type = normalizeTypeDecalage(e.getTypeDecalage());
+            if ("JP1_PARTENAIRE".equals(type) || (type == null && estPlateformePartenaire(e))) out.add(e);
+        }
+        return out;
+    }
+
+    /** Écart « J-1 Partenaire » : lignes typées JM1_PARTENAIRE du jour + anciennes lignes Partenaire sans type de la veille. */
+    static List<EcartBoSummaryEntity> ecartsJm1(List<EcartBoSummaryEntity> ecarts, String date, String service, String country, String env) {
+        List<EcartBoSummaryEntity> out = new ArrayList<>(lignesTypees(ecarts, date, service, country, env, "JM1_PARTENAIRE"));
+        String veille = LocalDate.parse(date).minusDays(1).toString();
+        for (EcartBoSummaryEntity e : lignesDuJour(ecarts, veille, service, country, env)) {
+            if (normalizeTypeDecalage(e.getTypeDecalage()) == null && estPlateformePartenaire(e)) out.add(e);
+        }
+        return out;
+    }
+
+    /** Décalage net d'un relevé [nombre, volume] : J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire. */
+    static double[] decalageNet(List<EcartBoSummaryEntity> ecarts, String date, String service, String country, String env) {
+        double[] boJp1 = somme(ecartsBoJp1(ecarts, date, service, country, env));
+        double[] boJm1 = somme(ecartsBoJm1(ecarts, date, service, country, env));
+        double[] pJp1 = somme(ecartsJp1(ecarts, date, service, country, env));
+        double[] pJm1 = somme(ecartsJm1(ecarts, date, service, country, env));
+        return new double[] {
+            boJp1[0] + boJm1[0] - pJp1[0] - pJm1[0],
+            boJp1[1] + boJm1[1] - pJp1[1] - pJm1[1]
+        };
+    }
+
+    private static boolean estPlateformePartenaire(EcartBoSummaryEntity e) {
+        return e.getEnv() != null && "PARTENAIRE".equals(e.getEnv().trim().toUpperCase(Locale.ROOT));
     }
 
     private static List<EcartBoSummaryEntity> lignesTypees(List<EcartBoSummaryEntity> ecarts, String date, String service, String country, String env, String type) {

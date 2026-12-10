@@ -80,14 +80,37 @@ describe('RapportReconciliationBoPartenaireComponent — filtre Client', () => {
   it('détaille chaque opérateur de jeu par service (hors Multiagence)', () => {
     const c = creer();
     c.rebuildTable();
+    const ligne = (client: string, service: string, n: number, v: number, pn = n, pv = v) => ({
+      client, service, nombre: n, volume: v, boNombre: n, boVolume: v,
+      partenaireNombre: pn, partenaireVolume: pv, ecartNombre: 0, ecartVolume: 0
+    });
     expect(c.lignesClientsEnvoi).toEqual([
-      { client: 'GUUSN25573', service: 'CASHIN', nombre: 5, volume: 500 },
-      { client: 'GUUSN25573', service: 'CASHOUT', nombre: 2, volume: 200 },
-      { client: 'INTER11998', service: 'CASHIN', nombre: 10, volume: 1000 }
+      ligne('GUUSN25573', 'CASHIN', 5, 500),
+      ligne('GUUSN25573', 'CASHOUT', 2, 200),
+      ligne('INTER11998', 'CASHIN', 10, 1000)
     ]);
     c.selectedServices = ['CASHOUT'];
     c.rebuildTable();
-    expect(c.lignesClientsEnvoi).toEqual([{ client: 'GUUSN25573', service: 'CASHOUT', nombre: 2, volume: 200 }]);
+    expect(c.lignesClientsEnvoi).toEqual([ligne('GUUSN25573', 'CASHOUT', 2, 200)]);
+  });
+
+  it('compare BO et partenaire par opérateur avec ses écarts J+1 / J-1 BO', () => {
+    const c = creer();
+    c.ecartAll.push(
+      { dateTransaction: '2026-12-08', agence: 'INTER11998', service: 'CASHIN', pays: 'Sénégal', env: 'BO',
+        envCode: 'BET', typeDecalage: 'JP1_BO', nombreTransactions: 2, montantTotal: 80, statut: '' },
+      { dateTransaction: '2026-12-08', agence: 'INTER11998', service: 'CASHIN', pays: 'Sénégal', env: 'BO',
+        envCode: 'BET', typeDecalage: 'JM1_BO', nombreTransactions: 1, montantTotal: 30, statut: '' }
+    );
+    c.rebuildTable();
+    const inter = c.lignesClientsEnvoi.find((l: any) => l.client === 'INTER11998');
+    expect(inter.boNombre).toBe(10);
+    expect(inter.partenaireNombre).toBe(13);
+    expect(inter.partenaireVolume).toBe(1110);
+    // Écart = BO − Partenaire + J+1 BO + J-1 BO (même formule que le détail par service)
+    expect(inter.ecartNombre).toBe(0);
+    const guu = c.lignesClientsEnvoi.find((l: any) => l.client === 'GUUSN25573' && l.service === 'CASHIN');
+    expect(guu.partenaireNombre).toBe(5);
   });
 
   it('ignore un client choisi qui n’existe plus dans le périmètre', () => {

@@ -70,7 +70,21 @@ export interface EnvoiMailResultat {
   dateFin: string | null;
 }
 
-/** Configuration › Envois de mails automatiques ↔ `EnvoiMailPlanifieController`. */
+/** Partenaire du rapport BO vs Partenaire : nom, logo (data URL) et services rattachés. */
+export interface PartenaireRapportRequest {
+  nom: string;
+  services: string[];
+  logo: string | null;
+}
+
+export interface PartenaireRapport extends PartenaireRapportRequest {
+  id: number;
+}
+
+/**
+ * Configuration › Envois de mails automatiques ↔ `EnvoiMailPlanifieController` et
+ * `PartenaireRapportController` (logos des partenaires du rapport).
+ */
 @Injectable({ providedIn: 'root' })
 export class EnvoiMailPlanifieService {
   private readonly baseUrl = '/api/configuration/envois-mails';
@@ -103,5 +117,21 @@ export class EnvoiMailPlanifieService {
 
   executer(id: number): Observable<EnvoiMailResultat> {
     return this.http.post<EnvoiMailResultat>(`${this.baseUrl}/${id}/executer`, {});
+  }
+
+  listerPartenaires(): Observable<PartenaireRapport[]> {
+    return this.http.get<PartenaireRapport[]>(`${this.baseUrl}/partenaires`);
+  }
+
+  creerPartenaire(req: PartenaireRapportRequest): Observable<PartenaireRapport> {
+    return this.http.post<PartenaireRapport>(`${this.baseUrl}/partenaires`, req);
+  }
+
+  modifierPartenaire(id: number, req: PartenaireRapportRequest): Observable<PartenaireRapport> {
+    return this.http.put<PartenaireRapport>(`${this.baseUrl}/partenaires/${id}`, req);
+  }
+
+  supprimerPartenaire(id: number): Observable<unknown> {
+    return this.http.delete(`${this.baseUrl}/partenaires/${id}`);
   }
 }

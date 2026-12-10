@@ -112,3 +112,71 @@
 tr.disabled td {
   opacity: .6;
 }
+
+/* Logos du rapport */
+.em-logo-ent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 4px;
+}
+
+.em-logo-text {
+  flex: 1 1 auto;
+}
+
+.em-logo-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 56px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+
+  img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  &.sm {
+    width: 84px;
+    height: 40px;
+  }
+}
+
+.em-warn {
+  margin-top: 4px;
+  color: var(--warn, #8a6d1f);
+  font-size: 12px;
+}
+
+.em-file {
+  position: relative;
+  cursor: pointer;
+
+  input[type='file'] {
+    display: none;
+  }
+}
+
+.em-partners-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.em-partners-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.em-convert {
+  margin-left: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
