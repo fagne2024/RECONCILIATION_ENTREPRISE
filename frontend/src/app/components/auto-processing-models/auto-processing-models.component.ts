@@ -1875,6 +1875,14 @@ export class AutoProcessingModelsComponent implements OnInit {
     this.trxboAggregationTypesArray.markAsDirty();
   }
 
+  /** Amène à l'écran le formulaire du modèle (édition / duplication), ouvert en haut de page. */
+  private scrollToModelForm(): void {
+    setTimeout(() => {
+      document.getElementById('model-edit-form')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
   /** Amène à l'écran le formulaire de règle de traitement des colonnes (ajout / édition). */
   private scrollToColumnProcessingRuleForm(): void {
     setTimeout(() => {
@@ -2521,6 +2529,7 @@ export class AutoProcessingModelsComponent implements OnInit {
     };
 
     void loadColumnsAndPreProcessing();
+    this.scrollToModelForm();
   }
 
   duplicateModel(model: AutoProcessingModel): void {

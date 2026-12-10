@@ -66,7 +66,7 @@
 
 
   <!-- Formulaire de création/édition pour modèles autonomes -->
-  <div class="form-section" *ngIf="editingModel || showCreateForm">
+  <div class="form-section" id="model-edit-form" *ngIf="editingModel || showCreateForm">
     <h3>{{ (isDuplicatingModel ? 'APM.DuplicateModel' : (editingModel ? 'APM.EditAutonomousModel' : 'APM.CreateAutonomousModel')) | translate }}</h3>
     <p class="form-description">
       <i class="fas fa-robot"></i> 
