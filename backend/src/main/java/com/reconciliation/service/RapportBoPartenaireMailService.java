@@ -362,10 +362,9 @@ public class RapportBoPartenaireMailService {
         h.append("<p style=\"margin:0 0 8px;color:").append(MUTED)
             .append(";\">Pour chaque service : le nombre et le volume côté back-office, côté partenaire, puis l'écart constaté (décalages J-1 / J+1 pris en compte).</p>");
         String th = styleEnTete();
-        h.append("<table class=\"detail\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:12px;\">")
+        h.append(ouvertureTableauDetail())
             .append("<thead><tr>")
             .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;\">Service</th>")
-            .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;\">Statut</th>")
             .append(enTetesComparaison(th))
             .append("</tr></thead><tbody>");
         for (Ligne l : lignes) {
@@ -441,6 +440,21 @@ public class RapportBoPartenaireMailService {
         return h.toString();
     }
 
+    /**
+     * Ouverture des tableaux « Détail par service » et « Détail par opérateur de jeu » : mêmes
+     * largeurs de colonnes (libellé 25 %, six colonnes chiffrées de 12,5 %) pour que leurs
+     * séparateurs Back-office / Partenaire / Écart tombent au même endroit.
+     */
+    private static String ouvertureTableauDetail() {
+        StringBuilder h = new StringBuilder("<table class=\"detail\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"")
+            .append(" style=\"border-collapse:collapse;font-size:12px;table-layout:fixed;width:100%;word-wrap:break-word;\"><colgroup>")
+            .append("<col width=\"25%\" style=\"width:25%;\"/>");
+        for (int i = 0; i < 6; i++) {
+            h.append("<col width=\"12.5%\" style=\"width:12.5%;\"/>");
+        }
+        return h.append("</colgroup>").toString();
+    }
+
     private static String styleEnTete() {
         return "background:" + SOFT + ";color:" + MUTED + ";font-weight:600;padding:6px;border-bottom:1px solid " + LINE
             + ";font-size:11px;white-space:nowrap;";
@@ -491,7 +505,7 @@ public class RapportBoPartenaireMailService {
             .append(" côté back-office, côté partenaire, puis l'écart (décalages J-1 / J+1 de l'agence pris en compte ;")
             .append(" les saisies manuelles du relevé, sans agence, n'y figurent pas).</p>");
         String th = styleEnTete();
-        h.append("<table class=\"detail\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:12px;\">")
+        h.append(ouvertureTableauDetail())
             .append("<thead><tr>")
             .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;\">Opérateur de jeu / Service</th>")
             .append(enTetesComparaison(th))
@@ -574,13 +588,7 @@ public class RapportBoPartenaireMailService {
         String base = "padding:6px;border-bottom:1px solid " + LINE + ";vertical-align:middle;"
             + (estTotal ? "font-weight:600;background:" + SOFT + ";" : "");
         h.append("<tr>")
-            .append("<td style=\"").append(base).append("\">").append(esc(estTotal ? "Total" : valeurOuTiret(l.getService()))).append("</td>")
-            .append("<td style=\"").append(base).append("\">");
-        if (!estTotal && l.getStatut() != null && !l.getStatut().isBlank()) {
-            h.append("<span style=\"display:inline-block;padding:1px 8px;border-radius:99px;font-size:10px;background:#f5f0e1;color:#8a6d1f;\">")
-                .append(esc(l.getStatut())).append("</span>");
-        }
-        h.append("</td>");
+            .append("<td style=\"").append(base).append("\">").append(esc(estTotal ? "Total" : valeurOuTiret(l.getService()))).append("</td>");
         cellulesComparaison(h, base, l.getBoNombre(), l.getBoVolume(), l.getPartenaireNombre(), l.getPartenaireVolume(),
             l.getEcartNombre(), l.getEcartVolume());
         h.append("</tr>");
