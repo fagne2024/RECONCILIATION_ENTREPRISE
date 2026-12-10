@@ -455,9 +455,10 @@ public class RapportBoPartenaireMailService {
         return h.append("</colgroup>").toString();
     }
 
+    /** En-têtes des tableaux (Service, Back-office, Partenaire, Écart, Nombre, Volume…) : gras, plus grands que le corps (12px). */
     private static String styleEnTete() {
-        return "background:" + SOFT + ";color:" + MUTED + ";font-weight:600;padding:6px;border-bottom:1px solid " + LINE
-            + ";font-size:11px;white-space:nowrap;";
+        return "background:" + SOFT + ";color:" + INK + ";font-weight:bold;padding:6px;border-bottom:1px solid " + LINE
+            + ";font-size:13px;white-space:nowrap;";
     }
 
     /**
@@ -507,7 +508,7 @@ public class RapportBoPartenaireMailService {
         String th = styleEnTete();
         h.append(ouvertureTableauDetail())
             .append("<thead><tr>")
-            .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;\">Opérateur de jeu / Service</th>")
+            .append("<th rowspan=\"2\" style=\"").append(th).append("text-align:left;white-space:normal;\">Opérateur de jeu / Service</th>")
             .append(enTetesComparaison(th))
             .append("</tr></thead><tbody>");
         List<LigneClient> tries = new ArrayList<>(clients);
