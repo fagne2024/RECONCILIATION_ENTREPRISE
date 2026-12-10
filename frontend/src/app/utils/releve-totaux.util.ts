@@ -104,7 +104,7 @@ export interface ReleveTotaux {
   boJm1: ReleveSomme;
   /** BO = Rapport + Trx traité − Trx annulé. */
   bo: ReleveSomme;
-  /** Partenaire = BO + J+1 BO − J-1 BO + Trx remboursé. */
+  /** Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé. */
   partenaire: ReleveSomme;
 }
 
@@ -245,7 +245,7 @@ export function releveSommeEcarts(ecarts: ReleveEcartLigne[]): ReleveSomme {
 /**
  * « Totaux finaux » du relevé :
  * - BO = Rapport + Trx traité − Trx annulé ;
- * - Partenaire = BO + J+1 BO − J-1 BO + Trx remboursé.
+ * - Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé.
  * Les lignes « J±1 Partenaire » sont affichées mais n'entrent pas dans ces totaux.
  */
 export function releveTotaux(
@@ -260,8 +260,8 @@ export function releveTotaux(
     volume: rapport.volume + Number(s.manualVolume || 0) - Number(s.annuleVolume || 0)
   };
   const partenaire: ReleveSomme = {
-    nombre: bo.nombre + boJp1.nombre - boJm1.nombre + Number(s.rembourseNombre || 0),
-    volume: bo.volume + boJp1.volume - boJm1.volume + Number(s.rembourseVolume || 0)
+    nombre: bo.nombre + boJp1.nombre + boJm1.nombre + Number(s.rembourseNombre || 0),
+    volume: bo.volume + boJp1.volume + boJm1.volume + Number(s.rembourseVolume || 0)
   };
   return { rapport, boJp1, boJm1, bo, partenaire };
 }

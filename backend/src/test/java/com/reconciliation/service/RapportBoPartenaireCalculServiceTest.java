@@ -103,10 +103,10 @@ class RapportBoPartenaireCalculServiceTest {
         // BO = rapport 15 (Multiagence exclue) + saisie 7
         assertThat(cashin.getBoNombre()).isEqualTo(22);
         assertThat(cashin.getBoVolume()).isEqualTo(2200);
-        // Partenaire = BO + J+1 BO (1 + 3) − J-1 BO (2) ; les J±1 Partenaire n'entrent pas
-        assertThat(cashin.getPartenaireNombre()).isEqualTo(24);
-        assertThat(cashin.getPartenaireVolume()).isEqualTo(2200 + 350 - 20);
-        // Écart = BO − Partenaire + J+1 BO − J-1 BO = 22 − 24 + 4 − 2
+        // Partenaire = BO + J+1 BO (1 + 3) + J-1 BO (2) ; les J±1 Partenaire n'entrent pas
+        assertThat(cashin.getPartenaireNombre()).isEqualTo(28);
+        assertThat(cashin.getPartenaireVolume()).isEqualTo(2200 + 350 + 20);
+        // Écart = BO − Partenaire + J+1 BO + J-1 BO = 22 − 28 + 4 + 2
         assertThat(cashin.getEcartNombre()).isEqualTo(0);
         // Traitement le moins avancé du service
         assertThat(cashin.getStatut()).isEqualTo("En cours de traitement");

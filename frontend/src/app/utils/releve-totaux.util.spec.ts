@@ -86,9 +86,9 @@ describe('releve-totaux.util', () => {
     // BO = Rapport + traité − annulé
     expect(t.bo.nombre).toBe(46561);
     expect(t.bo.volume).toBeCloseTo(111889362.6, 2);
-    // Partenaire = BO + J+1 BO − J-1 BO + remboursé
-    expect(t.partenaire.nombre).toBe(46561 + 4 - 2 + 2);
-    expect(t.partenaire.volume).toBeCloseTo(111889362.6 + 1000 - 300 + 20, 2);
+    // Partenaire = BO + J+1 BO + J-1 BO + remboursé
+    expect(t.partenaire.nombre).toBe(46561 + 4 + 2 + 2);
+    expect(t.partenaire.volume).toBeCloseTo(111889362.6 + 1000 + 300 + 20, 2);
   });
 
   it('cas GA_PAIEMENTMARCHAND_AIRTEL du 09/12 : seules les lignes J±1 BO entrent dans le Partenaire', () => {
