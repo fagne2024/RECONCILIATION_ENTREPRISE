@@ -24,7 +24,8 @@ import java.util.stream.Collectors;
 /**
  * Liaison OPPART ↔ opérations bancaires (page Banque). Les correspondances sont calculées à la
  * demande ; l'utilisateur les valide ensuite ({@link #lier}) : les identifiants sont enregistrés
- * sur la ligne OPPART (operations_bancaires_liees) et la ligne passe au statut OK.
+ * sur la ligne OPPART (operations_bancaires_liees) et la ligne passe au statut OK ; les opérations
+ * bancaires liées passent elles aussi au statut de réconciliation OK (« Niveau Group »).
  * Une opération bancaire correspond à une ligne OPPART quand :
  * <ul>
  *   <li>le pays est le même (pays ou code pays de l'opération) ;</li>
@@ -45,11 +46,14 @@ public class OppartOperationBancaireLienService {
 
     private final OPPARTRepository oppartRepository;
     private final OperationBancaireRepository operationBancaireRepository;
+    private final OperationBancaireService operationBancaireService;
 
     public OppartOperationBancaireLienService(OPPARTRepository oppartRepository,
-                                              OperationBancaireRepository operationBancaireRepository) {
+                                              OperationBancaireRepository operationBancaireRepository,
+                                              OperationBancaireService operationBancaireService) {
         this.oppartRepository = oppartRepository;
         this.operationBancaireRepository = operationBancaireRepository;
+        this.operationBancaireService = operationBancaireService;
     }
 
     /**
@@ -63,7 +67,9 @@ public class OppartOperationBancaireLienService {
 
     /**
      * Lie des opérations bancaires aux lignes OPPART : les identifiants s'ajoutent aux liens existants
-     * et la ligne passe au statut OK. Les opérations inexistantes (ou supprimées) sont refusées.
+     * et la ligne passe au statut OK. Les opérations liées passent au statut de réconciliation OK
+     * (« Niveau Group », jamais de rétrogradation d'une opération « Terminé »). Les opérations
+     * inexistantes (ou supprimées) sont refusées.
      */
     @Transactional
     public List<OPPARTEntity> lier(List<Lien> liens) {
@@ -101,18 +107,26 @@ public class OppartOperationBancaireLienService {
             oppart.setStatut(OPPARTEntity.STATUT_OK);
             oppart.setUpdatedAt(LocalDateTime.now());
             modifiees.add(oppartRepository.save(oppart));
+            lien.operationIds().forEach(id -> { if (id != null) operationBancaireService.updateReconStatus(id, "OK"); });
         }
         return modifiees;
     }
 
     /**
      * Retire les liens bancaires d'une ligne. Elle repasse « En cours » sauf si elle reste liée
-     * à d'autres lignes OPPART par un token.
+     * à d'autres lignes OPPART par un token. Les opérations déliées qu'aucune autre ligne OPPART ne
+     * lie repassent « En cours » (« Niveau reconciliation ») si elles étaient au « Niveau Group ».
      */
     @Transactional
     public OPPARTEntity delier(Long oppartId) {
         OPPARTEntity oppart = oppartRepository.findById(oppartId)
                 .orElseThrow(() -> new IllegalArgumentException("Ligne OPPART introuvable : " + oppartId));
+        Set<Long> deliees = new LinkedHashSet<>(lireIds(oppart.getOperationsBancairesLiees()));
+        if (!deliees.isEmpty()) {
+            oppartRepository.findAutresLignesLiees(oppartId)
+                    .forEach(autre -> lireIds(autre.getOperationsBancairesLiees()).forEach(deliees::remove));
+            deliees.forEach(id -> operationBancaireService.updateReconStatus(id, "KO"));
+        }
         oppart.setOperationsBancairesLiees(null);
         if (oppart.getToken() == null) {
             oppart.setStatut(OPPARTEntity.STATUT_EN_COURS);

@@ -20,6 +20,11 @@ public interface OPPARTRepository extends JpaRepository<OPPARTEntity, Long> {
     List<OPPARTEntity> findByDateOperationBetween(LocalDateTime dateDebut, LocalDateTime dateFin);
     List<OPPARTEntity> findByStatut(String statut);
     List<OPPARTEntity> findByToken(String token);
+
+    /** Autres lignes OPPART liées à des opérations bancaires (contrôle avant de délier une opération). */
+    @Query("SELECT o FROM OPPARTEntity o WHERE o.operationsBancairesLiees IS NOT NULL "
+            + "AND o.operationsBancairesLiees <> '' AND o.id <> :id")
+    List<OPPARTEntity> findAutresLignesLiees(@Param("id") Long id);
     Optional<OPPARTEntity> findFirstByToken(String token);
 
     @Query("SELECT o FROM OPPARTEntity o WHERE " +

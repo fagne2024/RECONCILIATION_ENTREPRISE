@@ -94,13 +94,13 @@ class OppartOperationBancaireLienServiceTest {
                 op(10, "AG", "Compense", 200d, JOUR, "CI", "CI"),
                 op(11, "AG", "Compense", 100d, JOUR, "CI", "CI")));
 
-        var res = new OppartOperationBancaireLienService(oppartRepo, opRepo).operationsLiees(List.of(2L, 1L, 2L, 99L));
+        var res = new OppartOperationBancaireLienService(oppartRepo, opRepo, mock(OperationBancaireService.class)).operationsLiees(List.of(2L, 1L, 2L, 99L));
         assertThat(res).extracting(c -> c.oppart().getId()).containsExactly(2L, 1L);
         assertThat(res.get(0).operations()).extracting(OperationBancaireEntity::getId).containsExactly(10L);
         assertThat(res.get(1).operations()).extracting(OperationBancaireEntity::getId).containsExactly(11L);
         verify(opRepo, times(1)).findByDateOperationBetween(any(), any());
 
-        assertThatThrownBy(() -> new OppartOperationBancaireLienService(oppartRepo, opRepo)
+        assertThatThrownBy(() -> new OppartOperationBancaireLienService(oppartRepo, opRepo, mock(OperationBancaireService.class))
                 .operationsLiees(java.util.stream.LongStream.rangeClosed(1, 501).boxed().toList()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -116,19 +116,29 @@ class OppartOperationBancaireLienServiceTest {
         when(opRepo.findAllById(any())).thenReturn(List.of(
                 op(7, "AG", "Compense", 100d, JOUR, "CI", "CI"),
                 op(10, "AG", "Compense", 100d, JOUR, "CI", "CI")));
-        var service = new OppartOperationBancaireLienService(oppartRepo, opRepo);
+        OperationBancaireService opService = mock(OperationBancaireService.class);
+        var service = new OppartOperationBancaireLienService(oppartRepo, opRepo, opService);
 
         var res = service.lier(List.of(new OppartOperationBancaireLienService.Lien(1L, List.of(10L, 7L))));
         assertThat(res.get(0).getOperationsBancairesLiees()).isEqualTo("7,10");
         assertThat(res.get(0).getStatut()).isEqualTo(OPPARTEntity.STATUT_OK);
+        // Les opérations bancaires liées passent au statut de réconciliation OK
+        verify(opService).updateReconStatus(10L, "OK");
+        verify(opService).updateReconStatus(7L, "OK");
 
         // Opération inexistante : rien n'est lié
         when(opRepo.findAllById(any())).thenReturn(List.of());
         assertThatThrownBy(() -> service.lier(List.of(new OppartOperationBancaireLienService.Lien(1L, List.of(99L)))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("99");
 
-        // Délier : la ligne repasse En cours, sauf si elle garde un token OPPART
+        // Délier : la ligne repasse En cours, sauf si elle garde un token OPPART ; l'opération 10,
+        // encore liée à une autre ligne, reste OK ; l'opération 7 repasse En cours.
+        OPPARTEntity autre = oppart(2, "AG", "Compense", "100", JOUR, "CI");
+        autre.setOperationsBancairesLiees("10");
+        when(oppartRepo.findAutresLignesLiees(1L)).thenReturn(List.of(autre));
         assertThat(service.delier(1L).getStatut()).isEqualTo(OPPARTEntity.STATUT_EN_COURS);
+        verify(opService).updateReconStatus(7L, "KO");
+        verify(opService, org.mockito.Mockito.never()).updateReconStatus(10L, "KO");
         assertThat(a.getOperationsBancairesLiees()).isNull();
         a.setToken("OPP-X");
         a.setOperationsBancairesLiees("7");
@@ -148,7 +158,7 @@ class OppartOperationBancaireLienServiceTest {
         // 50 liée mais d'un autre jour ; 404 supprimée depuis (non renvoyée)
         when(opRepo.findAllById(any())).thenReturn(List.of(op(50, "AG", "Compense", 100d, JOUR.minusDays(3), "CI", "CI")));
 
-        var c = new OppartOperationBancaireLienService(oppartRepo, opRepo).operationsLiees(List.of(1L)).get(0);
+        var c = new OppartOperationBancaireLienService(oppartRepo, opRepo, mock(OperationBancaireService.class)).operationsLiees(List.of(1L)).get(0);
         assertThat(c.operations()).extracting(OperationBancaireEntity::getId).containsExactly(50L, 11L);
         assertThat(c.idsLiees()).containsExactly(50L);
     }
