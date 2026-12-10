@@ -6546,7 +6546,7 @@
     "number": "Count",
     "noJ1Data": "No data found for Partner trx D+1 (same source as BO discrepancy summary, Partner filter): service, report date, country, env “{{env}}”, Partner platform only (empty env_code = T-E).",
     "partnerTrxJm1": "Partner trx D-1",
-    "noJm1Data": "No data found in BO discrepancy D-1 (Partner platform) for this service, country and environment “{{env}}”. Check: Partner platform, date = day before the report, identical env_code (empty = T-E).",
+    "noJm1Data": "No \"D-1 Partner\" line dated on the report day in the BO gaps summary (service, country, env \"{{env}}\").",
     "treatedManual": "Treated trx (manual entry)",
     "loading": "Loading...",
     "loadFile": "Load a file (CSV / XLS)",

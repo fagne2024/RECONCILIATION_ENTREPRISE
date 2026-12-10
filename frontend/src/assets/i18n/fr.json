@@ -6546,7 +6546,7 @@
     "number": "Nombre",
     "noJ1Data": "Aucune donnée trouvée pour Trx Partenaire J+1 (même source que Résumé écarts BO, filtre Partenaire) : service, date du rapport, pays, env « {{env}} », plateforme Partenaire uniquement (env_code vide = T-E).",
     "partnerTrxJm1": "Trx Partenaire J-1",
-    "noJm1Data": "Aucune donnée trouvée dans Écart BO J-1 (plateforme Partenaire) pour ce service, ce pays et l'environnement « {{env}} ». Vérifiez : plateforme Partenaire, date = veille du rapport, env_code identique (vide = T-E).",
+    "noJm1Data": "Aucune ligne « J-1 Partenaire » datée du jour du rapport sur le Résumé écarts BO (service, pays, env « {{env}} »).",
     "treatedManual": "Trx traité (saisie manuelle)",
     "loading": "Chargement...",
     "loadFile": "Charger un fichier (CSV / XLS)",

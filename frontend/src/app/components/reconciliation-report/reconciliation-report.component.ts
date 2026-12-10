@@ -1002,9 +1002,10 @@ interface AllOkEmailMetrics {
                         <p class="releve-no-data" *ngIf="!releveEcartData || releveEcartData.length === 0">{{ 'RPT.noJ1Data' | translate: { env: releveEnvMessageLabel } }}</p>
                     </div>
 
-                    <!-- Section Données ENV PARTENAIRE J-1 -->
-                    <div class="releve-section" *ngIf="releveEcartDataJ1 && releveEcartDataJ1.length > 0">
+                    <!-- Section Trx Partenaire J-1 : toujours affichée (titre + lignes ou message vide), comme les autres décalages -->
+                    <div class="releve-section">
                         <h5>{{ 'RPT.partnerTrxJm1' | translate }} <span *ngIf="releveCorrespondances.JM1_PARTENAIRE as corr" class="releve-corr" [ngClass]="'releve-corr--' + corr.statut" [title]="getReleveCorrespondanceTitle(corr)">{{ 'EBS.correspondance.' + corr.statut | translate }}</span></h5>
+                        <ng-container *ngIf="releveEcartDataJ1 && releveEcartDataJ1.length > 0; else releveJm1Vide">
                         <div class="releve-ecart-grid">
                             <div class="releve-item">
                                 <span class="releve-label">{{ 'RPT.totalCount' | translate }}</span>
@@ -1041,9 +1042,10 @@ interface AllOkEmailMetrics {
                                 </tbody>
                             </table>
                         </div>
-                    </div>
-                    <div class="releve-section" *ngIf="releveEcartDataJ1 && releveEcartDataJ1.length === 0 && !isLoadingReleve">
-                        <p class="releve-no-data">{{ 'RPT.noJm1Data' | translate: { env: releveEnvMessageLabel } }}</p>
+                        </ng-container>
+                        <ng-template #releveJm1Vide>
+                            <p class="releve-no-data">{{ 'RPT.noJm1Data' | translate: { env: releveEnvMessageLabel } }}</p>
+                        </ng-template>
                     </div>
 
                     <!-- Sections Trx BO J+1 / J-1 : lignes typées « J+1 BO » / « J-1 BO » sur /ecart-bo-summary (affichage) -->
@@ -14676,19 +14678,18 @@ reportData: ReconciliationReportData[] = [];
             });
             summarySheet.addRow([]);
             
-            // Données depuis Écart BO J-1
+            // Trx Partenaire J-1 : titre toujours présent, totaux si des lignes existent
+            const ecartJ1MinusHeader = summarySheet.addRow(['Trx Partenaire J-1']);
+            applySectionStyle(ecartJ1MinusHeader);
+            ecartJ1MinusHeader.height = 18;
             if (this.releveEcartDataJ1 && this.releveEcartDataJ1.length > 0) {
-                const ecartJ1MinusHeader = summarySheet.addRow(['Trx Partenaire J-1']);
-                applySectionStyle(ecartJ1MinusHeader);
-                ecartJ1MinusHeader.height = 18;
-                
                 const ecartJ1MinusNombreRow = summarySheet.addRow(['Nombre total:', this.getTotalEcartNombreJ1()]);
                 applyValueStyle(ecartJ1MinusNombreRow);
                 const ecartJ1MinusVolumeRow = summarySheet.addRow(['Volume total:', this.getTotalEcartVolumeJ1()]);
                 applyValueStyle(ecartJ1MinusVolumeRow);
-                summarySheet.addRow([]);
             }
-            
+            summarySheet.addRow([]);
+
             // Trx traité (saisie manuelle)
             const manualHeader = summarySheet.addRow(['📝 Trx traité (saisie manuelle)']);
             applySectionStyle(manualHeader);
