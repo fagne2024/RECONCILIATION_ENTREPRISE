@@ -13275,6 +13275,10 @@ reportData: ReconciliationReportData[] = [];
                 item.__savedCorrespondenceControlCleared = false;
                 item.ecartDecalageDeduit = 0;
             } else {
+                // Niveau atteint par la validation du relevé (Terminé / Niveau GROUP), à conserver
+                // quand la ligne est soldée : sinon le relevé ne paraît jamais clôturé.
+                const traitementAvant = this.normalizeTraitementValue(item.traitement);
+                const niveauAvance = traitementAvant === 'Terminé' || traitementAvant === this.traitementNiveauGroup;
                 this.restoreSavedCorrespondenceControlBase(item, base);
 
                 const remaining = Math.max(0, reportCount - savedCount);
@@ -13289,7 +13293,7 @@ reportData: ReconciliationReportData[] = [];
                     item.matchRate = 0;
                     item.status = 'OK';
                     item.comment = "PAS D'ECARTS CONSTATES";
-                    item.traitement = this.defaultOkTraitement;
+                    item.traitement = niveauAvance ? traitementAvant : this.defaultOkTraitement;
                 } else {
                     item.totalTransactions = remaining;
                     item.matches = 0;
