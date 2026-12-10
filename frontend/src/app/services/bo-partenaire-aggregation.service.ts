@@ -152,8 +152,8 @@ export class BoPartenaireAggregationService {
         const boVolume = agg.boVolume - (annulation?.boVolume || 0);
         const partenaireNombre = agg.partenaireNombre - (annulation?.partenaireNombre || 0);
         const partenaireVolume = agg.partenaireVolume - (annulation?.partenaireVolume || 0);
-        const ecN = boNombre - partenaireNombre - agg.decalageJm1Nombre + agg.decalageJp1Nombre;
-        const ecV = boVolume - partenaireVolume - agg.decalageJm1Volume + agg.decalageJp1Volume;
+        const ecN = boNombre - partenaireNombre + agg.decalageJm1Nombre + agg.decalageJp1Nombre;
+        const ecV = boVolume - partenaireVolume + agg.decalageJm1Volume + agg.decalageJp1Volume;
         const taux =
           boVolume !== 0
             ? (ecV / boVolume) * 100
@@ -450,11 +450,11 @@ export class BoPartenaireAggregationService {
     }
 
     // Mêmes totaux que le relevé : BO = Rapport + Trx traité − Trx annulé ;
-    // Partenaire = BO + Écart Partenaire J+1 − Écart Partenaire J-1 + Trx remboursé.
+    // Partenaire = BO + Écart Partenaire J+1 + Écart Partenaire J-1 + Trx remboursé.
     const boNombre = rapportN + manual.manualNombre - manual.annuleNombre;
     const boVolume = rapportV + manual.manualVolume - manual.annuleVolume;
-    const partenaireNombre = boNombre + jp1Nombre - jm1Nombre + manual.rembourseNombre;
-    const partenaireVolume = boVolume + jp1Montant - jm1Montant + manual.rembourseVolume;
+    const partenaireNombre = boNombre + jp1Nombre + jm1Nombre + manual.rembourseNombre;
+    const partenaireVolume = boVolume + jp1Montant + jm1Montant + manual.rembourseVolume;
 
     return {
       boNombre,

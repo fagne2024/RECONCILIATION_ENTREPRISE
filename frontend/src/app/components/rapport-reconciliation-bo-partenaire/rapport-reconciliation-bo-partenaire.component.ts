@@ -101,9 +101,9 @@ export interface BoPartenaireRow {
   boVolume: number;
   partenaireNombre: number;
   partenaireVolume: number;
-  /** (BO − Partenaire) − J-1 + J+1 (mêmes J±1 que les colonnes Décalage). */
+  /** (BO − Partenaire) + J-1 + J+1 (mêmes J±1 que les colonnes Décalage, déjà ajoutés au Partenaire). */
   ecartNombre: number;
-  /** (BO − Partenaire) − J-1 + J+1 (mêmes J±1 que les colonnes Décalage). */
+  /** (BO − Partenaire) + J-1 + J+1 (mêmes J±1 que les colonnes Décalage, déjà ajoutés au Partenaire). */
   ecartVolume: number;
   tauxVolume: number | null;
   /** Décalage J-1 côté Partenaire : écarts plateforme Partenaire, date veille du rapport. */
@@ -1396,12 +1396,12 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       ].sort((a, b) => a - b);
       const ecN =
         agg.boNombre -
-        agg.partenaireNombre -
+        agg.partenaireNombre +
         agg.decalageJm1Nombre +
         agg.decalageJp1Nombre;
       const ecV =
         agg.boVolume -
-        agg.partenaireVolume -
+        agg.partenaireVolume +
         agg.decalageJm1Volume +
         agg.decalageJp1Volume;
       const taux =

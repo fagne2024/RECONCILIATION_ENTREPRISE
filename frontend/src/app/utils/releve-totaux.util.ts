@@ -104,7 +104,7 @@ export interface ReleveTotaux {
   jm1: ReleveSomme;
   /** BO = Rapport + Trx traité − Trx annulé. */
   bo: ReleveSomme;
-  /** Partenaire = Rapport + Trx traité − Trx annulé + J+1 − J-1 + Trx remboursé. */
+  /** Partenaire = Rapport + Trx traité − Trx annulé + J+1 + J-1 + Trx remboursé (les décalages s'ajoutent). */
   partenaire: ReleveSomme;
 }
 
@@ -255,8 +255,8 @@ export function releveTotaux(
     volume: rapport.volume + Number(s.manualVolume || 0) - Number(s.annuleVolume || 0)
   };
   const partenaire: ReleveSomme = {
-    nombre: bo.nombre + jp1.nombre - jm1.nombre + Number(s.rembourseNombre || 0),
-    volume: bo.volume + jp1.volume - jm1.volume + Number(s.rembourseVolume || 0)
+    nombre: bo.nombre + jp1.nombre + jm1.nombre + Number(s.rembourseNombre || 0),
+    volume: bo.volume + jp1.volume + jm1.volume + Number(s.rembourseVolume || 0)
   };
   return { rapport, jp1, jm1, bo, partenaire };
 }

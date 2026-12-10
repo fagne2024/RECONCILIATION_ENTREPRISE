@@ -160,13 +160,13 @@ public class RapportBoPartenaireCalculService {
                 double[] saisie = clients.isEmpty() ? saisiesReleve(saisies, service, sc[0], sc[1], sc[2]) : new double[6];
                 double[] jp1 = somme(ecartsJp1(ecarts, sc[0], service, sc[2], sc[1]));
                 double[] jm1 = somme(ecartsJm1(ecarts, sc[0], service, sc[2], sc[1]));
-                // BO = Rapport + Trx traité − Trx annulé ; Partenaire = BO + J+1 − J-1 + Trx remboursé.
+                // BO = Rapport + Trx traité − Trx annulé ; Partenaire = BO + J+1 + J-1 + Trx remboursé (les décalages s'ajoutent).
                 double bN = e.getValue()[0] + saisie[0] - saisie[4];
                 double bV = e.getValue()[1] + saisie[1] - saisie[5];
                 boN += bN;
                 boV += bV;
-                partN += bN + jp1[0] - jm1[0] + saisie[2];
-                partV += bV + jp1[1] - jm1[1] + saisie[3];
+                partN += bN + jp1[0] + jm1[0] + saisie[2];
+                partV += bV + jp1[1] + jm1[1] + saisie[3];
                 jp1N += jp1[0];
                 jp1V += jp1[1];
                 jm1N += jm1[0];
@@ -179,8 +179,8 @@ public class RapportBoPartenaireCalculService {
             ligne.setBoVolume(boV);
             ligne.setPartenaireNombre(partN);
             ligne.setPartenaireVolume(partV);
-            ligne.setEcartNombre(boN - partN - jm1N + jp1N);
-            ligne.setEcartVolume(boV - partV - jm1V + jp1V);
+            ligne.setEcartNombre(boN - partN + jm1N + jp1N);
+            ligne.setEcartVolume(boV - partV + jm1V + jp1V);
             lignes.add(ligne);
             total.setBoNombre(total.getBoNombre() + boN);
             total.setBoVolume(total.getBoVolume() + boV);
@@ -191,8 +191,8 @@ public class RapportBoPartenaireCalculService {
             totalJp1Nombre += jp1N;
             totalJp1Volume += jp1V;
         }
-        total.setEcartNombre(total.getBoNombre() - total.getPartenaireNombre() - totalJm1Nombre + totalJp1Nombre);
-        total.setEcartVolume(total.getBoVolume() - total.getPartenaireVolume() - totalJm1Volume + totalJp1Volume);
+        total.setEcartNombre(total.getBoNombre() - total.getPartenaireNombre() + totalJm1Nombre + totalJp1Nombre);
+        total.setEcartVolume(total.getBoVolume() - total.getPartenaireVolume() + totalJm1Volume + totalJp1Volume);
 
         RapportBoPartenaireEnvoiRequest req = new RapportBoPartenaireEnvoiRequest();
         req.setPays(pays == null ? "Tous les pays" : pays);

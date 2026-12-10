@@ -14115,7 +14115,7 @@ reportData: ReconciliationReportData[] = [];
     }
 
     /**
-     * Calcule le Volume partenaire (Rapport + Écart Partenaire J+1 + Écart traité - Trx annulé - Écart Partenaire J-1 + Trx remboursé)
+     * Calcule le Volume partenaire (Rapport + Écart traité - Trx annulé + Écart Partenaire J+1 + Écart Partenaire J-1 + Trx remboursé)
      */
     getTotalVolumeSumWithManual(): number {
         return this.getReleveTotaux().partenaire.volume;
@@ -14146,7 +14146,7 @@ reportData: ReconciliationReportData[] = [];
     }
 
     /**
-     * Calcule le nombre total de transactions Partenaire (Rapport + Écart traité - Trx annulé + Écart Partenaire J+1 - Écart Partenaire J-1 + Trx remboursé)
+     * Calcule le nombre total de transactions Partenaire (Rapport + Écart traité - Trx annulé + Écart Partenaire J+1 + Écart Partenaire J-1 + Trx remboursé)
      */
     getTotalTransactionsPartenaire(): number {
         return this.getReleveTotaux().partenaire.nombre;
