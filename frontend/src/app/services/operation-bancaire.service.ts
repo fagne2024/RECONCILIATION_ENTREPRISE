@@ -3,6 +3,8 @@ import { appendDecisionDoublons } from './releve-bancaire.service';
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
+import { normaliserStatutDansOperation, normaliserStatutOperation } from '../utils/statut-operation.util';
 import { postFormWithProgress } from '../utils/upload-with-progress.util';
 import { 
     OperationBancaire, 
@@ -12,6 +14,10 @@ import {
     OperationBancaireAudit,
     OperationBancaireAuditStat
 } from '../models/operation-bancaire.model';
+
+/** Statuts « 1 », « true », « Successful » affichés « OK » (voir statut-operation.util). */
+const normaliserListe = map((ops: OperationBancaire[]) => (ops || []).map(normaliserStatutDansOperation));
+const normaliserUne = map((op: OperationBancaire) => normaliserStatutDansOperation(op));
 
 export interface OperationCheckRow {
     operationId: number;
@@ -82,27 +88,27 @@ export class OperationBancaireService {
 
     // Récupérer toutes les opérations bancaires
     getAllOperationsBancaires(moduleContext?: string): Observable<OperationBancaire[]> {
-        return this.http.get<OperationBancaire[]>(this.apiUrl, { headers: this.buildContextHeaders(moduleContext) });
+        return this.http.get<OperationBancaire[]>(this.apiUrl, { headers: this.buildContextHeaders(moduleContext) }).pipe(normaliserListe);
     }
 
     // Récupérer une opération bancaire par ID
     getOperationBancaireById(id: number): Observable<OperationBancaire> {
-        return this.http.get<OperationBancaire>(`${this.apiUrl}/${id}`);
+        return this.http.get<OperationBancaire>(`${this.apiUrl}/${id}`).pipe(normaliserUne);
     }
 
     // Récupérer les opérations bancaires par pays
     getOperationsBancairesByPays(pays: string): Observable<OperationBancaire[]> {
-        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/pays/${pays}`);
+        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/pays/${pays}`).pipe(normaliserListe);
     }
 
     // Récupérer les opérations bancaires par agence
     getOperationsBancairesByAgence(agence: string): Observable<OperationBancaire[]> {
-        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/agence/${agence}`);
+        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/agence/${agence}`).pipe(normaliserListe);
     }
 
     // Récupérer les opérations bancaires par statut
     getOperationsBancairesByStatut(statut: string): Observable<OperationBancaire[]> {
-        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/statut/${statut}`);
+        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/statut/${statut}`).pipe(normaliserListe);
     }
 
     // Récupérer les opérations bancaires par plage de dates
@@ -110,17 +116,17 @@ export class OperationBancaireService {
         const params = new HttpParams()
             .set('dateDebut', dateDebut)
             .set('dateFin', dateFin);
-        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/date-range`, { params });
+        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/date-range`, { params }).pipe(normaliserListe);
     }
 
     // Créer une nouvelle opération bancaire
     createOperationBancaire(operation: OperationBancaireCreateRequest): Observable<OperationBancaire> {
-        return this.http.post<OperationBancaire>(this.apiUrl, operation);
+        return this.http.post<OperationBancaire>(this.apiUrl, operation).pipe(normaliserUne);
     }
 
     // Mettre à jour une opération bancaire
     updateOperationBancaire(id: number, operation: OperationBancaireUpdateRequest): Observable<OperationBancaire> {
-        return this.http.put<OperationBancaire>(`${this.apiUrl}/${id}`, operation);
+        return this.http.put<OperationBancaire>(`${this.apiUrl}/${id}`, operation).pipe(normaliserUne);
     }
 
     // Mettre à jour en lot le statut des opérations bancaires
@@ -161,7 +167,11 @@ export class OperationBancaireService {
 
     // Historique des actions (utilisateur, date, détail) d'une opération
     getAuditHistory(id: number): Observable<OperationBancaireAudit[]> {
-        return this.http.get<OperationBancaireAudit[]>(`${this.apiUrl}/${id}/audit-history`);
+        return this.http.get<OperationBancaireAudit[]>(`${this.apiUrl}/${id}/audit-history`).pipe(
+            map(list => (list || []).map(a => a.statutSnapshot == null
+                ? a
+                : { ...a, statutSnapshot: normaliserStatutOperation(a.statutSnapshot) as string }))
+        );
     }
 
     // Supprimer une opération bancaire
@@ -240,12 +250,12 @@ export class OperationBancaireService {
             params = params.set('reference', filter.reference);
         }
 
-        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/filter`, { params });
+        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/filter`, { params }).pipe(normaliserListe);
     }
 
     // Récupérer les opérations bancaires récentes
     getRecentOperationsBancaires(limit: number = 10): Observable<OperationBancaire[]> {
-        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/recent?limit=${limit}`);
+        return this.http.get<OperationBancaire[]>(`${this.apiUrl}/recent?limit=${limit}`).pipe(normaliserListe);
     }
 
     // Récupérer la liste des pays uniques
