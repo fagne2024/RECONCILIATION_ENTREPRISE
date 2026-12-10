@@ -353,15 +353,17 @@ public class TraitementLotService {
         void lire(InputStream entree, Consumer<List<String>> consommateur) throws IOException;
     }
 
-    /** Choisit le lecteur d'après l'extension : Excel (.xlsx/.xlsm) en flux, sinon CSV. */
+    /**
+     * Choisit le lecteur d'après l'extension : Excel (.xlsx/.xlsm) en flux, .xls (binaire 97-2003,
+     * ou HTML / XML / texte enregistré en .xls, détecté sur le contenu), sinon CSV.
+     */
     static FluxLecteur lecteurPour(String nom) {
         String minuscules = nom.toLowerCase();
         if (minuscules.endsWith(".xlsx") || minuscules.endsWith(".xlsm")) {
             return ExcelLecteurFlux::lire;
         }
         if (minuscules.endsWith(".xls")) {
-            throw new IllegalArgumentException("Le format .xls (ancien Excel) n'est pas pris en charge : "
-                    + "enregistrez le fichier au format .xlsx ou CSV.");
+            return XlsLecteurFlux::lire;
         }
         return (entree, consommateur) ->
                 CsvLecteurFlux.lire(retirerBom(new InputStreamReader(entree, StandardCharsets.UTF_8)), consommateur);
