@@ -15057,7 +15057,8 @@ reportData: ReconciliationReportData[] = [];
     }
 
     /**
-     * Validation relevé : CDO → Niveau GROUP (bouton « Clôturé »), puis GROUP → Terminé (bouton « Terminé »).
+     * Validation relevé : « Valider » passe directement à Terminé (clôturé). Un relevé resté
+     * au Niveau GROUP (validation antérieure en deux étapes) se clôture d'un clic.
      */
     async validateReleve(): Promise<void> {
         if (!this.releveData) {
@@ -15230,14 +15231,17 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        // Validation par le Responsable CDO
-        const paysCode = this.releveData.country || 'GNL';
-        const nextTraitement = this.getNextTraitement(paysCode, currentTraitement) || 'Responsable CDO';
+        // Validation : le relevé passe directement à « Terminé » (clôturé).
         await this.validateReleveAsCdo();
-        // Afficher le niveau CIBLE (après validation)
-        await this.sendReleveValidationEmailNotification(nextTraitement, false);
+        if (this.isReleveFullyClosed()) {
+            await this.sendReleveValidationEmailNotification('Terminé', false);
+        }
     }
 
+    /**
+     * Validation du relevé : contrôle des droits sur le niveau suivant configuré, puis passage
+     * direct des lignes du périmètre à « Terminé » (Validé & clôturé), sans étape Niveau GROUP.
+     */
     private async validateReleveAsCdo(): Promise<void> {
         if (!this.releveData) {
             return;
@@ -15316,7 +15320,7 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        await this.applyReleveTraitementToScope(unlockedLines, nextTraitement, this.translateKey('RPT.releve.validateDone'));
+        await this.applyReleveTraitementToScope(unlockedLines, 'Terminé', this.translateKey('RPT.releve.validateDone'));
     }
 
     /**
