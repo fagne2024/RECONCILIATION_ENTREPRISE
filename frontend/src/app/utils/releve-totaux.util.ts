@@ -98,13 +98,13 @@ export interface ReleveSomme {
 export interface ReleveTotaux {
   /** Données du rapport (lignes OK du périmètre). */
   rapport: ReleveSomme;
-  /** Écart Partenaire J+1 (date du rapport). */
-  jp1: ReleveSomme;
-  /** Écart Partenaire J-1 (veille du rapport). */
-  jm1: ReleveSomme;
+  /** Écart « J+1 BO » (lignes typées du jour du rapport). */
+  boJp1: ReleveSomme;
+  /** Écart « J-1 BO » (lignes typées du jour du rapport). */
+  boJm1: ReleveSomme;
   /** BO = Rapport + Trx traité − Trx annulé. */
   bo: ReleveSomme;
-  /** Partenaire = Rapport + Trx traité − Trx annulé + J+1 + J-1 + Trx remboursé (les décalages s'ajoutent). */
+  /** Partenaire = BO + J+1 BO − J-1 BO + Trx remboursé. */
   partenaire: ReleveSomme;
 }
 
@@ -242,12 +242,17 @@ export function releveSommeEcarts(ecarts: ReleveEcartLigne[]): ReleveSomme {
   );
 }
 
-/** « Totaux finaux » du relevé. */
+/**
+ * « Totaux finaux » du relevé :
+ * - BO = Rapport + Trx traité − Trx annulé ;
+ * - Partenaire = BO + J+1 BO − J-1 BO + Trx remboursé.
+ * Les lignes « J±1 Partenaire » sont affichées mais n'entrent pas dans ces totaux.
+ */
 export function releveTotaux(
   rapport: ReleveSomme,
   saisies: ReleveSaisies | null | undefined,
-  jp1: ReleveSomme,
-  jm1: ReleveSomme
+  boJp1: ReleveSomme,
+  boJm1: ReleveSomme
 ): ReleveTotaux {
   const s = saisies || {};
   const bo: ReleveSomme = {
@@ -255,10 +260,10 @@ export function releveTotaux(
     volume: rapport.volume + Number(s.manualVolume || 0) - Number(s.annuleVolume || 0)
   };
   const partenaire: ReleveSomme = {
-    nombre: bo.nombre + jp1.nombre + jm1.nombre + Number(s.rembourseNombre || 0),
-    volume: bo.volume + jp1.volume + jm1.volume + Number(s.rembourseVolume || 0)
+    nombre: bo.nombre + boJp1.nombre - boJm1.nombre + Number(s.rembourseNombre || 0),
+    volume: bo.volume + boJp1.volume - boJm1.volume + Number(s.rembourseVolume || 0)
   };
-  return { rapport, jp1, jm1, bo, partenaire };
+  return { rapport, boJp1, boJm1, bo, partenaire };
 }
 
 /** Statut d'une ligne déjà à OK (OK / ok). */

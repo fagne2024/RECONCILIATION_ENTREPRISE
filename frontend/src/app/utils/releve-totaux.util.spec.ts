@@ -86,9 +86,26 @@ describe('releve-totaux.util', () => {
     // BO = Rapport + traité − annulé
     expect(t.bo.nombre).toBe(46561);
     expect(t.bo.volume).toBeCloseTo(111889362.6, 2);
-    // Partenaire = BO + J+1 + J-1 + remboursé (aucune soustraction des décalages)
-    expect(t.partenaire.nombre).toBe(46561 + 4 + 2 + 2);
-    expect(t.partenaire.volume).toBeCloseTo(111889362.6 + 1000 + 300 + 20, 2);
+    // Partenaire = BO + J+1 BO − J-1 BO + remboursé
+    expect(t.partenaire.nombre).toBe(46561 + 4 - 2 + 2);
+    expect(t.partenaire.volume).toBeCloseTo(111889362.6 + 1000 - 300 + 20, 2);
+  });
+
+  it('cas GA_PAIEMENTMARCHAND_AIRTEL du 09/12 : seules les lignes J±1 BO entrent dans le Partenaire', () => {
+    const scope = { date: '2026-12-09', service: 'GA_PAIEMENTMARCHAND_AIRTEL', country: 'GA', env: 'BET' };
+    const base = { service: 'GA_PAIEMENTMARCHAND_AIRTEL', pays: 'GA', envCode: 'BET' };
+    const ecarts = [
+      { ...base, dateTransaction: '2026-12-09', env: 'BO', typeDecalage: 'JM1_PARTENAIRE', nombreTransactions: 2, montantTotal: 6000 },
+      { ...base, dateTransaction: '2026-12-09', env: 'PARTENAIRE', typeDecalage: 'JP1_BO', nombreTransactions: 1, montantTotal: 3000 }
+    ];
+    const t = releveTotaux(
+      { nombre: 136974, volume: 414149617 },
+      null,
+      releveSommeEcarts(releveEcartsBoJp1(ecarts, scope)),
+      releveSommeEcarts(releveEcartsBoJm1(ecarts, scope))
+    );
+    expect(t.bo).toEqual({ nombre: 136974, volume: 414149617 });
+    expect(t.partenaire).toEqual({ nombre: 136975, volume: 414152617 });
   });
 });
 
