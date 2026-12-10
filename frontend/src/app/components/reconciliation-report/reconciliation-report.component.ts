@@ -15288,7 +15288,9 @@ reportData: ReconciliationReportData[] = [];
         this.releveEnv = selectedEnv;
         this.releveEnvLastValid = this.normalizeReleveEnvKey(selectedEnv);
 
-        const matchingLines = this.filteredReportData.filter(line =>
+        // Toutes les lignes du relevé, y compris celles masquées dans le tableau (filtres, ligne
+        // Multiagence ou écarts partenaire soldés) : le contrôle « relevé clôturé » porte sur reportData.
+        const matchingLines = this.reportData.filter(line =>
             this.isSameReleveScope(line, this.releveData!)
         );
 
@@ -15357,7 +15359,9 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        const matchingLines = this.filteredReportData.filter(line =>
+        // Toutes les lignes du relevé, y compris celles masquées dans le tableau (filtres, ligne
+        // Multiagence ou écarts partenaire soldés) : le contrôle « relevé clôturé » porte sur reportData.
+        const matchingLines = this.reportData.filter(line =>
             this.isSameReleveScope(line, this.releveData!)
         );
 
