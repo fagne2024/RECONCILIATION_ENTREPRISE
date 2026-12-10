@@ -81,17 +81,19 @@ describe('releve-totaux.util', () => {
       { nombre: 46559, volume: 111889312.6 },
       { manualNombre: 3, manualVolume: 100, annuleNombre: 1, annuleVolume: 50, rembourseNombre: 2, rembourseVolume: 20 },
       { nombre: 4, volume: 1000 },
-      { nombre: 2, volume: 300 }
+      { nombre: 2, volume: 300 },
+      { nombre: 5, volume: 70 },
+      { nombre: 1, volume: 9 }
     );
     // BO = Rapport + traité − annulé
     expect(t.bo.nombre).toBe(46561);
     expect(t.bo.volume).toBeCloseTo(111889362.6, 2);
-    // Partenaire = BO + J+1 BO + J-1 BO + remboursé
-    expect(t.partenaire.nombre).toBe(46561 + 4 + 2 + 2);
-    expect(t.partenaire.volume).toBeCloseTo(111889362.6 + 1000 + 300 + 20, 2);
+    // Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + remboursé
+    expect(t.partenaire.nombre).toBe(46561 + 4 + 2 - 5 - 1 + 2);
+    expect(t.partenaire.volume).toBeCloseTo(111889362.6 + 1000 + 300 - 70 - 9 + 20, 2);
   });
 
-  it('cas GA_PAIEMENTMARCHAND_AIRTEL du 09/12 : seules les lignes J±1 BO entrent dans le Partenaire', () => {
+  it('cas GA_PAIEMENTMARCHAND_AIRTEL du 09/12 : + J±1 BO, − J±1 Partenaire', () => {
     const scope = { date: '2026-12-09', service: 'GA_PAIEMENTMARCHAND_AIRTEL', country: 'GA', env: 'BET' };
     const base = { service: 'GA_PAIEMENTMARCHAND_AIRTEL', pays: 'GA', envCode: 'BET' };
     const ecarts = [
@@ -102,10 +104,13 @@ describe('releve-totaux.util', () => {
       { nombre: 136974, volume: 414149617 },
       null,
       releveSommeEcarts(releveEcartsBoJp1(ecarts, scope)),
-      releveSommeEcarts(releveEcartsBoJm1(ecarts, scope))
+      releveSommeEcarts(releveEcartsBoJm1(ecarts, scope)),
+      releveSommeEcarts(releveEcartsJp1(ecarts, scope)),
+      releveSommeEcarts(releveEcartsJm1(ecarts, scope))
     );
     expect(t.bo).toEqual({ nombre: 136974, volume: 414149617 });
-    expect(t.partenaire).toEqual({ nombre: 136975, volume: 414152617 });
+    // 136 974 + 1 (J+1 BO) − 2 (J-1 Partenaire)
+    expect(t.partenaire).toEqual({ nombre: 136973, volume: 414146617 });
   });
 });
 

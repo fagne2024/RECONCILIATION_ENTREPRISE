@@ -102,9 +102,13 @@ export interface ReleveTotaux {
   boJp1: ReleveSomme;
   /** Écart « J-1 BO » (lignes typées du jour du rapport). */
   boJm1: ReleveSomme;
+  /** Écart « J+1 Partenaire » (voir releveEcartsJp1). */
+  partenaireJp1: ReleveSomme;
+  /** Écart « J-1 Partenaire » (voir releveEcartsJm1). */
+  partenaireJm1: ReleveSomme;
   /** BO = Rapport + Trx traité − Trx annulé. */
   bo: ReleveSomme;
-  /** Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé. */
+  /** Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + Trx remboursé. */
   partenaire: ReleveSomme;
 }
 
@@ -245,14 +249,15 @@ export function releveSommeEcarts(ecarts: ReleveEcartLigne[]): ReleveSomme {
 /**
  * « Totaux finaux » du relevé :
  * - BO = Rapport + Trx traité − Trx annulé ;
- * - Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé.
- * Les lignes « J±1 Partenaire » sont affichées mais n'entrent pas dans ces totaux.
+ * - Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + Trx remboursé.
  */
 export function releveTotaux(
   rapport: ReleveSomme,
   saisies: ReleveSaisies | null | undefined,
   boJp1: ReleveSomme,
-  boJm1: ReleveSomme
+  boJm1: ReleveSomme,
+  partenaireJp1: ReleveSomme,
+  partenaireJm1: ReleveSomme
 ): ReleveTotaux {
   const s = saisies || {};
   const bo: ReleveSomme = {
@@ -260,10 +265,14 @@ export function releveTotaux(
     volume: rapport.volume + Number(s.manualVolume || 0) - Number(s.annuleVolume || 0)
   };
   const partenaire: ReleveSomme = {
-    nombre: bo.nombre + boJp1.nombre + boJm1.nombre + Number(s.rembourseNombre || 0),
-    volume: bo.volume + boJp1.volume + boJm1.volume + Number(s.rembourseVolume || 0)
+    nombre:
+      bo.nombre + boJp1.nombre + boJm1.nombre - partenaireJp1.nombre - partenaireJm1.nombre +
+      Number(s.rembourseNombre || 0),
+    volume:
+      bo.volume + boJp1.volume + boJm1.volume - partenaireJp1.volume - partenaireJm1.volume +
+      Number(s.rembourseVolume || 0)
   };
-  return { rapport, boJp1, boJm1, bo, partenaire };
+  return { rapport, boJp1, boJm1, partenaireJp1, partenaireJm1, bo, partenaire };
 }
 
 /** Statut d'une ligne déjà à OK (OK / ok). */

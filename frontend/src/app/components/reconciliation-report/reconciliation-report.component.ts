@@ -14117,7 +14117,7 @@ reportData: ReconciliationReportData[] = [];
     }
 
     /**
-     * Calcule le Volume partenaire (BO + Écart J+1 BO + Écart J-1 BO + Trx remboursé)
+     * Calcule le Volume partenaire (BO + Écart J+1 BO + Écart J-1 BO − Écart J+1 Partenaire − Écart J-1 Partenaire + Trx remboursé)
      */
     getTotalVolumeSumWithManual(): number {
         return this.getReleveTotaux().partenaire.volume;
@@ -14143,12 +14143,14 @@ reportData: ReconciliationReportData[] = [];
                 rembourseVolume: this.releveRembourseVolume
             },
             releveSommeEcarts(this.releveEcartDataBoJp1),
-            releveSommeEcarts(this.releveEcartDataBoJm1)
+            releveSommeEcarts(this.releveEcartDataBoJm1),
+            releveSommeEcarts(this.releveEcartData),
+            releveSommeEcarts(this.releveEcartDataJ1)
         );
     }
 
     /**
-     * Calcule le nombre total de transactions Partenaire (BO + Écart J+1 BO + Écart J-1 BO + Trx remboursé)
+     * Calcule le nombre total de transactions Partenaire (BO + Écart J+1 BO + Écart J-1 BO − Écart J+1 Partenaire − Écart J-1 Partenaire + Trx remboursé)
      */
     getTotalTransactionsPartenaire(): number {
         return this.getReleveTotaux().partenaire.nombre;

@@ -1,5 +1,11 @@
 import { I18nService } from './i18n/i18n.service';
-import { releveEcartsBoJm1, releveEcartsBoJp1, releveSommeEcarts } from '../utils/releve-totaux.util';
+import {
+  releveEcartsBoJm1,
+  releveEcartsBoJp1,
+  releveEcartsJm1,
+  releveEcartsJp1,
+  releveSommeEcarts
+} from '../utils/releve-totaux.util';
 import { Injectable } from '@angular/core';
 import { EcartBoSummary } from './ecart-bo-summary.service';
 import { ReleveManualRangeRow } from './dashboard.service';
@@ -152,8 +158,13 @@ export class BoPartenaireAggregationService {
         const boVolume = agg.boVolume - (annulation?.boVolume || 0);
         const partenaireNombre = agg.partenaireNombre - (annulation?.partenaireNombre || 0);
         const partenaireVolume = agg.partenaireVolume - (annulation?.partenaireVolume || 0);
-        const ecN = boNombre - partenaireNombre + agg.decalageJp1BoNombre + agg.decalageJm1BoNombre;
-        const ecV = boVolume - partenaireVolume + agg.decalageJp1BoVolume + agg.decalageJm1BoVolume;
+        // Écart = BO − Partenaire + décalages (J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire).
+        const ecN =
+          boNombre - partenaireNombre + agg.decalageJp1BoNombre + agg.decalageJm1BoNombre -
+          agg.decalageJp1Nombre - agg.decalageJm1Nombre;
+        const ecV =
+          boVolume - partenaireVolume + agg.decalageJp1BoVolume + agg.decalageJm1BoVolume -
+          agg.decalageJp1Volume - agg.decalageJm1Volume;
         const taux =
           boVolume !== 0
             ? (ecV / boVolume) * 100
@@ -438,7 +449,11 @@ export class BoPartenaireAggregationService {
     let jp1Montant = 0;
     let jm1Nombre = 0;
     let jm1Montant = 0;
-    // Écarts « J+1 BO » / « J-1 BO » : logique du relevé (utils/releve-totaux.util.ts).
+    let pJp1Nombre = 0;
+    let pJp1Montant = 0;
+    let pJm1Nombre = 0;
+    let pJm1Montant = 0;
+    // Écarts « J±1 BO » / « J±1 Partenaire » : logique du relevé (utils/releve-totaux.util.ts).
     for (const d of this.listYmdInclusive(dateStart, dateEnd)) {
       const scope = { date: d, service, country, env: envNorm };
       const j = releveSommeEcarts(releveEcartsBoJp1(ecartAll, scope));
@@ -447,14 +462,20 @@ export class BoPartenaireAggregationService {
       const jm = releveSommeEcarts(releveEcartsBoJm1(ecartAll, scope));
       jm1Nombre += jm.nombre;
       jm1Montant += jm.volume;
+      const pj = releveSommeEcarts(releveEcartsJp1(ecartAll, scope));
+      pJp1Nombre += pj.nombre;
+      pJp1Montant += pj.volume;
+      const pjm = releveSommeEcarts(releveEcartsJm1(ecartAll, scope));
+      pJm1Nombre += pjm.nombre;
+      pJm1Montant += pjm.volume;
     }
 
     // Mêmes totaux que le relevé : BO = Rapport + Trx traité − Trx annulé ;
-    // Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé.
+    // Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + Trx remboursé.
     const boNombre = rapportN + manual.manualNombre - manual.annuleNombre;
     const boVolume = rapportV + manual.manualVolume - manual.annuleVolume;
-    const partenaireNombre = boNombre + jp1Nombre + jm1Nombre + manual.rembourseNombre;
-    const partenaireVolume = boVolume + jp1Montant + jm1Montant + manual.rembourseVolume;
+    const partenaireNombre = boNombre + jp1Nombre + jm1Nombre - pJp1Nombre - pJm1Nombre + manual.rembourseNombre;
+    const partenaireVolume = boVolume + jp1Montant + jm1Montant - pJp1Montant - pJm1Montant + manual.rembourseVolume;
 
     return {
       boNombre,
@@ -464,7 +485,11 @@ export class BoPartenaireAggregationService {
       decalageJm1BoNombre: jm1Nombre,
       decalageJm1BoVolume: jm1Montant,
       decalageJp1BoNombre: jp1Nombre,
-      decalageJp1BoVolume: jp1Montant
+      decalageJp1BoVolume: jp1Montant,
+      decalageJm1Nombre: pJm1Nombre,
+      decalageJm1Volume: pJm1Montant,
+      decalageJp1Nombre: pJp1Nombre,
+      decalageJp1Volume: pJp1Montant
     };
   }
 

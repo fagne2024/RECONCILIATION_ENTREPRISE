@@ -101,9 +101,9 @@ export interface BoPartenaireRow {
   boVolume: number;
   partenaireNombre: number;
   partenaireVolume: number;
-  /** (BO − Partenaire) + J+1 BO + J-1 BO : neutralise les décalages BO déjà portés par le Partenaire. */
+  /** (BO − Partenaire) + J+1 BO + J-1 BO − J+1 P − J-1 P : neutralise les décalages portés par le Partenaire. */
   ecartNombre: number;
-  /** (BO − Partenaire) + J+1 BO + J-1 BO : neutralise les décalages BO déjà portés par le Partenaire. */
+  /** (BO − Partenaire) + J+1 BO + J-1 BO − J+1 P − J-1 P : neutralise les décalages portés par le Partenaire. */
   ecartVolume: number;
   tauxVolume: number | null;
   /** Décalage J-1 côté Partenaire : écarts plateforme Partenaire, date veille du rapport. */
@@ -114,7 +114,7 @@ export interface BoPartenaireRow {
   decalageJp1Volume: number;
   /**
    * Décalage J-1 / J+1 côté BO (lignes typées « J-1 BO » / « J+1 BO ») :
-   * Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé.
+   * Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + Trx remboursé.
    */
   decalageJm1BoNombre: number;
   decalageJm1BoVolume: number;
@@ -392,7 +392,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
    * Détail par opérateur de jeu (client = code agence) : une ligne par client et service, avec la
    * même comparaison que le détail par service, calculée comme si le filtre Client ne retenait que
    * ce client : BO = lignes OK du rapport (hors Multiagence) ; Partenaire = BO + J+1 BO + J-1 BO
-   * de l'agence, relevé par relevé (jour, ENV, pays) ; les saisies du relevé, sans agence, n'y
+   * − J+1 Partenaire − J-1 Partenaire de l'agence, relevé par relevé (jour, ENV, pays) ; les saisies du relevé, sans agence, n'y
    * figurent pas. `nombre` / `volume` = côté BO (compatibilité).
    */
   get lignesClientsEnvoi(): RapportBoPartenaireLigneClient[] {
@@ -433,8 +433,13 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       let boN = 0, boV = 0, partN = 0, partV = 0, jp1N = 0, jp1V = 0, jm1N = 0, jm1V = 0;
       for (const r of g.releves.values()) {
         const scope = { date: r.date, service: g.service, country: r.country, env: r.env };
-        const jp1 = releveSommeEcarts(releveEcartsBoJp1(ecarts, scope));
-        const jm1 = releveSommeEcarts(releveEcartsBoJm1(ecarts, scope));
+        const bJp1 = releveSommeEcarts(releveEcartsBoJp1(ecarts, scope));
+        const bJm1 = releveSommeEcarts(releveEcartsBoJm1(ecarts, scope));
+        const pJp1 = releveSommeEcarts(releveEcartsJp1(ecarts, scope));
+        const pJm1 = releveSommeEcarts(releveEcartsJm1(ecarts, scope));
+        // Décalage net : J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire.
+        const jp1 = { nombre: bJp1.nombre - pJp1.nombre, volume: bJp1.volume - pJp1.volume };
+        const jm1 = { nombre: bJm1.nombre - pJm1.nombre, volume: bJm1.volume - pJm1.volume };
         boN += r.nombre;
         boV += r.volume;
         partN += r.nombre + jp1.nombre + jm1.nombre;
@@ -720,13 +725,15 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       : base;
   }
 
-  /** KPI + pied de tableau : même formule que la colonne Écart (+J+1 BO +J-1 BO). */
+  /** KPI + pied de tableau : même formule que la colonne Écart (+J+1 BO +J-1 BO −J+1 P −J-1 P). */
   get totalEcartNombreAjuste(): number {
     return (
       this.totalBoNombre -
       this.totalPartNombre +
       this.totalDecJp1BoNombre +
-      this.totalDecJm1BoNombre
+      this.totalDecJm1BoNombre -
+      this.totalDecJp1Nombre -
+      this.totalDecJm1Nombre
     );
   }
 
@@ -735,7 +742,9 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       this.totalBoVolume -
       this.totalPartVolume +
       this.totalDecJp1BoVolume +
-      this.totalDecJm1BoVolume
+      this.totalDecJm1BoVolume -
+      this.totalDecJp1Volume -
+      this.totalDecJm1Volume
     );
   }
 
@@ -1437,12 +1446,16 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
         agg.boNombre -
         agg.partenaireNombre +
         agg.decalageJp1BoNombre +
-        agg.decalageJm1BoNombre;
+        agg.decalageJm1BoNombre -
+        agg.decalageJp1Nombre -
+        agg.decalageJm1Nombre;
       const ecV =
         agg.boVolume -
         agg.partenaireVolume +
         agg.decalageJp1BoVolume +
-        agg.decalageJm1BoVolume;
+        agg.decalageJm1BoVolume -
+        agg.decalageJp1Volume -
+        agg.decalageJm1Volume;
       const taux =
         agg.boVolume !== 0
           ? (ecV / agg.boVolume) * 100
@@ -1987,9 +2000,11 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     const decJp1Nombre = sum((m) => m.decalageJp1Nombre);
     const decJp1Volume = sum((m) => m.decalageJp1Volume);
     const ecartNombre =
-      boNombre - partenaireNombre + sum((m) => m.decalageJp1BoNombre) + sum((m) => m.decalageJm1BoNombre);
+      boNombre - partenaireNombre + sum((m) => m.decalageJp1BoNombre) + sum((m) => m.decalageJm1BoNombre) -
+      decJp1Nombre - decJm1Nombre;
     const ecartVolume =
-      boVolume - partenaireVolume + sum((m) => m.decalageJp1BoVolume) + sum((m) => m.decalageJm1BoVolume);
+      boVolume - partenaireVolume + sum((m) => m.decalageJp1BoVolume) + sum((m) => m.decalageJm1BoVolume) -
+      decJp1Volume - decJm1Volume;
     const tauxVolume =
       boVolume !== 0
         ? (ecartVolume / boVolume) * 100
@@ -2094,22 +2109,23 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     let boJm1Montant = 0;
     for (const r of releves.values()) {
       const scope = { date: r.date, service, country: r.country, env: r.env };
-      // Partenaire = BO + J+1 BO + J-1 BO + Trx remboursé (logique du relevé).
+      // Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + Trx remboursé (logique du relevé).
       const boJp1 = releveSommeEcarts(releveEcartsBoJp1(ecarts, scope));
       const boJm1 = releveSommeEcarts(releveEcartsBoJm1(ecarts, scope));
+      const jp1 = releveSommeEcarts(releveEcartsJp1(ecarts, scope));
+      const jm1 = releveSommeEcarts(releveEcartsJm1(ecarts, scope));
       const totaux = releveTotaux(
         { nombre: r.nombre, volume: r.volume },
         this.saisiesReleve(service, r.date, r.env, r.country),
         boJp1,
-        boJm1
+        boJm1,
+        jp1,
+        jm1
       );
       boNombre += totaux.bo.nombre;
       boVolume += totaux.bo.volume;
       partenaireNombre += totaux.partenaire.nombre;
       partenaireVolume += totaux.partenaire.volume;
-      // Lignes « J±1 Partenaire » : affichées dans les colonnes Décalage, sans effet sur les totaux.
-      const jp1 = releveSommeEcarts(releveEcartsJp1(ecarts, scope));
-      const jm1 = releveSommeEcarts(releveEcartsJm1(ecarts, scope));
       jp1Nombre += jp1.nombre;
       jp1Montant += jp1.volume;
       jm1Nombre += jm1.nombre;

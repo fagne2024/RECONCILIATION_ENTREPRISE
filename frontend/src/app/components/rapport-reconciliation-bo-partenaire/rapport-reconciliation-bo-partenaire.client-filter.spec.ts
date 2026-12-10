@@ -84,10 +84,11 @@ describe('RapportReconciliationBoPartenaireComponent — filtre Client', () => {
       client, service, nombre: n, volume: v, boNombre: n, boVolume: v,
       partenaireNombre: pn, partenaireVolume: pv, ecartNombre: 0, ecartVolume: 0
     });
+    // Partenaire = BO − J+1 Partenaire de l'agence (3/300 pour GUUSN25573, 1/50 pour INTER11998)
     expect(c.lignesClientsEnvoi).toEqual([
-      ligne('GUUSN25573', 'CASHIN', 5, 500),
+      ligne('GUUSN25573', 'CASHIN', 5, 500, 2, 200),
       ligne('GUUSN25573', 'CASHOUT', 2, 200),
-      ligne('INTER11998', 'CASHIN', 10, 1000)
+      ligne('INTER11998', 'CASHIN', 10, 1000, 9, 950)
     ]);
     c.selectedServices = ['CASHOUT'];
     c.rebuildTable();
@@ -105,12 +106,13 @@ describe('RapportReconciliationBoPartenaireComponent — filtre Client', () => {
     c.rebuildTable();
     const inter = c.lignesClientsEnvoi.find((l: any) => l.client === 'INTER11998');
     expect(inter.boNombre).toBe(10);
-    expect(inter.partenaireNombre).toBe(13);
-    expect(inter.partenaireVolume).toBe(1110);
-    // Écart = BO − Partenaire + J+1 BO + J-1 BO (même formule que le détail par service)
+    // Partenaire = BO 10 + J+1 BO 2 + J-1 BO 1 − J+1 Partenaire 1
+    expect(inter.partenaireNombre).toBe(12);
+    expect(inter.partenaireVolume).toBe(1060);
+    // Écart = BO − Partenaire + J+1 BO + J-1 BO − J+1 P − J-1 P (même formule que le détail par service)
     expect(inter.ecartNombre).toBe(0);
     const guu = c.lignesClientsEnvoi.find((l: any) => l.client === 'GUUSN25573' && l.service === 'CASHIN');
-    expect(guu.partenaireNombre).toBe(5);
+    expect(guu.partenaireNombre).toBe(2);
   });
 
   it('ignore un client choisi qui n’existe plus dans le périmètre', () => {
