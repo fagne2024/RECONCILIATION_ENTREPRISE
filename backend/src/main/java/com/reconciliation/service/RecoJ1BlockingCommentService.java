@@ -170,10 +170,10 @@ public class RecoJ1BlockingCommentService {
     static String normalizeEnvForStorage(String env) {
         String trimmed = blankToNull(env);
         if (trimmed == null || "ALL".equalsIgnoreCase(trimmed)) {
-            return "T-E";
+            return "TOTAL";
         }
         String upper = trimmed.toUpperCase();
-        return "TOTAL".equals(upper) || "T-E".equals(upper) ? "T-E" : upper;
+        return "TOTAL".equals(upper) || "T-E".equals(upper) || "TE".equals(upper) ? "TOTAL" : upper;
     }
 
     private RecoJ1BlockingCommentDto toDto(RecoJ1BlockingCommentEntity entity) {

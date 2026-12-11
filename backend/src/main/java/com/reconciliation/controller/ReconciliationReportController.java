@@ -165,14 +165,14 @@ public class ReconciliationReportController {
         return normalizeStoredEnvForRange(env);
     }
 
-    /** Ligne releve_manual : env null / TOTAL / T-E regroupés comme le front (T-E). */
+    /** Ligne releve_manual : env null / TOTAL / T-E regroupés comme le front (TOTAL). */
     private static String normalizeStoredEnvForRange(String env) {
         if (env == null || env.isBlank()) {
-            return "T-E";
+            return "TOTAL";
         }
         String u = env.trim().toUpperCase();
-        if ("TOTAL".equals(u) || "T-E".equals(u) || "T_E".equals(u)) {
-            return "T-E";
+        if ("TOTAL".equals(u) || "T-E".equals(u) || "T_E".equals(u) || "TE".equals(u)) {
+            return "TOTAL";
         }
         return u;
     }

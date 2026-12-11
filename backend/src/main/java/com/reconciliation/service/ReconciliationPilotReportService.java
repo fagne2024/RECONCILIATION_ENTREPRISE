@@ -74,7 +74,7 @@ public class ReconciliationPilotReportService {
         );
 
         dto.benefitsBullets = List.of(
-                "Réconciliation flexible: analyse par pays, service et environnement (BET/HT/T-E/…).",
+                "Réconciliation flexible: analyse par pays, service et environnement (BET/HT/TOTAL/…).",
                 "Traitement plus rapide: consolidation automatique des KPI et génération de synthèses périodiques.",
                 "Fiabilité: indicateurs calculés sur l’ensemble des relevés disponibles dans l’application.",
                 "Pilotage: suivi mensuel des volumes, transactions, écarts et taux de correspondance."

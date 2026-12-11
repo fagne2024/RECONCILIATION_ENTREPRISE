@@ -701,7 +701,7 @@ public class OperationBancaireService {
             entity.getOperationId()
         );
         model.setBanqueCorrigee(entity.getBanqueCorrigee());
-        model.setEnvironnement(entity.getEnvironnement());
+        model.setEnvironnement(normaliserEnvironnement(entity.getEnvironnement())); // ancien « T-E » affiché TOTAL
         model.setDemandeur(entity.getDemandeur());
         model.setValideur(entity.getValideur());
         model.setImpactApplique(entity.getImpactApplique());
@@ -714,14 +714,14 @@ public class OperationBancaireService {
     }
 
     /**
-     * Environnement d'une opération (liste ENV commune : BET, HT, T-E, HUBAO, TOP20, GU3).
-     * Vide → null (non renseigné) ; TE et ancien TOTAL → T-E ; le reste en majuscules.
+     * Environnement d'une opération (liste ENV commune : BET, HT, TOTAL, HUBAO, TOP20, GU3).
+     * Vide → null (non renseigné) ; TE et ancien T-E → TOTAL ; le reste en majuscules.
      */
     public static String normaliserEnvironnement(String env) {
         if (env == null) return null;
         String v = env.trim().toUpperCase(java.util.Locale.ROOT);
         if (v.isEmpty()) return null;
-        if ("TE".equals(v) || "TOTAL".equals(v)) return "T-E";
+        if ("TE".equals(v) || "TOTAL".equals(v)) return "TOTAL";
         return v.length() > 50 ? v.substring(0, 50) : v;
     }
 }

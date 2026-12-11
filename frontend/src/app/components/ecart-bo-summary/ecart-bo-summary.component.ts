@@ -365,7 +365,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** Lignes générées : env_code = choix session (vide = agrégat T-E côté relevé). */
+  /** Lignes générées : env_code = choix session (vide = agrégat TOTAL côté relevé). */
   private getEnvCodeForNewRows(): string | undefined {
     const v = this.sessionDefaultEnvCode?.trim();
     return v || undefined;
@@ -1151,7 +1151,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
         const pays = item.pays && item.pays !== 'Non spécifié' ? item.pays : '';
         item.correspondance = releveCorrespondanceDecalage(
           ref,
-          { date: releveYmd(item.date), service: item.service, country: pays, env: item.envCode || 'T-E' },
+          { date: releveYmd(item.date), service: item.service, country: pays, env: item.envCode || 'TOTAL' },
           item.typeDecalage as TypeDecalage
         );
       }

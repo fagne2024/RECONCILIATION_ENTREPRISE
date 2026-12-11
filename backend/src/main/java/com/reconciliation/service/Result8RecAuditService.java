@@ -58,13 +58,13 @@ public class Result8RecAuditService {
      * Agrège les actions d'audit sur une période pour le « Top 3 des utilisateurs ».
      *
      * <p>Filtres appliqués : période (sur {@code createdAt}), service exact, ENV strict
-     * (T-E = agrégat sans env explicite) et périmètre pays (variantes demandées +
+     * (TOTAL = agrégat sans env explicite) et périmètre pays (variantes demandées +
      * pays autorisés de l'utilisateur pour le cloisonnement).</p>
      *
      * @param start                    début de période inclusif
      * @param endExclusive             fin de période exclusive
      * @param service                  service exact ou {@code null}
-     * @param envKey                   clé ENV stricte ({@code 'T-E'} pour l'agrégat) ou {@code null}
+     * @param envKey                   clé ENV stricte ({@code 'TOTAL'} pour l'agrégat) ou {@code null}
      * @param requestedCountryVariants variantes pays demandées (minuscules) ou {@code null} (tous)
      * @param allowedCountryCodes      codes pays autorisés de l'utilisateur ou {@code null} (tous)
      */
@@ -289,7 +289,7 @@ public class Result8RecAuditService {
 
     /**
      * Filtre ENV strict aligné sur le frontend « État des réconciliations » :
-     * vide / TOTAL / T-E → clé {@code 'T-E'} ; une clé précise ne matche que cet ENV.
+     * vide / TOTAL / T-E → clé {@code 'TOTAL'} ; une clé précise ne matche que cet ENV.
      * {@code envKey} à {@code null} = pas de filtre.
      */
     private static boolean matchesEnvKey(String rowEnv, String envKey) {
@@ -302,11 +302,11 @@ public class Result8RecAuditService {
     private static String strictEnvKey(String env) {
         String trimmed = env == null ? "" : env.trim();
         if (trimmed.isEmpty()) {
-            return "T-E";
+            return "TOTAL";
         }
         String upper = trimmed.toUpperCase(Locale.ROOT);
-        if ("TOTAL".equals(upper) || "T-E".equals(upper)) {
-            return "T-E";
+        if ("TOTAL".equals(upper) || "T-E".equals(upper) || "TE".equals(upper)) {
+            return "TOTAL";
         }
         return upper;
     }

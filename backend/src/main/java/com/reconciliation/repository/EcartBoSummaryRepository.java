@@ -56,7 +56,7 @@ public interface EcartBoSummaryRepository extends JpaRepository<EcartBoSummaryEn
           AND (
               :env IS NULL
               OR UPPER(COALESCE(e.envCode, '')) = UPPER(:env)
-              OR (:env = 'T-E' AND (e.envCode IS NULL OR TRIM(e.envCode) = '' OR UPPER(e.envCode) = 'TOTAL'))
+              OR (:env = 'TOTAL' AND (e.envCode IS NULL OR TRIM(e.envCode) = '' OR UPPER(e.envCode) IN ('TOTAL', 'T-E', 'TE')))
           )
         ORDER BY e.dateImport DESC
     """)

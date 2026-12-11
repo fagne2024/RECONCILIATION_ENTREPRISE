@@ -171,7 +171,7 @@
                 <label>{{ 'ETA.environment' | translate }}</label>
                 <select class="ds-select" [(ngModel)]="reconciliationSummaryEnv" (change)="loadReconciliationSummary()">
                     <option *ngFor="let env of reconciliationEnvOptions; trackBy: trackByValue" [ngValue]="env">
-                        {{ env === 'ALL' ? ('ETA.allEnvs' | translate) : (env === 'TOTAL' ? 'T-E' : env) }}
+                        {{ env === 'ALL' ? ('ETA.allEnvs' | translate) : env }}
                     </option>
                 </select>
             </div>

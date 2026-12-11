@@ -4556,11 +4556,11 @@ reportData: ReconciliationReportData[] = [];
     releveAnnuleVolume: number = 0;
     isReleveAnnuleFileLoading = false;
 
-    // Environnement du relevé : même liste que /ecart-bo-summary (envCode), T-E = agrégat
-    releveEnv: string = 'T-E';
+    // Environnement du relevé : même liste que /ecart-bo-summary (envCode), TOTAL = agrégat
+    releveEnv: string = 'TOTAL';
     /** Dernier ENV pour lequel le relevé a été chargé avec succès (annulation si aucune ligne OK). */
-    private releveEnvLastValid: string = 'T-E';
-    /** Liste ENV : RECONCILIATION_ENV_OPTIONS (BET, HT, T-E, HUBAO, TOP20, GU3) */
+    private releveEnvLastValid: string = 'TOTAL';
+    /** Liste ENV : RECONCILIATION_ENV_OPTIONS (BET, HT, TOTAL, HUBAO, TOP20, GU3) */
     readonly envOptions: string[] = [...RECONCILIATION_ENV_OPTIONS];
 
     // Pays autorisés pour le cloisonnement
@@ -9339,7 +9339,7 @@ reportData: ReconciliationReportData[] = [];
         if (this.selectedEnvs?.length > 1) {
             return this.selectedEnvs.join(', ');
         }
-        return 'T-E';
+        return 'TOTAL';
     }
 
     // Afficher un popup pour choisir où créer un nouveau ticket (GLPI ou BOMETIER)
@@ -10572,7 +10572,7 @@ reportData: ReconciliationReportData[] = [];
             ? itemEnvNorm
             : (envOptions.includes(this.normalizeReleveEnvKey(this.releveEnv))
                   ? this.normalizeReleveEnvKey(this.releveEnv)
-                  : 'T-E');
+                  : 'TOTAL');
         const selectedEnv = await this.popupService.showSelectInput(
             this.translateKey('RPT.ticket.envMessage'),
             this.translateKey('RPT.ticket.envLabel'),
@@ -10899,7 +10899,7 @@ reportData: ReconciliationReportData[] = [];
         // Sélectionner l'environnement à appliquer à toutes les lignes
         const envOptions = this.envOptions;
         const releveNorm = this.normalizeReleveEnvKey(this.releveEnv);
-        const defaultEnvAll = envOptions.includes(releveNorm) ? releveNorm : 'T-E';
+        const defaultEnvAll = envOptions.includes(releveNorm) ? releveNorm : 'TOTAL';
         const selectedEnvAll = await this.popupService.showSelectInput(
             this.translateKey('RPT.bulk.selectEnvMessage', { count: rowsSource.length }),
             I18nService.t('RPT.msg.environnementPourToutesLesLignes'),
@@ -12967,7 +12967,7 @@ reportData: ReconciliationReportData[] = [];
         return list.some(sel => this.normalizeReleveEnvKey(sel).toUpperCase() === itemKey);
     }
 
-    /** Clé ENV rapport : vide ou ancien TOTAL → T-E (liste BET, HT, T-E, HUBAO, TOP20, GU3). */
+    /** Clé ENV rapport : vide ou ancien T-E → TOTAL (liste BET, HT, TOTAL, HUBAO, TOP20, GU3). */
     private normalizeReleveEnvKey(env?: string | null): string {
         return normalizeReconciliationReportEnv(env);
     }
@@ -13309,7 +13309,7 @@ reportData: ReconciliationReportData[] = [];
                 item.ecartDecalageDeduit = savedCount;
 
                 this.debugLog(
-                    `🔎 Contrôle NOK ${item.agency}/${item.service} (${item.date}, ${item.country}, ${item.env || 'T-E'}) : ` +
+                    `🔎 Contrôle NOK ${item.agency}/${item.service} (${item.date}, ${item.country}, ${item.env || 'TOTAL'}) : ` +
                     `${reportCount} - ${savedCount} = ${remaining}`
                 );
             }
@@ -13938,8 +13938,8 @@ reportData: ReconciliationReportData[] = [];
         this.rafraichirBlocsBoReleve();
         this.isLoadingReleve = false;
         this.isReleveValidated = false; // Réinitialiser l'état de validation
-        this.releveEnv = 'T-E';
-        this.releveEnvLastValid = 'T-E';
+        this.releveEnv = 'TOTAL';
+        this.releveEnvLastValid = 'TOTAL';
         // Réinitialiser les données manuelles
         this.releveManualNombre = 0;
         this.releveManualVolume = 0;
@@ -15277,7 +15277,7 @@ reportData: ReconciliationReportData[] = [];
         }
 
         const releveN = this.normalizeReleveEnvKey(this.releveEnv);
-        const envLabel = this.envOptions.includes(releveN) ? releveN : 'T-E';
+        const envLabel = this.envOptions.includes(releveN) ? releveN : 'TOTAL';
         const selectedEnv = await this.popupService.showSelectInput(
             this.translateKey('RPT.releve.selectEnv'),
             this.translateKey('RPT.releve.envTitle'),

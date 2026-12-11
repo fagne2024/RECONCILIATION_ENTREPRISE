@@ -51,7 +51,8 @@ public class RapportBoPartenaireCalculService {
         List<String> clients
     ) {}
 
-    private static final String T_E = "T-E";
+    /** Environnement agrégat (anciennement « T-E ») : alias T-E / TE acceptés en lecture. */
+    private static final String TOTAL = "TOTAL";
 
     /** Tri des services et des clients comme l'écran (localeCompare 'fr'). */
     private static final Collator FR = Collator.getInstance(Locale.FRENCH);
@@ -372,10 +373,10 @@ public class RapportBoPartenaireCalculService {
         return strEqual(paysEcart, paysRapport) || countriesMatch(paysEcart, paysRapport);
     }
 
-    /** env_code de l'écart vs ENV du relevé ; code absent ou TOTAL → T-E. */
+    /** env_code de l'écart vs ENV du relevé ; code absent, T-E ou TE → TOTAL. */
     private static boolean envCompatible(String envCode, String envReleve) {
         String code = envCode == null ? "" : envCode.trim();
-        String cle = code.isEmpty() || "TOTAL".equalsIgnoreCase(code) ? T_E : code;
+        String cle = normalizeEnv(code);
         return cle.toUpperCase(Locale.ROOT).equals(normalizeEnv(envReleve).toUpperCase(Locale.ROOT));
     }
 
@@ -406,12 +407,12 @@ public class RapportBoPartenaireCalculService {
         return countriesMatch(pays, r.getCountry());
     }
 
-    /** ENV du rapport : vide / TOTAL / T-E → « T-E », sinon la valeur telle quelle (comme l'écran). */
+    /** ENV du rapport : vide / TOTAL / T-E / TE → « TOTAL », sinon la valeur telle quelle (comme l'écran). */
     static String normalizeEnv(String env) {
         String t = env == null ? "" : env.trim();
-        if (t.isEmpty()) return T_E;
+        if (t.isEmpty()) return TOTAL;
         String u = t.toUpperCase(Locale.ROOT);
-        if ("TOTAL".equals(u) || T_E.equals(u)) return T_E;
+        if (TOTAL.equals(u) || "T-E".equals(u) || "TE".equals(u)) return TOTAL;
         return t;
     }
 

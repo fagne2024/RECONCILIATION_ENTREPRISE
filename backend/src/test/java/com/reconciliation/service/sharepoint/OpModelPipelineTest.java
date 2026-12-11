@@ -224,7 +224,7 @@ class OpModelPipelineTest {
         assertThat(op.getMontant()).isEqualTo(150000d);
         assertThat(op.getDateOperation()).isEqualTo(LocalDateTime.of(2026, 11, 30, 9, 15));
         assertThat(op.getStatut()).isEqualTo("OK");
-        assertThat(op.getEnvironnement()).isEqualTo("T-E");
+        assertThat(op.getEnvironnement()).isEqualTo("TOTAL");
     }
 
     @Test

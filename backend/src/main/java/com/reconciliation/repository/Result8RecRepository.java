@@ -29,7 +29,7 @@ public interface Result8RecRepository extends JpaRepository<Result8RecEntity, Lo
           AND (
               :env IS NULL
               OR UPPER(COALESCE(r.env, '')) = UPPER(:env)
-              OR (:env = 'T-E' AND (r.env IS NULL OR TRIM(r.env) = '' OR UPPER(r.env) = 'TOTAL'))
+              OR (:env = 'TOTAL' AND (r.env IS NULL OR TRIM(r.env) = '' OR UPPER(r.env) IN ('TOTAL', 'T-E', 'TE')))
           )
         ORDER BY r.date DESC, r.country ASC, r.service ASC, r.agency ASC
     """)
@@ -56,7 +56,7 @@ public interface Result8RecRepository extends JpaRepository<Result8RecEntity, Lo
           AND (
               :env IS NULL
               OR UPPER(COALESCE(r.env, '')) = UPPER(:env)
-              OR (:env = 'T-E' AND (r.env IS NULL OR TRIM(r.env) = '' OR UPPER(r.env) = 'TOTAL'))
+              OR (:env = 'TOTAL' AND (r.env IS NULL OR TRIM(r.env) = '' OR UPPER(r.env) IN ('TOTAL', 'T-E', 'TE')))
           )
         ORDER BY r.id ASC
     """)
@@ -80,7 +80,7 @@ public interface Result8RecRepository extends JpaRepository<Result8RecEntity, Lo
           AND (
               :env IS NULL
               OR UPPER(COALESCE(r.env, '')) = UPPER(:env)
-              OR (:env = 'T-E' AND (r.env IS NULL OR TRIM(r.env) = '' OR UPPER(r.env) = 'TOTAL'))
+              OR (:env = 'TOTAL' AND (r.env IS NULL OR TRIM(r.env) = '' OR UPPER(r.env) IN ('TOTAL', 'T-E', 'TE')))
           )
     """)
     long countForReport(

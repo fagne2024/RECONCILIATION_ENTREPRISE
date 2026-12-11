@@ -42,7 +42,7 @@ describe('releve-totaux.util', () => {
     expect(releveVeille('2026-12-01')).toBe('2026-11-30');
   });
 
-  it('retient en J+1 / J-1 les écarts Partenaire du périmètre (pays code ou libellé, env_code vide = T-E)', () => {
+  it('retient en J+1 / J-1 les écarts Partenaire du périmètre (pays code ou libellé, env_code vide = TOTAL)', () => {
     const ecarts = [
       { dateTransaction: '2026-11-23T00:00:00', service: 'CM_PAIEMENTMARCHAND_OM_TP', pays: 'CM', env: 'PARTENAIRE', envCode: 'BET', nombreTransactions: 4, montantTotal: 1000 },
       { dateTransaction: '2026-11-22T00:00:00', service: 'cm_paiementmarchand_om_tp', pays: '', env: 'PARTENAIRE', envCode: 'BET', nombreTransactions: 2, montantTotal: 300 },

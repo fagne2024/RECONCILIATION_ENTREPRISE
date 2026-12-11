@@ -63,7 +63,7 @@ export interface ReleveEcartLigne {
   pays?: string | null;
   /** Plateforme : BO ou PARTENAIRE. */
   env?: string | null;
-  /** Environnement technique (BET, HT…) ; vide ou TOTAL = T-E. */
+  /** Environnement technique (BET, HT…) ; vide ou ancien T-E = TOTAL. */
   envCode?: string | null;
   nombreTransactions?: number | null;
   montantTotal?: number | null;
@@ -164,14 +164,14 @@ function relevePaysCompatible(paysEcart?: string | null, paysRapport?: string | 
   return texteEgal(ep, rp) || countriesMatch(ep, rp);
 }
 
-/** env_code de l'écart vs ENV du relevé ; code absent ou TOTAL → T-E ; ENV du relevé null = tous. */
+/** env_code de l'écart vs ENV du relevé ; code absent ou ancien T-E → TOTAL ; ENV du relevé null = tous. */
 function releveEnvCompatible(ecart: ReleveEcartLigne, envReleve?: string | null): boolean {
   if (envReleve === null) {
     return true;
   }
   const anyE = ecart as ReleveEcartLigne & { env_code?: string | null };
   const code = String(ecart.envCode ?? anyE.env_code ?? '').trim();
-  const ecartKey = !code || code.toUpperCase() === 'TOTAL' ? 'T-E' : code;
+  const ecartKey = normalizeReconciliationReportEnv(code);
   return ecartKey.toUpperCase() === normalizeReconciliationReportEnv(envReleve).toUpperCase();
 }
 

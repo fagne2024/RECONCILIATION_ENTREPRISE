@@ -3343,7 +3343,7 @@ export class BanqueComponent implements OnInit {
   }
 
   // ----- Environnement : liste déroulante dans le tableau des opérations -----
-  /** Liste ENV commune aux autres écrans (BET, HT, T-E, HUBAO, TOP20, GU3). */
+  /** Liste ENV commune aux autres écrans (BET, HT, TOTAL, HUBAO, TOP20, GU3). */
   readonly envOptions = RECONCILIATION_ENV_OPTIONS;
   readonly envNonRenseigne = ENV_NON_RENSEIGNE;
 

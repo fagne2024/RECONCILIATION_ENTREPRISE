@@ -125,7 +125,7 @@ public class EcartBoSummaryService {
             return null;
         }
         String upper = trimmed.toUpperCase();
-        return "TOTAL".equals(upper) ? "T-E" : upper;
+        return "T-E".equals(upper) || "TE".equals(upper) ? "TOTAL" : upper;
     }
 
     private static String normalizePlatformForQuery(String platform) {

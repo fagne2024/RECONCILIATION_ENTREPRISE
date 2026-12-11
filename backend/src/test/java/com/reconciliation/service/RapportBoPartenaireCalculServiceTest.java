@@ -162,7 +162,8 @@ class RapportBoPartenaireCalculServiceTest {
     void utilitairesAlignesSurLEcran() {
         assertThat(RapportBoPartenaireCalculService.releveYmd("08/12/2026")).isEqualTo("2026-12-08");
         assertThat(RapportBoPartenaireCalculService.releveYmd("2026-12-08T10:00:00")).isEqualTo("2026-12-08");
-        assertThat(RapportBoPartenaireCalculService.normalizeEnv("total")).isEqualTo("T-E");
+        assertThat(RapportBoPartenaireCalculService.normalizeEnv("total")).isEqualTo("TOTAL");
+        assertThat(RapportBoPartenaireCalculService.normalizeEnv("T-E")).isEqualTo("TOTAL");
         assertThat(RapportBoPartenaireCalculService.countriesMatch("CITCH", "Côte d'Ivoire")).isTrue();
         assertThat(RapportBoPartenaireCalculService.countriesMatch("SN", "sénégal")).isTrue();
         assertThat(RapportBoPartenaireCalculService.statutFromTraitement("")).isEqualTo("—");

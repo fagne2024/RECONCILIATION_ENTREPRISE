@@ -30,7 +30,7 @@ public class CertificationSoldeResultatEntity {
     @Column(name = "date_fin", nullable = false)
     private LocalDate dateFin;
 
-    /** Environnement technique (BET, HT, T-E, HUBAO, TOP20, GU3). */
+    /** Environnement technique (BET, HT, TOTAL, HUBAO, TOP20, GU3). */
     @Column(name = "env", length = 20)
     private String env;
 

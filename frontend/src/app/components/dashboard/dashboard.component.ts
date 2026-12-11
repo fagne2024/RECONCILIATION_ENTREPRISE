@@ -851,7 +851,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Filtre env : ALL = pas de filtre ; T-E (TOTAL) = agrégat seul ;
+     * Filtre env : ALL = pas de filtre ; TOTAL = agrégat seul ;
      * BET/HT/... = cet env ou lignes TOTAL (sauvegardes sans env explicite).
      */
     private matchesReconciliationEnv(itemEnv: string | undefined | null, targetEnv: string): boolean {
@@ -859,7 +859,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         if (te === 'ALL') {
             return true;
         }
-        const ie = ((itemEnv || '').trim() || 'TOTAL');
+        const ie = normalizeReconciliationReportEnv(itemEnv);
         if (te === 'TOTAL') {
             return ie === 'TOTAL';
         }
@@ -868,7 +868,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     /**
      * Filtre ENV pour « État des réconciliations » : dès qu’un ENV précis est choisi,
-     * cloisonnement strict (pas de mélange T-E / BET / HT sur les services et lignes).
+     * cloisonnement strict (pas de mélange TOTAL / BET / HT sur les services et lignes).
      */
     private matchesRecoSummaryEnv(itemEnv: string | undefined | null, targetEnv: string): boolean {
         const te = (targetEnv || 'ALL').trim() || 'ALL';
@@ -879,24 +879,24 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Clé ENV pour cloisonnement strict (popup vue semaine) : vide / TOTAL / T-E → agrégat T-E uniquement ;
+     * Clé ENV pour cloisonnement strict (popup vue semaine) : vide / TOTAL / T-E → agrégat TOTAL uniquement ;
      * pas de rattachement des agrégats à BET, HT, etc.
      */
     private reconciliationEnvStrictKey(env?: string | null): string {
         const raw = (env ?? '').trim();
         if (!raw) {
-            return 'T-E';
+            return 'TOTAL';
         }
         const u = raw.toUpperCase();
-        if (u === 'TOTAL' || u === 'T-E') {
-            return 'T-E';
+        if (u === 'TOTAL' || u === 'T-E' || u === 'TE') {
+            return 'TOTAL';
         }
         return u;
     }
 
     /**
      * Filtre ENV strict : une ligne n’apparaît pour BET que si son env est explicitement BET (idem pour HT, …).
-     * T-E regroupe uniquement lignes sans env explicite, TOTAL ou T-E. ALL = pas de filtre.
+     * TOTAL regroupe uniquement lignes sans env explicite, TOTAL ou ancien T-E. ALL = pas de filtre.
      */
     private matchesReconciliationEnvStrict(itemEnv: string | undefined | null, targetEnv: string): boolean {
         const te = (targetEnv || 'ALL').trim() || 'ALL';
@@ -3430,7 +3430,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         };
     }
 
-    /** Clé alignée relevé : date|service|country|env normalisé (T-E / BET / …). */
+    /** Clé alignée relevé : date|service|country|env normalisé (TOTAL / BET / …). */
     private releveStatCompositeKey(
         dateStr: string,
         service: string,

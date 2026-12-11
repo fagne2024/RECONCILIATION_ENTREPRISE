@@ -77,8 +77,8 @@ public class Result8RecController {
         }
         // Définir l'environnement par défaut si non spécifié
         if (body.getEnv() == null || body.getEnv().trim().isEmpty()) {
-            body.setEnv("T-E");
-            log.info("🔄 Env par défaut défini: T-E");
+            body.setEnv("TOTAL");
+            log.info("🔄 Env par défaut défini: TOTAL");
         }
         
         // Définir le username depuis le contexte de la requête
@@ -266,7 +266,7 @@ public class Result8RecController {
             return null;
         }
         String upper = trimmed.toUpperCase();
-        return "TOTAL".equals(upper) ? "T-E" : upper;
+        return "T-E".equals(upper) || "TE".equals(upper) ? "TOTAL" : upper;
     }
 
     /**
@@ -546,18 +546,18 @@ public class Result8RecController {
         return ResponseEntity.ok(result);
     }
 
-    /** Aligné sur le front (T-E = vide, TOTAL ou T-E explicite). */
+    /** Aligné sur le front (TOTAL = vide, TOTAL ou ancien T-E). */
     private static String envStrictKeyForResult8RecFilters(String env) {
         if (env == null) {
-            return "T-E";
+            return "TOTAL";
         }
         String t = env.trim();
         if (t.isEmpty()) {
-            return "T-E";
+            return "TOTAL";
         }
         String u = t.toUpperCase();
-        if ("TOTAL".equals(u) || "T-E".equals(u)) {
-            return "T-E";
+        if ("TOTAL".equals(u) || "T-E".equals(u) || "TE".equals(u)) {
+            return "TOTAL";
         }
         return u;
     }
@@ -652,14 +652,14 @@ public class Result8RecController {
         }
     }
 
-    /** Clé ENV stricte alignée sur le frontend : ALL/vide → null (pas de filtre), TOTAL/T-E → 'T-E'. */
+    /** Clé ENV stricte alignée sur le frontend : ALL/vide → null (pas de filtre), TOTAL/T-E → 'TOTAL'. */
     private static String strictEnvKey(String env) {
         String trimmed = blankToNull(env);
         if (trimmed == null || "ALL".equalsIgnoreCase(trimmed)) {
             return null;
         }
         String upper = trimmed.toUpperCase();
-        return "TOTAL".equals(upper) ? "T-E" : upper;
+        return "T-E".equals(upper) || "TE".equals(upper) ? "TOTAL" : upper;
     }
 
     @PutMapping("/{id:\\d+}")
