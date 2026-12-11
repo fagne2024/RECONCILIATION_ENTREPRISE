@@ -1905,6 +1905,81 @@
      </div>
      </div>
 
+     <!-- Renommer des valeurs (comme « Renommer les valeurs de colonnes » du traitement automatique) -->
+     <div *ngIf="columns.length > 0 && showSections.valueRename" id="trt-op-valueRename" class="value-rename-section" style="margin-bottom: 24px;">
+     <div class="section-header">
+       <h4>
+         <i class="fas fa-exchange-alt"></i>{{ 'TRT.RenommerDesValeurs' | translate }}<button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleSection('valueRename')">
+           <i class="fas fa-eye" *ngIf="!showSections.valueRename"></i>
+           <i class="fas fa-eye-slash" *ngIf="showSections.valueRename"></i>
+           {{ (showSections.valueRename ? 'TRT.Hide' : 'TRT.Show') | translate }}
+         </button>
+       </h4>
+     </div>
+
+     <div *ngIf="showSections.valueRename" class="section-content">
+       <small class="help-text">{{ 'TRT.RenommerDesValeursAide' | translate }}</small>
+
+       <div *ngIf="valueRenames.length === 0" class="value-rename-empty">
+         {{ 'APM.Aucunrenommageconfiguréajoutezunecorrespondancevaleuractuellenouveaulibellé' | translate }}
+       </div>
+
+       <div *ngFor="let mapping of valueRenames; let i = index; trackBy: trackValueRename" class="value-rename-item">
+         <div class="filter-controls">
+           <div class="filter-group">
+             <label>{{ 'TBL.column' | translate }}</label>
+             <select class="ds-select" [(ngModel)]="mapping.column">
+               <option value="">{{ 'LBL.chooseDash' | translate }}</option>
+               <option *ngFor="let col of columns" [value]="col">{{ col }}</option>
+             </select>
+           </div>
+           <div class="filter-group">
+             <label>{{ 'APM.1revaleuractuelle' | translate }}</label>
+             <input type="text" class="ds-input filter-input" [(ngModel)]="mapping.fromValue"
+                    [attr.list]="'trt-vr-values-' + mapping.id"
+                    [disabled]="mapping.fromEmpty"
+                    (focus)="refreshValueRenameSuggestions(mapping.column)"
+                    placeholder="{{ (mapping.fromEmpty ? 'APM.valeurVideLibelle' : 'APM.Exmp') | translate }}">
+             <datalist [id]="'trt-vr-values-' + mapping.id">
+               <option *ngFor="let v of valueRenameSuggestions(mapping.column)" [value]="v"></option>
+             </datalist>
+             <label class="value-rename-empty-toggle" title="{{ 'APM.valeurVideAide' | translate }}">
+               <input type="checkbox" class="ds-checkbox" [(ngModel)]="mapping.fromEmpty">
+               {{ 'APM.valeurVide' | translate }}
+             </label>
+           </div>
+           <div class="filter-group">
+             <label>{{ 'APM.Nouveaulibellé' | translate }}</label>
+             <input type="text" class="ds-input filter-input" [(ngModel)]="mapping.toValue"
+                    placeholder="{{ 'APM.Excashin' | translate }}">
+           </div>
+           <div class="filter-actions">
+             <button type="button" class="ds-btn ds-btn--danger" (click)="removeValueRename(i)"
+                     [attr.aria-label]="'ACT.delete' | translate" [title]="'ACT.delete' | translate">
+               <i class="fas fa-trash"></i>
+             </button>
+           </div>
+         </div>
+         <small class="help-text" *ngIf="mapping.column && valueRenameSuggestions(mapping.column).length >= valueRenameSuggestionsMax">
+           {{ 'TRT.msg.renommageValeursLimite' | translate: { p0: valueRenameSuggestionsMax } }}
+         </small>
+         <app-model-conditions-editor [(conditions)]="mapping.conditions" [columns]="columns"
+                                      [valueSuggestions]="valueRenameSuggestions"></app-model-conditions-editor>
+       </div>
+
+       <div class="value-rename-actions">
+         <button type="button" class="ds-btn ds-btn--secondary" (click)="addValueRename()">
+           <i class="fas fa-plus"></i> {{ 'APM.Ajouterunrenommage' | translate }}
+         </button>
+         <button type="button" class="ds-btn ds-btn--primary" (click)="applyValueRenames()" [disabled]="!valueRenames.length">
+           {{ 'ACT.apply' | translate }}
+         </button>
+       </div>
+       <div *ngIf="successMsg.valueRename" class="success-msg">{{ successMsg.valueRename }}</div>
+       <div *ngIf="errorMsg.valueRename" class="error-msg">{{ errorMsg.valueRename }}</div>
+     </div>
+     </div>
+
      <div *ngIf="columns.length > 1 && showSections.concat" id="trt-op-concat" class="concat-section" style="margin-bottom: 24px;">
      <div class="section-header">
        <h4>

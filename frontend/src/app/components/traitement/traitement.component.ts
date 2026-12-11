@@ -118,6 +118,18 @@ import { PaysService, PAYS_TRAITEMENT_PAR_DEFAUT } from '../../services/pays.ser
 import { ENV_COLUMN_NAME, ENV_COLUMN_OPTIONS, PAYS_COLUMN_NAME } from '../../services/auto-processing.service';
 import { countryIsoCode } from '../../utils/country-codes.util';
 import { formatCompactDateTime } from '../../utils/date-format.util';
+import { ModelCondition, rowMatchesModelConditions } from '../../utils/model-conditions.util';
+/** Renommage de valeurs dans /traitement (même forme que ModelColumnValueMapping des modèles). */
+interface TraitementValueRename {
+  id: number;
+  column: string;
+  fromValue: string;
+  /** Renomme les cellules vides de la colonne (fromValue ignoré). */
+  fromEmpty: boolean;
+  toValue: string;
+  conditions?: ModelCondition[];
+}
+
 @Component({
   selector: 'app-traitement',
   templateUrl: './traitement.component.html',
@@ -166,6 +178,15 @@ export class TraitementComponent implements OnInit, AfterViewInit, OnDestroy {
   /** « Intervertir deux en-têtes » : en-têtes A et B choisis. */
   swapHeaderA = '';
   swapHeaderB = '';
+  /**
+   * « Renommer des valeurs » : correspondances valeur actuelle → nouveau libellé, comme la rubrique
+   * « Renommer les valeurs de colonnes » du traitement automatique (modèles).
+   */
+  valueRenames: TraitementValueRename[] = [];
+  private nextValueRenameId = 1;
+  /** Valeurs distinctes proposées par colonne (calculées à la demande, vidées à chaque modification). */
+  private valueRenameSuggestionsCache = new Map<string, string[]>();
+  readonly valueRenameSuggestionsMax = 2000;
   extractCol: string = '';
   extractType: string = '';
   extractCount: number = 1;
@@ -3196,6 +3217,113 @@ End Sub`;
     }
   }
 
+  addValueRename(): void {
+    if (!this.valueRenames.length) {
+      this.valueRenameSuggestionsCache.clear();
+    }
+    this.valueRenames.push({
+      id: this.nextValueRenameId++,
+      column: '',
+      fromValue: '',
+      fromEmpty: false,
+      toValue: '',
+      conditions: []
+    });
+  }
+
+  /** Recalcule les valeurs proposées d'une colonne (les données ont pu changer depuis). */
+  refreshValueRenameSuggestions(column: string): void {
+    this.valueRenameSuggestionsCache.delete((column || '').trim());
+  }
+
+  removeValueRename(index: number): void {
+    this.valueRenames.splice(index, 1);
+  }
+
+  trackValueRename(_index: number, mapping: TraitementValueRename): number {
+    return mapping.id;
+  }
+
+  /** Valeurs distinctes d'une colonne (liste de suggestions, plafonnée). */
+  valueRenameSuggestions = (column: string): string[] => {
+    const col = (column || '').trim();
+    if (!col || !this.columns.includes(col)) {
+      return [];
+    }
+    const cached = this.valueRenameSuggestionsCache.get(col);
+    if (cached) {
+      return cached;
+    }
+    const distinct = new Set<string>();
+    this.combinedRows.forEach(row => {
+      if (distinct.size >= this.valueRenameSuggestionsMax) return;
+      const value = row[col];
+      if (value !== undefined && value !== null && String(value).trim() !== '') {
+        distinct.add(String(value));
+      }
+    });
+    const values = Array.from(distinct).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
+    this.valueRenameSuggestionsCache.set(col, values);
+    return values;
+  };
+
+  private isValueRenameComplete(mapping: TraitementValueRename): boolean {
+    return !!mapping.column && this.columns.includes(mapping.column)
+      && (mapping.fromEmpty || (mapping.fromValue ?? '') !== '');
+  }
+
+  /**
+   * Applique les renommages dans l'ordre, ligne par ligne, comme le traitement automatique :
+   * correspondance exacte de la valeur actuelle (ou cellule vide si « Valeur vide »), puis
+   * conditions sur les autres colonnes (toutes remplies).
+   */
+  applyValueRenames(): void {
+    if (this.bloqueSiServeur('valueRename')) return;
+    const actifs = this.valueRenames.filter(mapping => this.isValueRenameComplete(mapping));
+    if (!actifs.length) {
+      this.showError('valueRename', this.t('TRT.msg.renommageValeursIncomplet'));
+      return;
+    }
+    const renommerLigne = (row: Record<string, any>): number => {
+      let changes = 0;
+      for (const mapping of actifs) {
+        const col = mapping.column;
+        if (!(col in row) && !mapping.fromEmpty) continue;
+        const raw = row[col];
+        const current = raw === undefined || raw === null ? '' : String(raw);
+        const matches = mapping.fromEmpty ? current.trim() === '' : current === mapping.fromValue;
+        if (!matches || !rowMatchesModelConditions(row, mapping.conditions)) continue;
+        const target = mapping.toValue ?? '';
+        if (target !== current) {
+          row[col] = target;
+          changes++;
+        }
+      }
+      return changes;
+    };
+    try {
+      let renommees = 0;
+      this.combinedRows.mutateEach(row => {
+        renommees += renommerLigne(row);
+      });
+      // Même logique que les autres options de formatage : allRows suit tant qu'aucune sélection de colonnes n'est appliquée.
+      if (!this.selectionApplied) {
+        this.allRows.mutateEach(row => {
+          renommerLigne(row);
+        });
+      }
+      this.valueRenameSuggestionsCache.clear();
+      this.updateDisplayedRows();
+      if (renommees > 0) {
+        this.showSuccess('valueRename', I18nService.t('TRT.msg.valeursRenommees', { p0: renommees.toLocaleString('fr-FR') }));
+      } else {
+        this.showError('valueRename', this.t('TRT.msg.aucuneValeurRenommee'));
+      }
+    } catch (e) {
+      this.showError('valueRename', this.t('TRT.msg.renameError'));
+    }
+  }
+
   private renameColumnInDataset(sourceColumn: string, newName: string): void {
     this.remapColumnsInDataset(
       row => this.renameRowColumnKey(row, sourceColumn, newName),
@@ -3592,6 +3720,7 @@ End Sub`;
     extract: false,
     filter: false,
     columnRename: false,
+    valueRename: false,
     concat: false,
     exportByType: false,
     exportByDate: false,
@@ -3807,7 +3936,7 @@ End Sub`;
   // --- OPÉRATIONS SUR LE FICHIER CHARGÉ (cartes de l'étape 3) ---
   readonly opGroups: Array<'inspect' | 'transform' | 'export'> = ['inspect', 'transform', 'export'];
   readonly opCards: Array<{
-    key: 'preview' | 'selectCols' | 'extract' | 'filter' | 'columnRename' | 'concat' | 'format' | 'dedup' | 'exportByType' | 'exportByDate';
+    key: 'preview' | 'selectCols' | 'extract' | 'filter' | 'columnRename' | 'valueRename' | 'concat' | 'format' | 'dedup' | 'exportByType' | 'exportByDate';
     group: 'inspect' | 'transform' | 'export';
     icon: string;
     titleKey: string;
@@ -3817,6 +3946,7 @@ End Sub`;
     { key: 'extract', group: 'transform', icon: 'fa-search', titleKey: 'TRT.ExtractionDeDonnees' },
     { key: 'filter', group: 'transform', icon: 'fa-filter', titleKey: 'TRT.FiltrerLesLignes' },
     { key: 'columnRename', group: 'transform', icon: 'fa-i-cursor', titleKey: 'TRT.RenommerUnEn-tete' },
+    { key: 'valueRename', group: 'transform', icon: 'fa-exchange-alt', titleKey: 'TRT.RenommerDesValeurs' },
     { key: 'concat', group: 'transform', icon: 'fa-link', titleKey: 'TRT.ConcatenerPlusieursColonnes' },
     { key: 'format', group: 'transform', icon: 'fa-magic', titleKey: 'TRT.FormatageAutomatique' },
     { key: 'dedup', group: 'transform', icon: 'fa-copy', titleKey: 'TRT.SuppressionDeDoublons' },
@@ -3832,6 +3962,7 @@ End Sub`;
       case 'preview': return nbRows > 0;
       case 'selectCols': return this.allColumns.length > 0;
       case 'filter': return nbCols > 0 && !this.serverLot;
+      case 'valueRename': return nbCols > 0 && !this.serverLot;
       case 'concat': return nbCols > 1;
       case 'exportByType':
       case 'exportByDate': return nbCols > 0 && nbRows > 0;
@@ -3852,7 +3983,7 @@ End Sub`;
   }
 
   /** Ouvre (ou ferme) une opération depuis sa carte et fait défiler la page jusqu'à elle. */
-  openOp(key: 'preview' | 'selectCols' | 'extract' | 'filter' | 'columnRename' | 'concat' | 'format' | 'dedup' | 'exportByType' | 'exportByDate'): void {
+  openOp(key: 'preview' | 'selectCols' | 'extract' | 'filter' | 'columnRename' | 'valueRename' | 'concat' | 'format' | 'dedup' | 'exportByType' | 'exportByDate'): void {
     const ouvrir = !this.showSections[key];
     this.showSections[key] = ouvrir;
     if (!ouvrir) return;
