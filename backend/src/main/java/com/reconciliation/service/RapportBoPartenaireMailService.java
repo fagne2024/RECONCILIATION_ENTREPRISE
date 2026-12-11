@@ -69,7 +69,7 @@ public class RapportBoPartenaireMailService {
     private static final String OK = "#3f7d6a";
     private static final String KO = "#b5473a";
     private static final String FONT = "'Segoe UI','Helvetica Neue',Arial,sans-serif";
-    /** Séparateur vertical entre les blocs InTouch / Partenaire / Écart des tableaux comparatifs. */
+    /** Séparateur vertical entre les blocs InTouch / Partenaires / Écart des tableaux comparatifs. */
     private static final String SEP = "border-left:2px solid " + ACCENT_2 + ";";
 
     private final EmailService emailService;
@@ -316,7 +316,7 @@ public class RapportBoPartenaireMailService {
             .append("</td>")
             .append("</tr></table>")
             .append("<h1 style=\"font-size:26px;font-weight:600;margin:14px 0 2px;color:").append(INK).append(";\">Rapport de réconciliation</h1>")
-            .append("<div style=\"color:").append(MUTED).append(";font-size:14px;margin-bottom:12px;\">Comparatif des transactions : InTouch et partenaire</div>")
+            .append("<div style=\"color:").append(MUTED).append(";font-size:14px;margin-bottom:12px;\">Comparatif des transactions : InTouch et partenaires</div>")
             .append("</div>");
 
         // Métadonnées (2 colonnes)
@@ -345,22 +345,22 @@ public class RapportBoPartenaireMailService {
 
         // 1. Synthèse
         titre(h, "1. Synthèse", false);
-        h.append("<p style=\"margin:0 0 8px;\">Ce rapport présente la correspondance entre les transactions enregistrées de notre côté (InTouch) et celles relevées par le partenaire, pour la période indiquée. Il compare le <strong>nombre</strong> d'opérations et le <strong>volume</strong> en montant.</p>");
+        h.append("<p style=\"margin:0 0 8px;\">Ce rapport présente la correspondance entre les transactions enregistrées de notre côté (InTouch) et celles relevées par les partenaires, pour la période indiquée. Il compare le <strong>nombre</strong> d'opérations et le <strong>volume</strong> en montant.</p>");
         boolean sansEcart = total.getEcartNombre() == 0 && Math.abs(total.getEcartVolume()) < 0.005;
         h.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"6\" style=\"margin:10px 0 12px;\"><tr>");
         kpi(h, "Transactions InTouch", nombre(total.getBoNombre()), INK);
-        kpi(h, "Transactions partenaire", nombre(total.getPartenaireNombre()), INK);
+        kpi(h, "Transactions partenaires", nombre(total.getPartenaireNombre()), INK);
         kpi(h, "Volume InTouch", nombre(total.getBoVolume()), INK);
         kpi(h, "Écart global", tauxEcart(total), sansEcart ? OK : KO);
         h.append("</tr></table>");
         h.append("<div style=\"background:#fbfaf5;border-left:3px solid ").append(ACCENT_2)
-            .append(";padding:9px 13px;margin:10px 0;\"><strong>Conclusion :</strong> ")
+            .append(";padding:9px 13px;margin:10px 0;\"><strong>Observations :</strong> ")
             .append(esc(conclusion(lignes, total, sansEcart))).append("</div>");
 
         // 2. Détail par service
         titre(h, "2. Détail par service", false);
         h.append("<p style=\"margin:0 0 8px;color:").append(MUTED)
-            .append(";\">Pour chaque service : le nombre et le volume côté InTouch, côté partenaire, puis l'écart constaté (décalages J-1 / J+1 pris en compte).</p>");
+            .append(";\">Pour chaque service : le nombre et le volume côté InTouch, côté partenaires, puis l'écart constaté (décalages J-1 / J+1 pris en compte).</p>");
         String th = styleEnTete();
         h.append(ouvertureTableauDetail())
             .append("<thead><tr>")
@@ -462,12 +462,12 @@ public class RapportBoPartenaireMailService {
     }
 
     /**
-     * En-têtes « InTouch | Partenaire | Écart » (Nombre / Volume) : fin de la première ligne
+     * En-têtes « InTouch | Partenaires | Écart » (Nombre / Volume) : fin de la première ligne
      * d'en-tête puis seconde ligne, avec un séparateur vertical devant chaque bloc.
      */
     private static String enTetesComparaison(String th) {
         StringBuilder h = new StringBuilder();
-        for (String bloc : new String[] {"InTouch", "Partenaire", "Écart"}) {
+        for (String bloc : new String[] {"InTouch", "Partenaires", "Écart"}) {
             h.append("<th colspan=\"2\" style=\"").append(th).append(SEP).append("text-align:center;\">").append(esc(bloc)).append("</th>");
         }
         h.append("</tr><tr>");
@@ -503,7 +503,7 @@ public class RapportBoPartenaireMailService {
     private void detailOperateurs(StringBuilder h, List<LigneClient> clients) {
         h.append("<p style=\"margin:0 0 8px;color:").append(MUTED)
             .append(";\">Pour chaque opérateur de jeu (code agence) puis pour chacun de ses services : le nombre et le volume")
-            .append(" côté InTouch, côté partenaire, puis l'écart (décalages J-1 / J+1 de l'agence pris en compte ;")
+            .append(" côté InTouch, côté partenaires, puis l'écart (décalages J-1 / J+1 de l'agence pris en compte ;")
             .append(" les saisies manuelles du relevé, sans agence, n'y figurent pas).</p>");
         String th = styleEnTete();
         h.append(ouvertureTableauDetail())
@@ -764,7 +764,7 @@ public class RapportBoPartenaireMailService {
         }
         t.append("Rapport de réconciliation – ").append(perimetre(req)).append("\n")
             .append("Transactions InTouch : ").append(nombre(total.getBoNombre()))
-            .append(" | Partenaire : ").append(nombre(total.getPartenaireNombre()))
+            .append(" | Partenaires : ").append(nombre(total.getPartenaireNombre()))
             .append(" | Volume InTouch : ").append(nombre(total.getBoVolume()))
             .append(" | Écart global : ").append(tauxEcart(total)).append("\n\n")
             .append("Le rapport complet est dans la version HTML de ce message et dans le PDF joint.");

@@ -136,6 +136,8 @@ class RapportBoPartenaireMailServiceTest {
         assertThat(html).contains("border-left:2px solid");
         // Le côté back-office est libellé « InTouch » dans tout le rapport.
         assertThat(html).contains(">InTouch</th>").contains("Transactions InTouch").contains("Volume InTouch")
+            .contains(">Partenaires</th>").contains("Transactions partenaires").contains("Observations :")
+            .doesNotContain(">Partenaire</th>").doesNotContain("Conclusion :")
             .doesNotContainIgnoringCase("back-office").doesNotContain("Transactions BO").doesNotContain("Volume BO");
     }
 
@@ -150,7 +152,7 @@ class RapportBoPartenaireMailServiceTest {
             assertThat(html).contains("Pour InTouch");
         });
         String html = service.construireHtml(requete(), "agent", false);
-        int kpi = html.indexOf("Transactions partenaire</div>");
+        int kpi = html.indexOf("Transactions partenaires</div>");
         assertThat(html.substring(html.lastIndexOf("<div", kpi), kpi)).contains("white-space:nowrap");
     }
 
