@@ -132,8 +132,11 @@ class RapportBoPartenaireMailServiceTest {
         r.setLignesClients(List.of(l));
         String html = service.construireHtml(r, "agent", false);
         assertThat(html).contains("987\u00a0654").contains("-123\u00a0456");
-        // Séparateurs entre Back-office, Partenaire et Écart (en-têtes et cellules).
+        // Séparateurs entre InTouch, Partenaire et Écart (en-têtes et cellules).
         assertThat(html).contains("border-left:2px solid");
+        // Le côté back-office est libellé « InTouch » dans tout le rapport.
+        assertThat(html).contains(">InTouch</th>").contains("Transactions InTouch").contains("Volume InTouch")
+            .doesNotContainIgnoringCase("back-office").doesNotContain("Transactions BO").doesNotContain("Volume BO");
     }
 
     @Test
