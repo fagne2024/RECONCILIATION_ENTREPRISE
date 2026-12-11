@@ -138,6 +138,10 @@ class RapportBoPartenaireMailServiceTest {
         assertThat(html).contains(">InTouch</th>").contains("Transactions InTouch").contains("Volume InTouch")
             .contains(">Partenaires</th>").contains("Transactions partenaires").contains("Observations :")
             .doesNotContain(">Partenaire</th>").doesNotContain("Conclusion :")
+            .doesNotContain("background:#fafcfb");
+        // Lignes des tableaux (en-têtes, opérateurs, totaux) sur fond blanc, plus de fond vert.
+        int tableau = html.indexOf(">InTouch</th>");
+        assertThat(html.substring(html.lastIndexOf("<th", tableau), tableau)).contains("background:#ffffff")
             .doesNotContainIgnoringCase("back-office").doesNotContain("Transactions BO").doesNotContain("Volume BO");
     }
 

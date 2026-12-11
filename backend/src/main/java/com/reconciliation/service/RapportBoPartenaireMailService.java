@@ -64,6 +64,8 @@ public class RapportBoPartenaireMailService {
     private static final String MUTED = "#6b7780";
     private static final String LINE = "#dfe6e3";
     private static final String SOFT = "#f4f8f6";
+    /** Fond des lignes des tableaux (en-têtes, opérateurs, totaux) : blanc, la distinction passe par le gras. */
+    private static final String FOND_LIGNE = "#ffffff";
     private static final String ACCENT = "#4f8a7b";
     private static final String ACCENT_2 = "#8fb9ac";
     private static final String OK = "#3f7d6a";
@@ -457,7 +459,7 @@ public class RapportBoPartenaireMailService {
 
     /** En-têtes des tableaux (Service, InTouch, Partenaire, Écart, Nombre, Volume…) : gras, plus grands que le corps (12px). */
     private static String styleEnTete() {
-        return "background:" + SOFT + ";color:" + INK + ";font-weight:bold;padding:6px;border-bottom:1px solid " + LINE
+        return "background:" + FOND_LIGNE + ";color:" + INK + ";font-weight:bold;padding:6px;border-bottom:1px solid " + LINE
             + ";font-size:13px;white-space:nowrap;";
     }
 
@@ -517,7 +519,7 @@ public class RapportBoPartenaireMailService {
             return c != 0 ? c : valeurOuTiret(a.getService()).compareToIgnoreCase(valeurOuTiret(b.getService()));
         });
         String base = "padding:6px;border-bottom:1px solid " + LINE + ";vertical-align:middle;";
-        String enTeteOperateur = base + "font-weight:600;background:#fafcfb;";
+        String enTeteOperateur = base + "font-weight:600;background:" + FOND_LIGNE + ";";
         double[] total = new double[6];
         int operateurs = 0;
         int i = 0;
@@ -544,7 +546,7 @@ public class RapportBoPartenaireMailService {
                 total[k] += sousTotal[k];
             }
         }
-        String styleTotal = base + "font-weight:600;background:" + SOFT + ";";
+        String styleTotal = base + "font-weight:600;background:" + FOND_LIGNE + ";";
         h.append("<tr><td style=\"").append(styleTotal).append("\">Total (").append(operateurs).append(" opérateur(s))</td>");
         cellulesComparaison(h, styleTotal, total[0], total[1], total[2], total[3], total[4], total[5]);
         h.append("</tr></tbody></table>");
@@ -587,7 +589,7 @@ public class RapportBoPartenaireMailService {
 
     private void ligneTableau(StringBuilder h, Ligne l, boolean estTotal) {
         String base = "padding:6px;border-bottom:1px solid " + LINE + ";vertical-align:middle;"
-            + (estTotal ? "font-weight:600;background:" + SOFT + ";" : "");
+            + (estTotal ? "font-weight:600;background:" + FOND_LIGNE + ";" : "");
         h.append("<tr>")
             .append("<td style=\"").append(base).append("\">").append(esc(estTotal ? "Total" : valeurOuTiret(l.getService()))).append("</td>");
         cellulesComparaison(h, base, l.getBoNombre(), l.getBoVolume(), l.getPartenaireNombre(), l.getPartenaireVolume(),
