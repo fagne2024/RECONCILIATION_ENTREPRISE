@@ -69,8 +69,8 @@ public class RapportBoPartenaireMailService {
     private static final String OK = "#3f7d6a";
     private static final String KO = "#b5473a";
     private static final String FONT = "'Segoe UI','Helvetica Neue',Arial,sans-serif";
-    /** Séparateur vertical entre les blocs InTouch / Partenaires / Écart des tableaux comparatifs. */
-    private static final String SEP = "border-left:2px solid " + ACCENT_2 + ";";
+    /** Séparateur vertical entre les blocs InTouch / Partenaires / Écart des tableaux comparatifs : blanc. */
+    private static final String SEP = "border-left:2px solid #ffffff;";
 
     private final EmailService emailService;
     private final PermissionCheckService permissionCheckService;
