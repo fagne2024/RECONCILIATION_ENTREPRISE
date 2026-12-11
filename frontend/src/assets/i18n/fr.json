@@ -78,6 +78,12 @@
     "save": "Enregistrer"
   },
   "APM": {
+    "rubriquesNonUtiliseesMasquees": "Les rubriques non utilisées sont masquées. Cliquez sur une rubrique pour l'afficher.",
+    "rubriquesToutesAffichees": "Toutes les rubriques sont affichées.",
+    "rubriquesToutAfficher": "Afficher toutes les rubriques",
+    "rubriquesMasquerNonUtilisees": "Masquer les rubriques non utilisées",
+    "rubriqueAfficher": "Afficher cette rubrique",
+    "rubriqueMasquer": "Masquer cette rubrique (non utilisée)",
     "cond.titre": "Conditions (autres colonnes)",
     "cond.renommageParLigne": "Avec des conditions, le renommage se fait ligne par ligne : les lignes qui les remplissent ont leur valeur sous « {{target}} », les autres la gardent sous « {{source}} » (les deux colonnes sont conservées).",
     "cond.titreAction": "Conditions supplémentaires (toutes les colonnes de l’action)",

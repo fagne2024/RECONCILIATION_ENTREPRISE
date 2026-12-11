@@ -188,6 +188,9 @@ const DEFAULT_TRXBO_OPPART_CONFIG: TrxboOppartDefaults = {
   aggregationTypes: []
 };
 
+/** Rubriques du pré-traitement pouvant être masquées lorsqu'elles ne sont pas utilisées. */
+type RubriquePreTraitementId = ModelPreProcessingSectionId | 'envColumn' | 'paysColumn' | 'exportColumnFilter';
+
 @Component({
   selector: 'app-auto-processing-models',
   standalone: true,
@@ -290,6 +293,26 @@ export class AutoProcessingModelsComponent implements OnInit {
     crossDedupRules: 'APM.crossDedupTitle',
     columnRenameRules: 'APM.Renommerunentêtedecolonne'
   };
+  /**
+   * Rubriques de pré-traitement non configurées : masquées par défaut pour alléger le formulaire,
+   * réaffichées au besoin (bouton par rubrique ou « Afficher toutes les rubriques »).
+   */
+  masquerRubriquesNonUtilisees = AutoProcessingModelsComponent.lireMasquageRubriques();
+  /** Rubriques non utilisées que l'utilisateur a réaffichées pour le modèle en cours. */
+  rubriquesReaffichees = new Set<RubriquePreTraitementId>();
+  private static readonly CLE_MASQUAGE_RUBRIQUES = 'apm.masquerRubriquesNonUtilisees';
+  readonly rubriquesPreTraitement: ReadonlyArray<{ id: RubriquePreTraitementId; labelKey: string; suffixe?: string; icon: string }> = [
+    { id: 'rowFilters', labelKey: 'APM.Filtrerleslignes', icon: 'fa-filter' },
+    { id: 'formatActions', labelKey: 'APM.Formatageautomatique', icon: 'fa-magic' },
+    { id: 'columnConcatRules', labelKey: 'APM.Concaténerplusieurscolonnes', icon: 'fa-link' },
+    { id: 'columnMathRules', labelKey: 'APM.Additionsoustractiondecolonnes', icon: 'fa-calculator' },
+    { id: 'valueMappings', labelKey: 'APM.Renommerlesvaleursdecolonnes', icon: 'fa-exchange-alt' },
+    { id: 'crossDedupRules', labelKey: 'APM.crossDedupTitle', icon: 'fa-copy' },
+    { id: 'columnRenameRules', labelKey: 'APM.Renommerunentêtedecolonne', icon: 'fa-i-cursor' },
+    { id: 'envColumn', labelKey: 'APM.Colonne_1', suffixe: ENV_COLUMN_NAME, icon: 'fa-globe' },
+    { id: 'paysColumn', labelKey: 'APM.Colonne_1', suffixe: PAYS_COLUMN_NAME, icon: 'fa-flag' },
+    { id: 'exportColumnFilter', labelKey: 'APM.Colonnesàlexport', icon: 'fa-columns' }
+  ];
   nextModelFilterId = 1;
   nextModelConcatRuleId = 1;
   nextModelMathRuleId = 1;
@@ -4791,6 +4814,69 @@ export class AutoProcessingModelsComponent implements OnInit {
 
   // ===== PRÉ-TRAITEMENT (filtres lignes + formatage /traitement) =====
 
+  // ===== Masquage des rubriques de pré-traitement non utilisées =====
+
+  private static lireMasquageRubriques(): boolean {
+    try {
+      return localStorage.getItem(AutoProcessingModelsComponent.CLE_MASQUAGE_RUBRIQUES) !== '0';
+    } catch {
+      return true;
+    }
+  }
+
+  /** Une rubrique est « utilisée » dès qu'elle porte au moins une règle ou une option activée. */
+  estRubriqueUtilisee(id: RubriquePreTraitementId): boolean {
+    switch (id) {
+      case 'rowFilters': return this.modelRowFilters.length > 0;
+      case 'formatActions': return this.modelFormatActions.length > 0;
+      case 'columnConcatRules': return this.modelColumnConcatRules.length > 0;
+      case 'columnMathRules': return this.modelColumnMathRules.length > 0;
+      case 'valueMappings': return this.modelValueMappings.length > 0;
+      case 'crossDedupRules': return this.modelCrossDedupRules.length > 0;
+      case 'columnRenameRules': return this.modelColumnRenameRules.length > 0;
+      case 'envColumn': return this.modelEnvColumnEnabled;
+      case 'paysColumn': return this.modelPaysColumnEnabled;
+      case 'exportColumnFilter': return this.modelExportColumnFilterEnabled;
+    }
+  }
+
+  estRubriqueVisible(id: RubriquePreTraitementId): boolean {
+    return !this.masquerRubriquesNonUtilisees || this.rubriquesReaffichees.has(id) || this.estRubriqueUtilisee(id);
+  }
+
+  getRubriquesMasquees(): ReadonlyArray<{ id: RubriquePreTraitementId; labelKey: string; suffixe?: string; icon: string }> {
+    return this.rubriquesPreTraitement.filter(r => !this.estRubriqueVisible(r.id));
+  }
+
+  /** Réaffiche une rubrique masquée et ouvre son contenu pour la configurer. */
+  afficherRubrique(id: RubriquePreTraitementId): void {
+    this.rubriquesReaffichees.add(id);
+    switch (id) {
+      case 'rowFilters': this.showRowFiltersSection = true; break;
+      case 'formatActions': if (!this.showFormatActionsSection) { this.toggleFormatActionsSection(); } break;
+      case 'columnConcatRules': this.showColumnConcatSection = true; break;
+      case 'columnMathRules': this.showColumnMathSection = true; break;
+      case 'valueMappings': this.showValueMappingsSection = true; break;
+      case 'crossDedupRules': this.showCrossDedupSection = true; break;
+      case 'columnRenameRules': this.showColumnRenameSection = true; break;
+    }
+  }
+
+  /** Remasque une rubrique réaffichée (sans effet si elle est utilisée). */
+  masquerRubrique(id: RubriquePreTraitementId): void {
+    this.rubriquesReaffichees.delete(id);
+  }
+
+  basculerMasquageRubriques(): void {
+    this.masquerRubriquesNonUtilisees = !this.masquerRubriquesNonUtilisees;
+    this.rubriquesReaffichees.clear();
+    try {
+      localStorage.setItem(AutoProcessingModelsComponent.CLE_MASQUAGE_RUBRIQUES, this.masquerRubriquesNonUtilisees ? '1' : '0');
+    } catch {
+      // stockage indisponible : le choix vaut pour la session en cours
+    }
+  }
+
   toggleRowFiltersSection(): void {
     this.showRowFiltersSection = !this.showRowFiltersSection;
   }
@@ -5719,6 +5805,7 @@ export class AutoProcessingModelsComponent implements OnInit {
   }
 
   loadPreProcessingConfig(config?: ModelPreProcessingConfig | null): void {
+    this.rubriquesReaffichees.clear();
     this.modelRowFilters = [];
     this.modelFormatActions = [];
     this.modelColumnConcatRules = [];
@@ -5893,6 +5980,7 @@ export class AutoProcessingModelsComponent implements OnInit {
   }
 
   resetPreProcessingConfig(): void {
+    this.rubriquesReaffichees.clear();
     this.modelRowFilters = [];
     this.modelFormatActions = [];
     this.modelColumnConcatRules = [];

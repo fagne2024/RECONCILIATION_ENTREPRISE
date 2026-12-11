@@ -1964,6 +1964,69 @@ textarea.form-control {
   border-top: 1px solid var(--rd-border, var(--color-border));
 }
 
+/* Rubriques de pré-traitement non utilisées : masquées, réaffichables au besoin */
+.rubriques-masquees-bar {
+  margin-top: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--rd-border, var(--color-border));
+  border-radius: var(--rd-r-sm, 6px);
+  background: var(--color-surface-sunken);
+}
+
+.rubriques-masquees-entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.rubriques-masquees-titre {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.rubriques-masquees-titre .fas {
+  margin-right: 0.35rem;
+}
+
+.rubriques-masquees-liste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.rubrique-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--rd-border, var(--color-border));
+  border-radius: 999px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: border-color var(--duration-base) var(--ease-standard), background var(--duration-base) var(--ease-standard);
+}
+
+.rubrique-chip:hover,
+.rubrique-chip:focus-visible {
+  border-color: var(--color-info);
+  background: var(--color-info-bg);
+}
+
+.rubrique-chip .fa-plus {
+  color: var(--color-info);
+  font-size: 0.7rem;
+}
+
+.rubrique-masquer-btn {
+  margin-left: 0.5rem;
+  color: var(--color-text-muted);
+}
+
 .preprocessing-filter-item,
 .preprocessing-format-item {
   margin-bottom: 1rem;

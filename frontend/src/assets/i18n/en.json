@@ -78,6 +78,12 @@
     "save": "Save"
   },
   "APM": {
+    "rubriquesNonUtiliseesMasquees": "Unused sections are hidden. Click a section to show it.",
+    "rubriquesToutesAffichees": "All sections are shown.",
+    "rubriquesToutAfficher": "Show all sections",
+    "rubriquesMasquerNonUtilisees": "Hide unused sections",
+    "rubriqueAfficher": "Show this section",
+    "rubriqueMasquer": "Hide this section (unused)",
     "cond.renommageParLigne": "With conditions, the rename is done row by row: matching rows get their value under “{{target}}”, the others keep it under “{{source}}” (both columns are kept).",
     "cond.titre": "Conditions (other columns)",
     "cond.titreAction": "Additional conditions (all columns of the action)",

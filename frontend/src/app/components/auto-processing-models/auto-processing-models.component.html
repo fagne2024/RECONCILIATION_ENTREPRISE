@@ -1302,6 +1302,27 @@
             </form>
            </div>
 
+          <!-- Rubriques non utilisées : masquées, réaffichables au besoin -->
+          <div class="rubriques-masquees-bar">
+            <div class="rubriques-masquees-entete">
+              <span class="rubriques-masquees-titre">
+                <i class="fas fa-eye-slash"></i>
+                {{ (masquerRubriquesNonUtilisees ? 'APM.rubriquesNonUtiliseesMasquees' : 'APM.rubriquesToutesAffichees') | translate }}
+              </span>
+              <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-secondary" (click)="basculerMasquageRubriques()">
+                <i class="fas" [class.fa-eye]="masquerRubriquesNonUtilisees" [class.fa-eye-slash]="!masquerRubriquesNonUtilisees"></i>
+                {{ (masquerRubriquesNonUtilisees ? 'APM.rubriquesToutAfficher' : 'APM.rubriquesMasquerNonUtilisees') | translate }}
+              </button>
+            </div>
+            <div class="rubriques-masquees-liste" *ngIf="masquerRubriquesNonUtilisees && getRubriquesMasquees().length">
+              <button type="button" class="rubrique-chip" *ngFor="let r of getRubriquesMasquees()"
+                      [title]="'APM.rubriqueAfficher' | translate" (click)="afficherRubrique(r.id)">
+                <i class="fas fa-plus"></i> <i class="fas {{ r.icon }}"></i>
+                {{ r.labelKey | translate }}<ng-container *ngIf="r.suffixe"> {{ r.suffixe }}</ng-container>
+              </button>
+            </div>
+          </div>
+
           <!-- Ordre d'exécution des sections de pré-traitement -->
           <div class="preprocessing-subsection preprocessing-section-order">
             <h5>
@@ -1347,13 +1368,18 @@
           </div>
 
           <!-- Filtres de lignes (comme /traitement) -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('rowFilters')">
             <h5>
               <span class="format-action-order-badge preprocessing-section-order-badge">{{ getPreProcessingSectionOrderIndex('rowFilters') + 1 }}</span>
               <i class="fas fa-filter"></i> {{ 'APM.Filtrerleslignes' | translate }}
               <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleRowFiltersSection()">
                 {{ (showRowFiltersSection ? 'APM.Hide' : 'APM.Show') | translate }}
               </button>
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('rowFilters')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('rowFilters')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Conserveuniquementleslignesdontlacolonnecorrespondauxvaleursindiquéesappliquéavantréconciliation' | translate }}
@@ -1437,13 +1463,18 @@
           </div>
 
           <!-- Formatage automatique (comme /traitement) -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('formatActions')">
             <h5>
               <span class="format-action-order-badge preprocessing-section-order-badge">{{ getPreProcessingSectionOrderIndex('formatActions') + 1 }}</span>
               <i class="fas fa-magic"></i> {{ 'APM.Formatageautomatique' | translate }}
               <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleFormatActionsSection()">
                 {{ (showFormatActionsSection ? 'APM.Hide' : 'APM.Show') | translate }}
               </button>
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('formatActions')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('formatActions')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Actionsdeformatageappliquéessuruneouplusieurscolonnesavecdesparamètresdistinctsparcolonnesibesoinvouspouvezajouterplusieursfoislamêmeactionexplusieurssupprimerconserverdescaractèresavecdesconditionsdifférentesglissezlesrubriquespourdéfinirlordredexécution123' | translate }}
@@ -1975,13 +2006,18 @@
           </div>
 
           <!-- Concaténer plusieurs colonnes -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('columnConcatRules')">
             <h5>
               <span class="format-action-order-badge preprocessing-section-order-badge">{{ getPreProcessingSectionOrderIndex('columnConcatRules') + 1 }}</span>
               <i class="fas fa-link"></i> {{ 'APM.Concaténerplusieurscolonnes' | translate }}
               <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleColumnConcatSection()">
                 {{ (showColumnConcatSection ? 'APM.Hide' : 'APM.Show') | translate }}
               </button>
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('columnConcatRules')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('columnConcatRules')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Fusionneplusieurscolonnesenunenouvellecolonnecommesurlapagetraitementappliquéaprèsleformatageetavantlerenommagedesvaleurs' | translate }}
@@ -2065,13 +2101,18 @@
           </div>
 
           <!-- Addition / soustraction entre colonnes -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('columnMathRules')">
             <h5>
               <span class="format-action-order-badge preprocessing-section-order-badge">{{ getPreProcessingSectionOrderIndex('columnMathRules') + 1 }}</span>
               <i class="fas fa-calculator"></i> {{ 'APM.Additionsoustractiondecolonnes' | translate }}
               <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleColumnMathSection()">
                 {{ (showColumnMathSection ? 'APM.Hide' : 'APM.Show') | translate }}
               </button>
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('columnMathRules')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('columnMathRules')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Calculeunenouvellecolonneàpartirdedeuxcolonnesnumériquesadditionousoustraction' | translate }}
@@ -2139,13 +2180,18 @@
           </div>
 
           <!-- Renommage des valeurs de colonnes -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('valueMappings')">
             <h5>
               <span class="format-action-order-badge preprocessing-section-order-badge">{{ getPreProcessingSectionOrderIndex('valueMappings') + 1 }}</span>
               <i class="fas fa-exchange-alt"></i> {{ 'APM.Renommerlesvaleursdecolonnes' | translate }}
               <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleValueMappingsSection()">
                 {{ (showValueMappingsSection ? 'APM.Hide' : 'APM.Show') | translate }}
               </button>
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('valueMappings')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('valueMappings')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Remplaceunlibelléparunautredansunecolonneexsurtransactiontypeaffichercashinaulieudempvouspouvezajouterune2evaleuractuelleoptionnelledansuneautrecolonnelerenommagenesappliquequesilesdeuxconditionssontrempliesappliquéaprèslesfiltresetleformatage' | translate }}
@@ -2240,13 +2286,18 @@
           </div>
 
           <!-- Doublons entre deux colonnes (comme /traitement) -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('crossDedupRules')">
             <h5>
               <span class="format-action-order-badge preprocessing-section-order-badge">{{ getPreProcessingSectionOrderIndex('crossDedupRules') + 1 }}</span>
               <i class="fas fa-copy"></i> {{ 'APM.crossDedupTitle' | translate }}
               <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleCrossDedupSection()">
                 {{ (showCrossDedupSection ? 'APM.Hide' : 'APM.Show') | translate }}
               </button>
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('crossDedupRules')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('crossDedupRules')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">{{ 'APM.crossDedupDescription' | translate }}</p>
 
@@ -2327,13 +2378,18 @@
           </div>
 
           <!-- Renommage des en-têtes de colonnes -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('columnRenameRules')">
             <h5>
               <span class="format-action-order-badge preprocessing-section-order-badge">{{ getPreProcessingSectionOrderIndex('columnRenameRules') + 1 }}</span>
               <i class="fas fa-i-cursor"></i> {{ 'APM.Renommerunentêtedecolonne' | translate }}
               <button type="button" class="ds-btn ds-btn--secondary btn btn-sm btn-outline-info" (click)="toggleColumnRenameSection()">
                 {{ (showColumnRenameSection ? 'APM.Hide' : 'APM.Show') | translate }}
               </button>
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('columnRenameRules')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('columnRenameRules')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Changelenomdunecolonneentêtesansmodifierlesvaleursappliéendernierdanslepipelinedeprétraitementlacolonnerenomméeconservesapositiondoriginedanslefichierexporté' | translate }}
@@ -2381,9 +2437,14 @@
           </div>
 
           <!-- Colonne ENV -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('envColumn')">
             <h5>
               <i class="fas fa-globe"></i> {{ 'APM.Colonne_1' | translate }} {{ envColumnName }}
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('envColumn')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('envColumn')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Ajouteunecolonne' | translate }} <strong>{{ envColumnName }}</strong> {{ 'APM.Surchaquelignedufichierfinalaveclavaleurchoisie' | translate }}
@@ -2407,9 +2468,14 @@
           </div>
 
           <!-- Colonne PAYS -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('paysColumn')">
             <h5>
               <i class="fas fa-flag"></i> {{ 'APM.Colonne_1' | translate }} {{ paysColumnName }}
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('paysColumn')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('paysColumn')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">{{ 'APM.paysColonneAide' | translate }}</p>
             <div class="form-row">
@@ -2428,9 +2494,14 @@
           </div>
 
           <!-- Filtrer les colonnes à l'export -->
-          <div class="preprocessing-subsection">
+          <div class="preprocessing-subsection" *ngIf="estRubriqueVisible('exportColumnFilter')">
             <h5>
               <i class="fas fa-columns"></i> {{ 'APM.Colonnesàlexport' | translate }}
+              <button type="button" class="ds-btn ds-btn--ghost btn btn-sm btn-link rubrique-masquer-btn"
+                    *ngIf="masquerRubriquesNonUtilisees && !estRubriqueUtilisee('exportColumnFilter')"
+                    [title]="'APM.rubriqueMasquer' | translate" (click)="masquerRubrique('exportColumnFilter')">
+              <i class="fas fa-eye-slash"></i>
+            </button>
             </h5>
             <p class="section-description">
               {{ 'APM.Commesurletraitementautomatiquelimitezlescolonnesprésentesdanslefichierfinal' | translate }}
