@@ -1,11 +1,22 @@
 import { normaliserEnteteReleve, trouverColonnesReleveManuel } from './releve-manuel-entetes.util';
 
 describe('trouverColonnesReleveManuel', () => {
-  it('retient BO_date et BO_montant, pas « BO_date de création » ni « BO_montant TTC »', () => {
+  it('préfère l\'en-tête exact BO_date / BO_montant à « BO_date de création » / « BO_montant TTC »', () => {
     const rows = [[
       'BO_date de création', 'BO_montant TTC', 'BO_Service', 'BO_date', 'BO_montant'
     ]];
     expect(trouverColonnesReleveManuel(rows)).toEqual({ ligneEntete: 0, montant: 4, service: 2, date: 3 });
+  });
+
+  it('retient « BO_date de création » et « BO_Montant » quand il n\'y a pas de BO_date exact', () => {
+    const rows = [['Clé', 'BO_PAYS', 'BO_Agence', 'BO_service', 'BO_ID PARTENAIRE', 'BO_TELEPHONE',
+      'BO_date de création', 'BO_ETAT', 'BO_TOKEN GU', 'BO_SMS', 'BO_Action faite', 'BO_Montant', 'BO_ENV', 'BO_CLE']];
+    expect(trouverColonnesReleveManuel(rows)).toEqual({ ligneEntete: 0, montant: 11, service: 3, date: 6 });
+  });
+
+  it('ignore les caractères invisibles (BOM, espace insécable, zéro-largeur)', () => {
+    const rows = [['\ufeffBO_service', 'BO_\u200bMontant', 'BO\u00a0_date']];
+    expect(trouverColonnesReleveManuel(rows)).toEqual({ ligneEntete: 0, montant: 1, service: 0, date: 2 });
   });
 
   it('préfère BO_montant à une colonne « Montant » placée avant', () => {
@@ -30,7 +41,7 @@ describe('trouverColonnesReleveManuel', () => {
   });
 
   it('renvoie -1 pour les colonnes absentes', () => {
-    expect(trouverColonnesReleveManuel([['BO_date de création', 'Montant total']]))
+    expect(trouverColonnesReleveManuel([['Date de création', 'Montant total']]))
       .toEqual({ ligneEntete: 0, montant: -1, service: -1, date: -1 });
   });
 });

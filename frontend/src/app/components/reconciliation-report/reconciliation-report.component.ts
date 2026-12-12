@@ -69,7 +69,7 @@ import { saveAs } from 'file-saver';
 import * as Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { normaliserZip64PourSheetJs } from '../../utils/zip64-normalisation.util';
-import { trouverColonnesReleveManuel } from '../../utils/releve-manuel-entetes.util';
+import { decoderTexteReleve, entetesLusReleve, trouverColonnesReleveManuel } from '../../utils/releve-manuel-entetes.util';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { SharedModule } from '../../shared/shared.module';
@@ -14406,25 +14406,23 @@ reportData: ReconciliationReportData[] = [];
     /**
      * Parse un CSV : première ligne = en-tête, cherche la colonne « montant », nombre = lignes données, volume = somme.
      */
-    private parseReleveManualCsv(file: File): Promise<{ nombre: number; volume: number }> {
-        return new Promise((resolve, reject) => {
-            Papa.parse(file, {
-                encoding: 'UTF-8',
-                complete: (results) => {
-                    try {
-                        const rows = results.data as any[][];
-                        if (!rows || rows.length === 0) {
-                            resolve({ nombre: 0, volume: 0 });
-                            return;
-                        }
-                        resolve(this.extractReleveManualData(rows));
-                    } catch (e: any) {
-                        reject(e);
-                    }
-                },
-                error: (err) => reject(new Error(err.message || I18nService.t('TSF.readCsvError')))
-            });
-        });
+    private async parseReleveManualCsv(file: File): Promise<{ nombre: number; volume: number }> {
+        // Encodage détecté (UTF-8, UTF-16 « Texte Unicode » d'Excel, sinon Windows-1252).
+        const texte = decoderTexteReleve(await this.readFileAsArrayBuffer(file));
+        let rows = Papa.parse(texte, { skipEmptyLines: false }).data as any[][];
+        // Séparateur mal deviné : en-tête lu en une seule cellule contenant ; ou tabulation.
+        const premiere = rows?.find(r => Array.isArray(r) && r.some(c => String(c ?? '').trim() !== ''));
+        if (premiere && premiere.length === 1) {
+            const cellule = String(premiere[0] ?? '');
+            const sep = cellule.includes('\t') ? '\t' : cellule.includes(';') ? ';' : cellule.includes(',') ? ',' : '';
+            if (sep) {
+                rows = Papa.parse(texte, { delimiter: sep, skipEmptyLines: false }).data as any[][];
+            }
+        }
+        if (!rows || rows.length === 0) {
+            return { nombre: 0, volume: 0 };
+        }
+        return this.extractReleveManualData(rows);
     }
 
     /**
@@ -14455,14 +14453,15 @@ reportData: ReconciliationReportData[] = [];
         const serviceIndex = colonnes.service;
         const dateIndex = colonnes.date;
 
+        const entetes = { entetes: entetesLusReleve(rows, colonnes.ligneEntete) || '—' };
         if (montantIndex === -1) {
-            throw new Error(this.translateKey('RPT.releve.missingAmount'));
+            throw new Error(this.translateKey('RPT.releve.missingAmount', entetes));
         }
         if (serviceIndex === -1) {
-            throw new Error(this.translateKey('RPT.releve.missingService'));
+            throw new Error(this.translateKey('RPT.releve.missingService', entetes));
         }
         if (dateIndex === -1) {
-            throw new Error(this.translateKey('RPT.releve.missingDate'));
+            throw new Error(this.translateKey('RPT.releve.missingDate', entetes));
         }
 
         const expectedService = (this.releveData.service || '').trim();
