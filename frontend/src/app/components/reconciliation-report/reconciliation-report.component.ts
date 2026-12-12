@@ -69,6 +69,7 @@ import { saveAs } from 'file-saver';
 import * as Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { normaliserZip64PourSheetJs } from '../../utils/zip64-normalisation.util';
+import { trouverColonnesReleveManuel } from '../../utils/releve-manuel-entetes.util';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { SharedModule } from '../../shared/shared.module';
@@ -14289,6 +14290,49 @@ reportData: ReconciliationReportData[] = [];
     }
 
     /**
+     * Gère les changements dans les champs Trx annulé
+     */
+    onReleveAnnuleChange(): void {
+        this.hasPendingReleveManualChanges = true;
+    }
+
+    /**
+     * Gère la sélection d'un fichier CSV ou XLS pour la section Trx annulé
+     * (mêmes colonnes BO_date / BO_montant / BO_service que Trx traité).
+     */
+    async onReleveAnnuleFileSelected(event: Event): Promise<void> {
+        const input = event.target as HTMLInputElement;
+        const file = input?.files?.[0];
+        if (!file) return;
+        const fileName = (file.name || '').toLowerCase();
+        const isCsv = fileName.endsWith('.csv');
+        const isExcel = fileName.endsWith('.xls') || fileName.endsWith('.xlsx');
+        if (!isCsv && !isExcel) {
+            this.popupService.showError(this.translateKey('RPT.releve.unsupportedFormat'), this.translateKey('RPT.releve.invalidFile'));
+            input.value = '';
+            return;
+        }
+        this.isReleveAnnuleFileLoading = true;
+        try {
+            const result = isCsv
+                ? await this.parseReleveManualCsv(file)
+                : await this.parseReleveManualExcel(file);
+            this.releveAnnuleNombre = result.nombre;
+            this.releveAnnuleVolume = result.volume;
+            this.onReleveAnnuleChange();
+            this.popupService.showSuccess(
+                this.translateKey('RPT.releve.fileLoaded'),
+                this.translateKey('RPT.releve.loadSuccess')
+            );
+        } catch (err: any) {
+            this.popupService.showError(err?.message || I18nService.t('TRT.msg.fileReadError'), I18nService.t('MSG.error'));
+        } finally {
+            this.isReleveAnnuleFileLoading = false;
+            input.value = '';
+        }
+    }
+
+    /**
      * Gère la sélection d'un fichier CSV ou XLS pour la section Trx remboursé.
      */
     async onReleveRembourseFileSelected(event: Event): Promise<void> {
@@ -14405,14 +14449,11 @@ reportData: ReconciliationReportData[] = [];
             throw new Error(this.translateKey('RPT.releve.noActiveStatement'));
         }
 
-        const headerRow = rows[0] || [];
-        const normalizeHeader = (value: any) => String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '');
-        const findHeaderIndex = (accepted: string[]) =>
-            headerRow.findIndex((header: any) => accepted.includes(normalizeHeader(header)));
-
-        const montantIndex = findHeaderIndex(['montant', 'bomontant', 'bo_montant']);
-        const serviceIndex = findHeaderIndex(['boservice', 'bo_service']);
-        const dateIndex = findHeaderIndex(['bodate', 'bo_date']);
+        // En-têtes exacts BO_date / BO_montant / BO_service (« BO_date de création » ignoré).
+        const colonnes = trouverColonnesReleveManuel(rows);
+        const montantIndex = colonnes.montant;
+        const serviceIndex = colonnes.service;
+        const dateIndex = colonnes.date;
 
         if (montantIndex === -1) {
             throw new Error(this.translateKey('RPT.releve.missingAmount'));
@@ -14438,8 +14479,8 @@ reportData: ReconciliationReportData[] = [];
         let volume = 0;
         let nombre = 0;
 
-        rows.slice(1).forEach((row, index) => {
-            const lineNumber = index + 2;
+        rows.slice(colonnes.ligneEntete + 1).forEach((row, index) => {
+            const lineNumber = colonnes.ligneEntete + index + 2;
             if (!Array.isArray(row) || row.every(cell => String(cell ?? '').trim() === '')) {
                 return;
             }
