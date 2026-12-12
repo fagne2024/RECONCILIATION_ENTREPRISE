@@ -131,16 +131,27 @@ import { ReconciliationFlowStateService } from '../../services/reconciliation-fl
                 </div>
             </div>
 
-            <!-- Colonnes date : résultat par jour (fichiers sur plusieurs jours) -->
+            <!-- Type de réconciliation : normale ou sur plusieurs dates (résultat par jour) -->
             <div class="section">
-                <h3>{{ 'CSEL.ui.colonnesDate' | translate }}</h3>
+                <h3>{{ 'CSEL.ui.typeReconciliationDates' | translate }}</h3>
                 <p class="section-description">{{ 'CSEL.ui.colonnesDateDescription' | translate }}</p>
 
-                <div class="key-columns">
+                <div class="date-mode-choice">
+                    <label class="date-mode-option">
+                        <input type="radio" name="dateMode" [value]="false" [(ngModel)]="multiDateMode" (ngModelChange)="onMultiDateModeChange()">
+                        {{ 'CSEL.ui.reconciliationNormale' | translate }}
+                    </label>
+                    <label class="date-mode-option">
+                        <input type="radio" name="dateMode" [value]="true" [(ngModel)]="multiDateMode" (ngModelChange)="onMultiDateModeChange()">
+                        {{ 'CSEL.ui.reconciliationPlusieursDates' | translate }}
+                    </label>
+                </div>
+
+                <div class="key-columns" *ngIf="multiDateMode">
                     <div class="column-group">
                         <label>{{ 'CSEL.ui.colonneDateBo' | translate }}</label>
-                        <select class="ds-select" [(ngModel)]="selectedBoDateColumn">
-                            <option value="">{{ 'CSEL.ui.aucuneColonneDate' | translate }}</option>
+                        <select class="ds-select" [(ngModel)]="selectedBoDateColumn" (ngModelChange)="validateSelection()">
+                            <option value="">{{ 'CSEL.ui.selectionnezUneColonne' | translate }}</option>
                             <option *ngFor="let column of boColumns" [ngValue]="column">
                                 {{column}}
                             </option>
@@ -149,14 +160,17 @@ import { ReconciliationFlowStateService } from '../../services/reconciliation-fl
 
                     <div class="column-group">
                         <label>{{ 'CSEL.ui.colonneDatePartenaire' | translate }}</label>
-                        <select class="ds-select" [(ngModel)]="selectedPartnerDateColumn">
-                            <option value="">{{ 'CSEL.ui.aucuneColonneDate' | translate }}</option>
+                        <select class="ds-select" [(ngModel)]="selectedPartnerDateColumn" (ngModelChange)="validateSelection()">
+                            <option value="">{{ 'CSEL.ui.selectionnezUneColonne' | translate }}</option>
                             <option *ngFor="let column of partnerColumns" [ngValue]="column">
                                 {{column}}
                             </option>
                         </select>
                     </div>
                 </div>
+                <p class="section-description" *ngIf="multiDateMode && (!selectedBoDateColumn || !selectedPartnerDateColumn)">
+                    {{ 'CSEL.ui.colonnesDateRequises' | translate }}
+                </p>
             </div>
 
             <!-- Clés supplémentaires -->
@@ -279,6 +293,20 @@ import { ReconciliationFlowStateService } from '../../services/reconciliation-fl
             color: var(--color-text-muted);
             margin-bottom: 20px;
             font-size: 0.9em;
+        }
+
+        .date-mode-choice {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 24px;
+            margin-bottom: 12px;
+        }
+
+        .date-mode-option {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
         }
 
         .key-columns {
@@ -757,6 +785,8 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
     selectedBoKeyColumn: string = '';
     selectedPartnerKeyColumn: string = '';
     /** Colonnes date (optionnelles) : résultat par jour quand les fichiers couvrent plusieurs jours. */
+    /** Réconciliation sur plusieurs dates (résultat par jour) : choix explicite de l'utilisateur. */
+    multiDateMode = false;
     selectedBoDateColumn: string = '';
     selectedPartnerDateColumn: string = '';
 
@@ -830,6 +860,7 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
             partnerColumns: this.partnerColumns,
             selectedBoKeyColumn: this.selectedBoKeyColumn,
             selectedPartnerKeyColumn: this.selectedPartnerKeyColumn,
+            multiDateMode: this.multiDateMode,
             selectedBoDateColumn: this.selectedBoDateColumn,
             selectedPartnerDateColumn: this.selectedPartnerDateColumn,
             additionalKeys: this.additionalKeys,
@@ -846,6 +877,9 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
         }
         this.selectedBoKeyColumn = saved.selectedBoKeyColumn;
         this.selectedPartnerKeyColumn = saved.selectedPartnerKeyColumn;
+        if (saved.multiDateMode !== undefined) {
+            this.multiDateMode = saved.multiDateMode;
+        }
         if (saved.selectedBoDateColumn !== undefined) {
             this.selectedBoDateColumn = saved.selectedBoDateColumn;
         }
@@ -1112,8 +1146,8 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
         this.dataLoaded = true;
         this.loadingInProgress = false;
 
-        this.prefillDateColumns();
         this.restoreSelectionFromFlowState();
+        this.sanitizeDateColumns();
 
         // Analyser et suggérer les clés automatiquement (seulement si pas désactivée)
         this.launchKeyAnalysis();
@@ -1338,19 +1372,25 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
         } else {
         }
 
-        this.prefillDateColumns();
+        this.sanitizeDateColumns();
     }
 
-    /** Propose la première colonne dont le nom contient « date » (l'utilisateur peut la changer). */
-    private prefillDateColumns(): void {
-        const findDate = (columns: string[]) => columns.find(c =>
-            c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('date')) || '';
-        if (!this.selectedBoDateColumn || !this.boColumns.includes(this.selectedBoDateColumn)) {
-            this.selectedBoDateColumn = findDate(this.boColumns);
+    /** Oublie une colonne date qui n'existe plus dans les fichiers chargés (aucune sélection automatique). */
+    private sanitizeDateColumns(): void {
+        if (this.selectedBoDateColumn && !this.boColumns.includes(this.selectedBoDateColumn)) {
+            this.selectedBoDateColumn = '';
         }
-        if (!this.selectedPartnerDateColumn || !this.partnerColumns.includes(this.selectedPartnerDateColumn)) {
-            this.selectedPartnerDateColumn = findDate(this.partnerColumns);
+        if (this.selectedPartnerDateColumn && !this.partnerColumns.includes(this.selectedPartnerDateColumn)) {
+            this.selectedPartnerDateColumn = '';
         }
+    }
+
+    onMultiDateModeChange(): void {
+        if (!this.multiDateMode) {
+            this.selectedBoDateColumn = '';
+            this.selectedPartnerDateColumn = '';
+        }
+        this.validateSelection();
     }
 
     onBoKeyColumnChange(value: string) {
@@ -1434,7 +1474,11 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
         );
         
         // Seules les colonnes clés principales sont obligatoires
-        this.isValid = hasBoKey && hasPartnerKey && hasValidComparisonColumns && hasValidAdditionalKeys;
+        // Plusieurs dates : les deux colonnes date sont obligatoires
+        const hasValidDateColumns = !this.multiDateMode ||
+            Boolean(this.selectedBoDateColumn && this.selectedPartnerDateColumn);
+
+        this.isValid = hasBoKey && hasPartnerKey && hasValidComparisonColumns && hasValidAdditionalKeys && hasValidDateColumns;
         
         
         return this.isValid;
@@ -1549,8 +1593,8 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
             // Sélection manuelle des clés : aucun modèle côté serveur.
             manualMode: true,
             // Résultat par jour (optionnel)
-            boDateColumn: this.selectedBoDateColumn || undefined,
-            partnerDateColumn: this.selectedPartnerDateColumn || undefined
+            boDateColumn: (this.multiDateMode && this.selectedBoDateColumn) || undefined,
+            partnerDateColumn: (this.multiDateMode && this.selectedPartnerDateColumn) || undefined
         };
 
         // Vérifier si le traitement par chunks sera utilisé

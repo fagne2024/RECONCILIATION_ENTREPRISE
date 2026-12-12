@@ -1,5 +1,5 @@
 import { Component, Input, OnInit, ChangeDetectorRef, OnChanges, SimpleChanges, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
-import { ReconciliationResponse, Match, DailySummaryRow } from '../../models/reconciliation-response.model';
+import { ReconciliationResponse, Match } from '../../models/reconciliation-response.model';
 import { AppStateService } from '../../services/app-state.service';
 import { Router, ActivatedRoute } from '@angular/router';
 import { ReconciliationService } from '../../services/reconciliation.service';
@@ -320,12 +320,6 @@ interface PreviousStepTarget {
                         (click)="setActiveTab('agencySummary')">
                         📊 {{ 'RES.agencySummary' | translate }}
                     </button>
-                    <button type="button"
-                        *ngIf="dailySummaryRows.length"
-                        [class.active]="activeTab === 'dailySummary'"
-                        (click)="setActiveTab('dailySummary')">
-                        📅 {{ 'RES.dailySummary' | translate }} ({{dailySummaryRows.length}})
-                    </button>
                     <button type="button" 
                         class="report-button ds-btn ds-btn--primary"
                         (click)="openReconciliationReport()">
@@ -336,51 +330,6 @@ interface PreviousStepTarget {
                 <div class="tab-content">
                     <!-- Les correspondances sont maintenant sur une page séparée -->
                     
-                    <!-- Résultat par jour (réconciliation manuelle sur plusieurs jours) -->
-                    <div *ngIf="activeTab === 'dailySummary' && dailySummaryRows.length" class="agency-summary-section">
-                        <div class="summary-header">
-                            <h3>{{ 'RES.dailySummaryTitle' | translate }}</h3>
-                            <p class="daily-summary-hint">{{ 'RES.dailySummaryHint' | translate }}</p>
-                        </div>
-                        <div class="ds-table-scroll">
-                            <table class="ds-table">
-                                <thead>
-                                    <tr>
-                                        <th>{{ 'RES.dailyDay' | translate }}</th>
-                                        <th class="ds-num">{{ 'RES.dailyBoRows' | translate }}</th>
-                                        <th class="ds-num">{{ 'RES.dailyPartnerRows' | translate }}</th>
-                                        <th class="ds-num">{{ 'RES.dailyMatches' | translate }}</th>
-                                        <th class="ds-num">{{ 'RES.dailyShiftedMatches' | translate }}</th>
-                                        <th class="ds-num">{{ 'RES.dailyBoGaps' | translate }}</th>
-                                        <th class="ds-num">{{ 'RES.dailyPartnerGaps' | translate }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr *ngFor="let row of dailySummaryRows">
-                                        <td>{{ row.day ? (row.day | date:'dd/MM/yyyy') : ('RES.dailyNoDate' | translate) }}</td>
-                                        <td class="ds-num">{{ row.boRows }}</td>
-                                        <td class="ds-num">{{ row.partnerRows }}</td>
-                                        <td class="ds-num">{{ row.matches }}</td>
-                                        <td class="ds-num">{{ row.shiftedMatches }}</td>
-                                        <td class="ds-num">{{ row.boGaps }}</td>
-                                        <td class="ds-num">{{ row.partnerGaps }}</td>
-                                    </tr>
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <th>{{ 'RES.dailyTotal' | translate }}</th>
-                                        <th class="ds-num">{{ dailySummaryTotal.boRows }}</th>
-                                        <th class="ds-num">{{ dailySummaryTotal.partnerRows }}</th>
-                                        <th class="ds-num">{{ dailySummaryTotal.matches }}</th>
-                                        <th class="ds-num">{{ dailySummaryTotal.shiftedMatches }}</th>
-                                        <th class="ds-num">{{ dailySummaryTotal.boGaps }}</th>
-                                        <th class="ds-num">{{ dailySummaryTotal.partnerGaps }}</th>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
-                    </div>
-
                     <!-- Résumé par Agence -->
                     <div *ngIf="activeTab === 'agencySummary'" class="agency-summary-section">
                         <div class="summary-header">
@@ -2167,11 +2116,6 @@ interface PreviousStepTarget {
             color: var(--color-text-primary);
         }
 
-        .daily-summary-hint {
-            margin: 0;
-            color: var(--color-text-muted);
-        }
-
         .agency-summary-section {
             padding: 20px;
             background: var(--color-surface);
@@ -3034,25 +2978,7 @@ interface PreviousStepTarget {
 export class ReconciliationResultsComponent implements OnInit, OnDestroy {
     response: ReconciliationResponse | null = null;
     private subscription = new Subscription();
-    activeTab: 'matches' | 'boOnly' | 'partnerOnly' | 'agencySummary' | 'dailySummary' = 'matches';
-
-    /** Résultat par jour (réconciliation manuelle avec colonnes date choisies). */
-    get dailySummaryRows(): DailySummaryRow[] {
-        return this.response?.dailySummary || [];
-    }
-
-    get dailySummaryTotal(): Omit<DailySummaryRow, 'day'> {
-        const total = { boRows: 0, partnerRows: 0, matches: 0, shiftedMatches: 0, boGaps: 0, partnerGaps: 0 };
-        for (const r of this.dailySummaryRows) {
-            total.boRows += r.boRows;
-            total.partnerRows += r.partnerRows;
-            total.matches += r.matches;
-            total.shiftedMatches += r.shiftedMatches;
-            total.boGaps += r.boGaps;
-            total.partnerGaps += r.partnerGaps;
-        }
-        return total;
-    }
+    activeTab: 'matches' | 'boOnly' | 'partnerOnly' | 'agencySummary' = 'matches';
     matchesPage = 1;
     boOnlyPage = 1;
     partnerOnlyPage = 1;
@@ -5197,7 +5123,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
         }
     }
 
-    setActiveTab(tab: 'matches' | 'boOnly' | 'partnerOnly' | 'agencySummary' | 'dailySummary') {
+    setActiveTab(tab: 'matches' | 'boOnly' | 'partnerOnly' | 'agencySummary') {
         const tabSwitchStartTime = performance.now();
         
         const setActiveTabStartTime = performance.now();

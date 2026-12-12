@@ -9985,8 +9985,12 @@
       "tempsEcoule": "Elapsed time: {{p0}}",
       "lancerLaReconciliation": "🚀 Run the reconciliation",
       "reconciliationEnCoursVoirLaProgression": "⏳ Reconciliation in progress — view progress",
+      "typeReconciliationDates": "Reconciliation type",
+      "reconciliationNormale": "Standard reconciliation",
+      "reconciliationPlusieursDates": "Reconciliation over several dates (daily result)",
+      "colonnesDateRequises": "Choose the BO date column and the partner date column.",
       "colonnesDate": "Date columns (files covering several days)",
-      "colonnesDateDescription": "Optional: choose the date column of each file to get the result day by day (matches and BO / partner gaps).",
+      "colonnesDateDescription": "If your files cover several days, choose « over several dates » then the date column of each file: the report will show the result day by day (matches and BO / partner gaps).",
       "colonneDateBo": "BO date column",
       "colonneDatePartenaire": "Partner date column",
       "aucuneColonneDate": "None (no daily result)"

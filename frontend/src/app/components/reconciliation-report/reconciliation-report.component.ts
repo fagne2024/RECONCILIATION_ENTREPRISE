@@ -6,7 +6,7 @@ import { Observable, Subscription, firstValueFrom } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { FormControl } from '@angular/forms';
 import { MatSelect } from '@angular/material/select';
-import { ReconciliationResponse, Match } from '../../models/reconciliation-response.model';
+import { ReconciliationResponse, Match, DailySummaryRow } from '../../models/reconciliation-response.model';
 import { AppStateService } from '../../services/app-state.service';
 import { ReconciliationSummaryService, AgencySummaryData } from '../../services/reconciliation-summary.service';
 import { ExportOptimizationService } from '../../services/export-optimization.service';
@@ -291,6 +291,49 @@ interface AllOkEmailMetrics {
                     <button type="button" class="btn btn-close ds-btn ds-btn--secondary ds-btn--sm" (click)="goBack()">
                         ❌ {{ 'RPT.close' | translate }}
                     </button>
+                </div>
+            </div>
+
+            <!-- Résultat par jour (réconciliation manuelle sur plusieurs dates) -->
+            <div class="daily-summary-section" *ngIf="currentSource === 'live' && dailySummaryRows.length">
+                <h3>📅 {{ 'RES.dailySummaryTitle' | translate }}</h3>
+                <p class="daily-summary-hint">{{ 'RES.dailySummaryHint' | translate }}</p>
+                <div class="ds-table-scroll">
+                    <table class="ds-table">
+                        <thead>
+                            <tr>
+                                <th>{{ 'RES.dailyDay' | translate }}</th>
+                                <th class="ds-num">{{ 'RES.dailyBoRows' | translate }}</th>
+                                <th class="ds-num">{{ 'RES.dailyPartnerRows' | translate }}</th>
+                                <th class="ds-num">{{ 'RES.dailyMatches' | translate }}</th>
+                                <th class="ds-num">{{ 'RES.dailyShiftedMatches' | translate }}</th>
+                                <th class="ds-num">{{ 'RES.dailyBoGaps' | translate }}</th>
+                                <th class="ds-num">{{ 'RES.dailyPartnerGaps' | translate }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr *ngFor="let row of dailySummaryRows">
+                                <td>{{ row.day ? (row.day | date:'dd/MM/yyyy') : ('RES.dailyNoDate' | translate) }}</td>
+                                <td class="ds-num">{{ row.boRows }}</td>
+                                <td class="ds-num">{{ row.partnerRows }}</td>
+                                <td class="ds-num">{{ row.matches }}</td>
+                                <td class="ds-num">{{ row.shiftedMatches }}</td>
+                                <td class="ds-num">{{ row.boGaps }}</td>
+                                <td class="ds-num">{{ row.partnerGaps }}</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th>{{ 'RES.dailyTotal' | translate }}</th>
+                                <th class="ds-num">{{ dailySummaryTotal.boRows }}</th>
+                                <th class="ds-num">{{ dailySummaryTotal.partnerRows }}</th>
+                                <th class="ds-num">{{ dailySummaryTotal.matches }}</th>
+                                <th class="ds-num">{{ dailySummaryTotal.shiftedMatches }}</th>
+                                <th class="ds-num">{{ dailySummaryTotal.boGaps }}</th>
+                                <th class="ds-num">{{ dailySummaryTotal.partnerGaps }}</th>
+                            </tr>
+                        </tfoot>
+                    </table>
                 </div>
             </div>
 
@@ -1812,6 +1855,23 @@ interface AllOkEmailMetrics {
         .btn:disabled {
             opacity: 0.6;
             cursor: not-allowed;
+        }
+
+        .daily-summary-section {
+            margin: 0 0 16px;
+            padding: 16px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+        }
+
+        .daily-summary-section h3 {
+            margin: 0 0 4px;
+        }
+
+        .daily-summary-hint {
+            margin: 0 0 12px;
+            color: var(--color-text-muted);
         }
 
         .report-filters {
@@ -3756,6 +3816,24 @@ export class ReconciliationReportComponent implements OnInit, OnDestroy {
     totalPages = 0;
     paginatedData: ReconciliationReportData[] = [];
     response: ReconciliationResponse | null = null;
+
+    /** Résultat par jour (réconciliation manuelle sur plusieurs dates). */
+    get dailySummaryRows(): DailySummaryRow[] {
+        return this.response?.dailySummary || [];
+    }
+
+    get dailySummaryTotal(): Omit<DailySummaryRow, 'day'> {
+        const total = { boRows: 0, partnerRows: 0, matches: 0, shiftedMatches: 0, boGaps: 0, partnerGaps: 0 };
+        for (const r of this.dailySummaryRows) {
+            total.boRows += r.boRows;
+            total.partnerRows += r.partnerRows;
+            total.matches += r.matches;
+            total.shiftedMatches += r.shiftedMatches;
+            total.boGaps += r.boGaps;
+            total.partnerGaps += r.partnerGaps;
+        }
+        return total;
+    }
     private subscription = new Subscription();
     private loadedFromDb = false;
     isLoadingDbReport = false;

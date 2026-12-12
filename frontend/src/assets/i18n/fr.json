@@ -9985,8 +9985,12 @@
       "tempsEcoule": "Temps écoulé : {{p0}}",
       "lancerLaReconciliation": "🚀 Lancer la réconciliation",
       "reconciliationEnCoursVoirLaProgression": "⏳ Réconciliation en cours — voir la progression",
+      "typeReconciliationDates": "Type de réconciliation",
+      "reconciliationNormale": "Réconciliation normale",
+      "reconciliationPlusieursDates": "Réconciliation sur plusieurs dates (résultat par jour)",
+      "colonnesDateRequises": "Choisissez la colonne date BO et la colonne date partenaire.",
       "colonnesDate": "Colonnes date (fichiers sur plusieurs jours)",
-      "colonnesDateDescription": "Facultatif : choisissez la colonne date de chaque fichier pour obtenir le résultat jour par jour (correspondances et écarts BO / partenaire).",
+      "colonnesDateDescription": "Si vos fichiers couvrent plusieurs jours, choisissez « sur plusieurs dates » puis la colonne date de chaque fichier : le rapport affichera le résultat jour par jour (correspondances et écarts BO / partenaire).",
       "colonneDateBo": "Colonne date BO",
       "colonneDatePartenaire": "Colonne date partenaire",
       "aucuneColonneDate": "Aucune (pas de résultat par jour)"
