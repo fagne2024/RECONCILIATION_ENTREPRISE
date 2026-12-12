@@ -6423,6 +6423,7 @@
     "dailyTotal": "Total"
   },
   "RPT": {
+    "allDates": "Toutes les dates",
     "pathTitle": "Rapport Réconciliation",
     "refreshKeepFilters": "Actualiser les données en conservant les filtres",
     "refresh": "Actualiser",

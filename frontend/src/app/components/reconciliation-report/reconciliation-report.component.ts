@@ -6,7 +6,7 @@ import { Observable, Subscription, firstValueFrom } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { FormControl } from '@angular/forms';
 import { MatSelect } from '@angular/material/select';
-import { ReconciliationResponse, Match, DailySummaryRow } from '../../models/reconciliation-response.model';
+import { ReconciliationResponse, Match } from '../../models/reconciliation-response.model';
 import { AppStateService } from '../../services/app-state.service';
 import { ReconciliationSummaryService, AgencySummaryData } from '../../services/reconciliation-summary.service';
 import { ExportOptimizationService } from '../../services/export-optimization.service';
@@ -79,6 +79,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
 import { TicketEmailService } from '../../services/ticket-email.service';
+import { parseDay } from '../../utils/daily-summary.util';
 
 /** Ligne renvoyée par GET /api/result8rec/{id}/audit-history */
 export interface Result8RecAuditEntry {
@@ -294,47 +295,15 @@ interface AllOkEmailMetrics {
                 </div>
             </div>
 
-            <!-- Résultat par jour (réconciliation manuelle sur plusieurs dates) -->
-            <div class="daily-summary-section" *ngIf="currentSource === 'live' && dailySummaryRows.length">
-                <h3>📅 {{ 'RES.dailySummaryTitle' | translate }}</h3>
-                <p class="daily-summary-hint">{{ 'RES.dailySummaryHint' | translate }}</p>
-                <div class="ds-table-scroll">
-                    <table class="ds-table">
-                        <thead>
-                            <tr>
-                                <th>{{ 'RES.dailyDay' | translate }}</th>
-                                <th class="ds-num">{{ 'RES.dailyBoRows' | translate }}</th>
-                                <th class="ds-num">{{ 'RES.dailyPartnerRows' | translate }}</th>
-                                <th class="ds-num">{{ 'RES.dailyMatches' | translate }}</th>
-                                <th class="ds-num">{{ 'RES.dailyShiftedMatches' | translate }}</th>
-                                <th class="ds-num">{{ 'RES.dailyBoGaps' | translate }}</th>
-                                <th class="ds-num">{{ 'RES.dailyPartnerGaps' | translate }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr *ngFor="let row of dailySummaryRows">
-                                <td>{{ row.day ? (row.day | date:'dd/MM/yyyy') : ('RES.dailyNoDate' | translate) }}</td>
-                                <td class="ds-num">{{ row.boRows }}</td>
-                                <td class="ds-num">{{ row.partnerRows }}</td>
-                                <td class="ds-num">{{ row.matches }}</td>
-                                <td class="ds-num">{{ row.shiftedMatches }}</td>
-                                <td class="ds-num">{{ row.boGaps }}</td>
-                                <td class="ds-num">{{ row.partnerGaps }}</td>
-                            </tr>
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <th>{{ 'RES.dailyTotal' | translate }}</th>
-                                <th class="ds-num">{{ dailySummaryTotal.boRows }}</th>
-                                <th class="ds-num">{{ dailySummaryTotal.partnerRows }}</th>
-                                <th class="ds-num">{{ dailySummaryTotal.matches }}</th>
-                                <th class="ds-num">{{ dailySummaryTotal.shiftedMatches }}</th>
-                                <th class="ds-num">{{ dailySummaryTotal.boGaps }}</th>
-                                <th class="ds-num">{{ dailySummaryTotal.partnerGaps }}</th>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+            <!-- Réconciliation sur plusieurs dates : un onglet par date -->
+            <div class="report-day-tabs" *ngIf="reportDays.length > 1">
+                <button type="button" class="report-day-tab" [class.active]="!selectedReportDay" (click)="selectReportDay(null)">
+                    {{ 'RPT.allDates' | translate }}
+                </button>
+                <button type="button" class="report-day-tab" *ngFor="let day of reportDays"
+                    [class.active]="selectedReportDay === day" (click)="selectReportDay(day)">
+                    📅 {{ day | date:'dd/MM/yyyy' }}
+                </button>
             </div>
 
             <div class="report-filters ds-filter-bar">
@@ -1857,21 +1826,27 @@ interface AllOkEmailMetrics {
             cursor: not-allowed;
         }
 
-        .daily-summary-section {
+        .report-day-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
             margin: 0 0 16px;
-            padding: 16px;
-            background: var(--color-surface);
+        }
+
+        .report-day-tab {
+            padding: 8px 16px;
             border: 1px solid var(--color-border);
             border-radius: 8px;
+            background: var(--color-surface);
+            color: var(--color-text-primary);
+            cursor: pointer;
+            font-weight: 500;
         }
 
-        .daily-summary-section h3 {
-            margin: 0 0 4px;
-        }
-
-        .daily-summary-hint {
-            margin: 0 0 12px;
-            color: var(--color-text-muted);
+        .report-day-tab.active {
+            background: var(--color-accent);
+            border-color: var(--color-accent);
+            color: var(--color-accent-contrast);
         }
 
         .report-filters {
@@ -3816,24 +3791,13 @@ export class ReconciliationReportComponent implements OnInit, OnDestroy {
     totalPages = 0;
     paginatedData: ReconciliationReportData[] = [];
     response: ReconciliationResponse | null = null;
+    /** Plusieurs dates : jour en cours de construction du rapport (null = hors construction). */
+    private reportDayScope: string | null = null;
+    /** Plusieurs dates : jour de rattachement des écarts partenaire sans date lisible. */
+    private multiDateFallbackDay = '';
+    /** Plusieurs dates : onglet de date sélectionné (null = toutes les dates). */
+    selectedReportDay: string | null = null;
 
-    /** Résultat par jour (réconciliation manuelle sur plusieurs dates). */
-    get dailySummaryRows(): DailySummaryRow[] {
-        return this.response?.dailySummary || [];
-    }
-
-    get dailySummaryTotal(): Omit<DailySummaryRow, 'day'> {
-        const total = { boRows: 0, partnerRows: 0, matches: 0, shiftedMatches: 0, boGaps: 0, partnerGaps: 0 };
-        for (const r of this.dailySummaryRows) {
-            total.boRows += r.boRows;
-            total.partnerRows += r.partnerRows;
-            total.matches += r.matches;
-            total.shiftedMatches += r.shiftedMatches;
-            total.boGaps += r.boGaps;
-            total.partnerGaps += r.partnerGaps;
-        }
-        return total;
-    }
     private subscription = new Subscription();
     private loadedFromDb = false;
     isLoadingDbReport = false;
@@ -5510,7 +5474,11 @@ reportData: ReconciliationReportData[] = [];
 
         this.hydrateResponseFromTabs();
 
-        if (this.hasSummary && this.reportData.length > 0) {
+        if (this.hasSummary && this.reportData.length > 0 && this.isMultiDateReport()) {
+            // Plusieurs dates : le recalcul par agence (tous jours confondus) mélangerait les jours ;
+            // on régénère le rapport jour par jour depuis le résumé.
+            this.generateReportDataFromSummary(this.reconciliationSummaryService.getAgencySummary());
+        } else if (this.hasSummary && this.reportData.length > 0) {
                         // Si on a un résumé, on garde les colonnes Agence/Service/Pays du résumé
                         // mais on récupère les compteurs directement des onglets
                         
@@ -5808,6 +5776,10 @@ reportData: ReconciliationReportData[] = [];
     }
 
     private generateReportDataFromSummary(summary: AgencySummaryData[]) {
+        if (this.reportDayScope === null && this.isMultiDateReport()) {
+            this.generateMultiDateReportData(summary);
+            return;
+        }
         // Cloisonnement magique : garantir que le rapport ne concerne que la card sélectionnée,
         // quelle que soit la source du résumé (local, serveur, ou réponse globale).
         const scopedSummary = this.getEffectiveSummaryForMagic(summary);
@@ -6137,8 +6109,7 @@ reportData: ReconciliationReportData[] = [];
             if (this.reconciliationSummaryService.getSummaryMeta().hasPartnerOnlyWithAgencyService) {
                 partnerOnly = item.partnerOnly ?? 0;
             } else if (isFirstLine) {
-                partnerOnly = this.reconciliationSummaryService.getSummaryMeta().totalPartnerOnly
-                    || this.getPartnerOnlyCount();
+                partnerOnly = this.calculateTotalPartnerOnly();
             }
         } else if (!shouldSkipPartnerOnly && !partnerOnlyAlreadyAttributed) {
             partnerOnly = item.partnerOnly ?? 0;
@@ -6171,6 +6142,9 @@ reportData: ReconciliationReportData[] = [];
     }
 
     private calculateTotalPartnerOnly(): number {
+        if (this.reportDayScope !== null) {
+            return this.getPartnerOnlyCount();
+        }
         const meta = this.reconciliationSummaryService.getSummaryMeta();
         if (meta.totalPartnerOnly > 0) {
             return meta.totalPartnerOnly;
@@ -6319,7 +6293,9 @@ reportData: ReconciliationReportData[] = [];
             // FICHIER PARTENAIRE, pas la date la plus récente du résumé BO : cette
             // dernière peut être postérieure (le BO peut contenir des transactions des
             // jours suivants) et affichait donc des écarts datés à tort.
-            const recordDate = this.formatDateForSearch(this.getPartnerOnlyAgencyAndService(record).date) || date;
+            // Plusieurs dates : jour lu dans la colonne date partenaire choisie (jour en construction).
+            const recordDate = this.reportDayScope
+                || this.formatDateForSearch(this.getPartnerOnlyAgencyAndService(record).date) || date;
             const current = groups.get(service) || { count: 0, date: recordDate };
             current.count += 1;
             if (this.getSortableDateTime(recordDate) > this.getSortableDateTime(current.date)) {
@@ -6369,7 +6345,108 @@ reportData: ReconciliationReportData[] = [];
      * - puis aux données filtrées des onglets
      * - sinon fallback sur les résultats de réconciliation en mémoire (response.partnerOnly)
      */
+    /** Réconciliation manuelle sur plusieurs dates (colonnes date choisies par l'utilisateur). */
+    private isMultiDateReport(): boolean {
+        return Boolean(this.response?.boDateColumn && this.response?.partnerDateColumn)
+            && !this.isMagicScopeActive();
+    }
+
+    /** Jour (aaaa-mm-jj) d'une ligne du résumé. */
+    private summaryDay(date: string | undefined): string {
+        return parseDay(date) || this.formatDateForSearch(date || '') || String(date || '');
+    }
+
+    /** Jour (aaaa-mm-jj) d'un écart partenaire, lu dans la colonne date partenaire choisie. */
+    private partnerRecordDay(record: Record<string, any>): string {
+        const column = this.response?.partnerDateColumn;
+        return (column && parseDay(record?.[column])) || '';
+    }
+
+    /**
+     * Plusieurs dates : le rapport habituel (mêmes agences / services) est construit pour chaque
+     * jour séparément — écarts partenaire limités à ce jour — puis les jours sont mis bout à bout.
+     * Chaque ligne porte son jour : les onglets par date filtrent et l'enregistrement reste le même.
+     */
+    private generateMultiDateReportData(summary: AgencySummaryData[]): void {
+        const byDay = new Map<string, AgencySummaryData[]>();
+        for (const item of summary || []) {
+            if (!item) {
+                continue;
+            }
+            const day = this.summaryDay(item.date);
+            const list = byDay.get(day) || [];
+            list.push({ ...item, date: day });
+            byDay.set(day, list);
+        }
+        // Jours présents uniquement côté partenaire (écarts sans agence / service)
+        const partnerOnlyDays = new Set<string>();
+        for (const record of this.getPartnerOnlyDataset()) {
+            const day = this.partnerRecordDay(record);
+            if (day && !byDay.has(day)) {
+                partnerOnlyDays.add(day);
+            }
+        }
+
+        const allDays = Array.from(new Set([...byDay.keys(), ...partnerOnlyDays])).sort();
+        this.multiDateFallbackDay = allDays[0] || '';
+
+        const all: ReconciliationReportData[] = [];
+        const fallbackService = (summary || []).find(i => i?.service)?.service || 'Service Inconnu';
+        const fallbackCountry = (summary || []).find(i => i?.country)?.country || '';
+        try {
+            for (const day of Array.from(byDay.keys()).sort()) {
+                this.reportDayScope = day;
+                this.reportData = [];
+                this.generateReportDataFromSummary(byDay.get(day)!);
+                all.push(...this.reportData);
+            }
+            for (const day of Array.from(partnerOnlyDays).sort()) {
+                this.reportDayScope = day;
+                const lines = this.buildPartnerOnlyLinesByService(day, fallbackCountry, fallbackService, summary || []);
+                lines.forEach(line => this.enforcePartnerOnlyLineValues(line));
+                all.push(...lines);
+            }
+        } finally {
+            this.reportDayScope = null;
+        }
+        this.reportData = all;
+        if (this.selectedReportDay && !this.reportDays.includes(this.selectedReportDay)) {
+            this.selectedReportDay = null;
+        }
+        this.syncLastSavedGlpiValues(this.reportData);
+    }
+
+    /** Jours du rapport (onglets), du plus ancien au plus récent. */
+    get reportDays(): string[] {
+        if (this.currentSource !== 'live' || !this.isMultiDateReport()) {
+            return [];
+        }
+        const days = new Set<string>();
+        for (const row of this.reportData || []) {
+            const day = this.summaryDay(row?.date);
+            if (day) {
+                days.add(day);
+            }
+        }
+        return Array.from(days).sort();
+    }
+
+    selectReportDay(day: string | null): void {
+        this.selectedReportDay = day;
+        this.filterReport();
+    }
+
     private getPartnerOnlyDataset(): Record<string, string>[] {
+        const dataset = this.getPartnerOnlyDatasetAllDays();
+        if (this.reportDayScope === null) {
+            return dataset;
+        }
+        const scope = this.reportDayScope;
+        // Date partenaire vide ou illisible : rattachée au premier jour pour ne perdre aucun écart.
+        return dataset.filter(record => (this.partnerRecordDay(record) || this.multiDateFallbackDay) === scope);
+    }
+
+    private getPartnerOnlyDatasetAllDays(): Record<string, string>[] {
         const magicFull = this.appStateService.getMagicFullResponse();
         const magicPartnerOnly = magicFull?.partnerOnly;
         if (magicPartnerOnly && magicPartnerOnly.length > 0) {
@@ -6390,6 +6467,10 @@ reportData: ReconciliationReportData[] = [];
         if (dataset && dataset.length > 0) {
             return dataset.length;
         }
+        if (this.reportDayScope !== null) {
+            // Plusieurs dates : aucun écart partenaire ce jour-là (pas de repli sur le total global)
+            return 0;
+        }
         if (this.isMagicScopeActive()) {
             return this.getMagicScopeExpectedTotals().partnerOnly;
         }
@@ -6403,6 +6484,10 @@ reportData: ReconciliationReportData[] = [];
      */
     private ensurePartnerOnlySpecialLine(): void {
         if (!this.reportData || this.reportData.length === 0) {
+            return;
+        }
+        if (this.reportDayScope === null && this.isMultiDateReport()) {
+            // Plusieurs dates : la ligne des écarts partenaire est construite jour par jour.
             return;
         }
 
@@ -7511,8 +7596,7 @@ reportData: ReconciliationReportData[] = [];
                 finalPartnerOnly = 0;
             } else if (!this.reconciliationSummaryService.getSummaryMeta().hasPartnerOnlyWithAgencyService) {
                 if (isFirstLine && !partnerOnlyAlreadyAttributed) {
-                    finalPartnerOnly = this.reconciliationSummaryService.getSummaryMeta().totalPartnerOnly
-                        || this.getPartnerOnlyCount();
+                    finalPartnerOnly = this.calculateTotalPartnerOnly();
                 } else {
                     finalPartnerOnly = 0;
                 }
@@ -8476,6 +8560,11 @@ reportData: ReconciliationReportData[] = [];
         item: ReconciliationReportData,
         options?: { excludeTraitement?: boolean }
     ): boolean {
+        // Plusieurs dates : onglet de date sélectionné
+        if (this.selectedReportDay && this.currentSource === 'live'
+            && this.summaryDay(item.date) !== this.selectedReportDay) {
+            return false;
+        }
         // Ligne Multiagence soldée par les correspondances enregistrées : plus d'écart, pas de ligne.
         if (item.__savedCorrespondenceControlCleared) {
             return false;

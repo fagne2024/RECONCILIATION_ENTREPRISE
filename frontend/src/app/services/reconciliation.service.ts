@@ -1926,12 +1926,26 @@ export class ReconciliationService implements OnInit, OnDestroy {
         if (boDataLength > 100000 || partnerDataLength > 100000) {
             console.log(`[reconcile] Lancement (chunks) — BO=${boDataLength}, Partner=${partnerDataLength}, session=${request.progressSessionId}`);
             const chunked = this.executeReconcileOnce(request);
-            return chunked.pipe(finalize(() => console.log('[reconcile] TERMINÉ (chunks)')));
+            return chunked.pipe(
+                tap(r => this.attachDateColumns(r, request)),
+                finalize(() => console.log('[reconcile] TERMINÉ (chunks)'))
+            );
         }
 
         console.log(`[reconcile] Lancement (mono-POST) — BO=${boDataLength}, Partner=${partnerDataLength}, session=${request.progressSessionId}`);
         const monoPost = this.withAutoRelaunchOnStall(() => this.executeReconcileOnce(request), request);
-        return monoPost.pipe(finalize(() => console.log('[reconcile] TERMINÉ (mono-POST)')));
+        return monoPost.pipe(
+            tap(r => this.attachDateColumns(r, request)),
+            finalize(() => console.log('[reconcile] TERMINÉ (mono-POST)'))
+        );
+    }
+
+    /** Plusieurs dates : mémorise dans la réponse les colonnes date choisies (résumé et rapport par jour). */
+    private attachDateColumns(response: ReconciliationResponse | null | undefined, request: ReconciliationRequest): void {
+        if (response && request.boDateColumn && request.partnerDateColumn) {
+            response.boDateColumn = request.boDateColumn;
+            response.partnerDateColumn = request.partnerDateColumn;
+        }
     }
 
     /**

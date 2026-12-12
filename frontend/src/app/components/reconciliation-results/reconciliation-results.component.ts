@@ -44,6 +44,7 @@ import {
 import { SharedModule } from '../../shared/shared.module';
 import { TranslateService } from '@ngx-translate/core';
 import { matchesOperationType, readOperationType, resolveTrxboOppartConfig, ResolvedTrxboOppartConfig } from '../../utils/trxbo-oppart-config.util';
+import { parseDay } from '../../utils/daily-summary.util';
 import { EcartsMontantPopupComponent } from '../ecarts-montant-popup/ecarts-montant-popup.component';
 import {
     BilanDecisionEcarts as BilanDecisionEcartsMontant,
@@ -8213,6 +8214,18 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             return value;
         };
 
+        // Réconciliation sur plusieurs dates : le jour vient des colonnes date choisies par l'utilisateur
+        // (BO pour correspondances / écarts BO / incohérences, partenaire pour les écarts partenaire).
+        const boDateColumn = this.response?.boDateColumn;
+        const partnerDateColumn = this.response?.partnerDateColumn;
+        const multiDate = Boolean(boDateColumn && partnerDateColumn);
+        const dayOf = (record: Record<string, any> | undefined, column: string | undefined, fallback: string): string => {
+            if (!multiDate || !record || !column) {
+                return fallback;
+            }
+            return parseDay(record[column]) || fallback;
+        };
+
         const ensureEntry = (
             agency: string,
             service: string,
@@ -8221,7 +8234,8 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         ): SummaryEntry => {
             const day = normalizeDate(date);
             // Regrouper par agence + service + pays (tous jours), date affichée = plus récente.
-            const key = `${agency}|${service}|${country}`;
+            // Réconciliation sur plusieurs dates : une ligne par jour (le jour fait partie de la clé).
+            const key = multiDate ? `${agency}|${service}|${country}|${day}` : `${agency}|${service}|${country}`;
             let entry = summaryMap.get(key);
             if (!entry) {
                 entry = {
@@ -8261,12 +8275,12 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
 
         this.filteredMatches.forEach(match => {
             const boInfo = this.getBoAgencyAndService(match);
-            addBo(boInfo.agency, boInfo.service, boInfo.country, boInfo.date, boInfo.volume, 'matches');
+            addBo(boInfo.agency, boInfo.service, boInfo.country, dayOf(match.boData, boDateColumn, boInfo.date), boInfo.volume, 'matches');
         });
 
         this.filteredBoOnly.forEach(record => {
             const boInfo = this.getBoOnlyAgencyAndService(record);
-            addBo(boInfo.agency, boInfo.service, boInfo.country, boInfo.date, boInfo.volume, 'boOnly');
+            addBo(boInfo.agency, boInfo.service, boInfo.country, dayOf(record, boDateColumn, boInfo.date), boInfo.volume, 'boOnly');
         });
 
         // Cloisonnement magique : les incohérences (mismatches) doivent être filtrées par service
@@ -8277,7 +8291,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         );
         scopedMismatches.forEach(record => {
             const info = this.getBoOnlyAgencyAndService(record);
-            addBo(info.agency, info.service, info.country, info.date, info.volume || 0, 'mismatches');
+            addBo(info.agency, info.service, info.country, dayOf(record, boDateColumn, info.date), info.volume || 0, 'mismatches');
         });
 
         this.filteredPartnerOnly.forEach(record => {
@@ -8288,7 +8302,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
                     partnerInfo.agency,
                     partnerInfo.service,
                     partnerInfo.country,
-                    partnerInfo.date
+                    dayOf(record, partnerDateColumn, partnerInfo.date)
                 );
                 // partnerOnly ne doit PAS incrémenter recordCount/totalVolume (transactions BO).
                 entry.partnerOnly += 1;
@@ -8298,6 +8312,9 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         });
 
         const summary = Array.from(summaryMap.values()).sort((a, b) => {
+            if (multiDate && a.date !== b.date) {
+                return (a.date || '').localeCompare(b.date || '');
+            }
             if (a.agency !== b.agency) {
                 return a.agency.localeCompare(b.agency);
             }

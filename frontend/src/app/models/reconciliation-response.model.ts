@@ -40,6 +40,12 @@ export interface ReconciliationResponse {
      * date BO / partenaire a été choisie. Calculé sur toutes les lignes, avant pagination.
      */
     dailySummary?: DailySummaryRow[];
+    /**
+     * Réconciliation sur plusieurs dates : colonnes date choisies par l'utilisateur (ajoutées
+     * côté client). Le résumé par agence / service et le rapport sont alors séparés par jour.
+     */
+    boDateColumn?: string;
+    partnerDateColumn?: string;
 }
 
 /** Une ligne du résultat par jour. `day` au format aaaa-mm-jj, null = « Sans date ». */
