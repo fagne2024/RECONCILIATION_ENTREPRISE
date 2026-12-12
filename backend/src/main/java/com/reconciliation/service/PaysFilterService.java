@@ -116,6 +116,55 @@ public class PaysFilterService {
     }
     
     /**
+     * Périmètre complet de l'utilisateur : pays autorisés ({@link #getAllowedPaysCodes}) et
+     * environnements autorisés par pays (colonne {@code user_pays.environnements}).
+     * Les administrateurs n'ont aucune restriction ; en cas d'erreur, aucun accès (fail-closed).
+     */
+    public PerimetrePays getPerimetre(String username) {
+        List<String> pays = getAllowedPaysCodes(username);
+        if (pays != null && pays.isEmpty()) {
+            return PerimetrePays.rien();
+        }
+        try {
+            if ("admin".equalsIgnoreCase(username)) {
+                return PerimetrePays.tout();
+            }
+            UserEntity user = userRepository.findByUsername(username).orElse(null);
+            if (user == null || user.getId() == null) {
+                return new PerimetrePays(pays, java.util.Map.of());
+            }
+            if (user.getProfil() != null && user.getProfil().getNom() != null) {
+                String profilNom = user.getProfil().getNom().toUpperCase();
+                if (profilNom.equals("ADMIN") || profilNom.equals("ADMINISTRATEUR")) {
+                    return PerimetrePays.tout();
+                }
+            }
+            java.util.Map<String, java.util.Set<String>> envs = new java.util.LinkedHashMap<>();
+            for (com.reconciliation.entity.UserPaysEntity up : userPaysRepository.findByUserId(user.getId())) {
+                if (up == null || up.getPays() == null || up.getPays().getCode() == null) continue;
+                java.util.Set<String> liste = com.reconciliation.util.EnvironnementUtil.lireListe(up.getEnvironnements());
+                if (liste.isEmpty()) continue;
+                String code = up.getPays().getCode().trim().toUpperCase();
+                envs.computeIfAbsent("GNL".equals(code) ? PerimetrePays.TOUS_PAYS : code, k -> new java.util.LinkedHashSet<>())
+                    .addAll(liste);
+            }
+            return new PerimetrePays(pays, envs);
+        } catch (Exception e) {
+            log.error("PaysFilter périmètre en erreur pour {}: {}", username, e.getMessage());
+            return PerimetrePays.rien();
+        }
+    }
+
+    /** Périmètre de l'utilisateur de la requête courante (aucun accès sans utilisateur). */
+    public PerimetrePays getPerimetreCourant() {
+        String username = com.reconciliation.util.RequestContextUtil.getUsernameFromRequest();
+        if (username == null || username.isEmpty()) {
+            return PerimetrePays.rien();
+        }
+        return getPerimetre(username);
+    }
+
+    /**
      * Vérifie si un utilisateur peut accéder à un pays spécifique
      */
     public boolean canAccessPays(String username, String paysCode) {

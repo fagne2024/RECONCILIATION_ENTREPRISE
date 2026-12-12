@@ -2,7 +2,8 @@ import { Component, OnInit, HostListener } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { UserService } from '../../services/user.service';
+import { PaysEnvironnements, UserService } from '../../services/user.service';
+import { RECONCILIATION_ENV_OPTIONS } from '../../constants/reconciliation-env-options';
 import { User } from '../../models/user.model';
 import { Profil } from '../../models/profil.model';
 import { ProfilService } from '../../services/profil.service';
@@ -78,6 +79,13 @@ export class UsersComponent implements OnInit {
   /** Pays de chaque profil (affichage). */
   profilPays: Record<number, string[]> = {};
   private drawerOriginalPaysIds: number[] = [];
+  /** Environnements disponibles pour le cloisonnement (TOTAL = agrégat, à cocher explicitement). */
+  readonly envOptions = RECONCILIATION_ENV_OPTIONS;
+  /** Pays + environnements attribués à chaque utilisateur. */
+  usersPaysEnvs: Record<number, PaysEnvironnements[]> = {};
+  /** Environnements autorisés par pays dans le tiroir (clé = id pays ; vide = tous). */
+  drawerPaysEnvs: Record<number, string[]> = {};
+  private drawerOriginalPaysEnvs: Record<number, string[]> = {};
   private drawerOriginalActive = true;
   private drawerOriginal2FA = false;
 
@@ -148,6 +156,10 @@ export class UsersComponent implements OnInit {
       next: list => this.allPays = [...(list || [])].sort((a, b) => (a.code || '').localeCompare(b.code || '')),
       error: () => { /* liste facultative */ }
     });
+    this.userService.getUsersPaysEnvironnements().subscribe({
+      next: map => this.usersPaysEnvs = map || {},
+      error: () => this.usersPaysEnvs = {}
+    });
     this.userService.getUsersPays().subscribe({
       next: map => this.usersPays = map || {},
       error: () => { /* affichage facultatif */ }
@@ -157,6 +169,43 @@ export class UsersComponent implements OnInit {
   /** Codes pays attribués directement à l'utilisateur. */
   userPaysCodes(user: User): string[] {
     return user.id != null ? (this.usersPays[user.id] || []).map(p => p.code) : [];
+  }
+
+  /** Libellé « SN · BET, HT » des pays attribués (environnements restreints). */
+  userPaysLabels(user: User): string[] {
+    if (user.id == null) return [];
+    const envs = this.usersPaysEnvs[user.id];
+    if (!envs) return this.userPaysCodes(user);
+    return envs.map(p => p.environnements?.length ? `${p.code} · ${p.environnements.join(', ')}` : p.code);
+  }
+
+  /** Pays cochés dans le tiroir (ordre de la liste des pays). */
+  get drawerPaysCoches(): Pays[] {
+    return this.allPays.filter(p => p.id != null && this.drawerPaysIds.includes(p.id));
+  }
+
+  isDrawerPaysEnv(p: Pays, env: string): boolean {
+    return p.id != null && (this.drawerPaysEnvs[p.id] || []).includes(env);
+  }
+
+  /** Coche / décoche un environnement pour un pays (aucun coché = tous les environnements). */
+  toggleDrawerPaysEnv(p: Pays, env: string): void {
+    if (p.id == null) return;
+    const cur = this.drawerPaysEnvs[p.id] || [];
+    const next = cur.includes(env) ? cur.filter(e => e !== env) : [...cur, env];
+    this.drawerPaysEnvs = { ...this.drawerPaysEnvs, [p.id]: this.envOptions.filter(e => next.includes(e)) };
+  }
+
+  private sameEnvs(a: Record<number, string[]>, b: Record<number, string[]>, ids: number[]): boolean {
+    return ids.every(id => {
+      const x = a[id] || [];
+      const y = b[id] || [];
+      return x.length === y.length && x.every(e => y.includes(e));
+    });
+  }
+
+  private attributionsDrawer(): { paysId: number; environnements: string[] }[] {
+    return this.drawerPaysIds.map(paysId => ({ paysId, environnements: this.drawerPaysEnvs[paysId] || [] }));
   }
 
   /** Codes pays du profil de l'utilisateur. */
@@ -694,6 +743,8 @@ export class UsersComponent implements OnInit {
     this.drawerMode = 'create';
     this.drawerUser = { username: '', email: '', profil: undefined };
     this.drawerPaysIds = [];
+    this.drawerPaysEnvs = {};
+    this.drawerOriginalPaysEnvs = {};
     this.drawerOriginalPaysIds = [];
     this.drawerPaysSearch = '';
     this.drawerPassword = '';
@@ -719,6 +770,11 @@ export class UsersComponent implements OnInit {
     this.drawerPaysIds = (user.id != null ? (this.usersPays[user.id] || []) : [])
       .map(p => p.id).filter((id): id is number => id != null);
     this.drawerOriginalPaysIds = [...this.drawerPaysIds];
+    this.drawerPaysEnvs = {};
+    for (const pe of (user.id != null ? (this.usersPaysEnvs[user.id] || []) : [])) {
+      if (pe.paysId != null && pe.environnements?.length) this.drawerPaysEnvs[pe.paysId] = [...pe.environnements];
+    }
+    this.drawerOriginalPaysEnvs = { ...this.drawerPaysEnvs };
     this.drawerPaysSearch = '';
     this.addPaysOpen = false;
     this.drawerOpen = true;
@@ -754,7 +810,7 @@ export class UsersComponent implements OnInit {
             await firstValueFrom(this.twoFactorService.activate2FA(created.username));
           }
           if (this.drawerPaysIds.length) {
-            await firstValueFrom(this.userService.setUserPays(created.id, this.drawerPaysIds));
+            await firstValueFrom(this.userService.setUserPaysEnvironnements(created.id, this.attributionsDrawer()));
           }
         }
         await this.popupService.showSuccess(I18nService.t('USR.msg.createSuccess'), I18nService.t('POPUP.success'));
@@ -765,8 +821,9 @@ export class UsersComponent implements OnInit {
           payload.password = this.drawerPassword;
         }
         await firstValueFrom(this.userService.updateUser(id, payload));
-        if (!this.samePaysIds(this.drawerPaysIds, this.drawerOriginalPaysIds)) {
-          await firstValueFrom(this.userService.setUserPays(id, this.drawerPaysIds));
+        if (!this.samePaysIds(this.drawerPaysIds, this.drawerOriginalPaysIds)
+            || !this.sameEnvs(this.drawerPaysEnvs, this.drawerOriginalPaysEnvs, this.drawerPaysIds)) {
+          await firstValueFrom(this.userService.setUserPaysEnvironnements(id, this.attributionsDrawer()));
         }
 
         if (this.drawerActive !== this.drawerOriginalActive) {

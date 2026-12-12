@@ -737,6 +737,54 @@ public class UserController {
         return ResponseEntity.ok(pays);
     }
 
+    /** Pays attribué à un utilisateur avec ses environnements autorisés (vide = tous). */
+    public record PaysEnvironnementsDto(Long paysId, String code, String nom, List<String> environnements) {}
+
+    /** Pays + environnements attribués à chaque utilisateur de l'entreprise. */
+    @GetMapping("/pays-environnements")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<Long, List<PaysEnvironnementsDto>>> getUsersPaysEnvironnements() {
+        Map<Long, List<PaysEnvironnementsDto>> out = new java.util.HashMap<>();
+        for (com.reconciliation.entity.UserPaysEntity up : userPaysRepository.findAll()) {
+            if (up.getPays() == null) continue;
+            out.computeIfAbsent(up.getUserId(), k -> new java.util.ArrayList<>()).add(new PaysEnvironnementsDto(
+                    up.getPays().getId(), up.getPays().getCode(), up.getPays().getNom(),
+                    new java.util.ArrayList<>(com.reconciliation.util.EnvironnementUtil.lireListe(up.getEnvironnements()))));
+        }
+        return ResponseEntity.ok(out);
+    }
+
+    /**
+     * Remplace les pays d'un utilisateur et, pour chacun, ses environnements autorisés
+     * (liste vide = tous les environnements du pays ; liste de pays vide = pays du profil).
+     */
+    @PutMapping("/{id}/pays-environnements")
+    @PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<?> setUserPaysEnvironnements(@PathVariable Long id,
+                                                       @RequestBody List<PaysEnvironnementsDto> attributions) {
+        Optional<UserEntity> user = userRepository.findById(id);
+        if (user.isEmpty() || !isSameTenant(user.get())) return ResponseEntity.notFound().build();
+        Map<Long, com.reconciliation.entity.UserPaysEntity> parPays = new java.util.LinkedHashMap<>();
+        for (PaysEnvironnementsDto a : attributions == null ? List.<PaysEnvironnementsDto>of() : attributions) {
+            if (a == null || a.paysId() == null || parPays.containsKey(a.paysId())) continue;
+            Optional<com.reconciliation.entity.PaysEntity> p = paysRepository.findById(a.paysId());
+            if (p.isEmpty()) return ResponseEntity.badRequest().body(Map.of("error", "Pays introuvable : " + a.paysId()));
+            com.reconciliation.entity.UserPaysEntity up = new com.reconciliation.entity.UserPaysEntity(id, p.get());
+            up.setEnvironnements(com.reconciliation.util.EnvironnementUtil.ecrireListe(a.environnements()));
+            parPays.put(a.paysId(), up);
+        }
+        userPaysRepository.deleteByUserId(id);
+        userPaysRepository.flush();
+        List<PaysEnvironnementsDto> out = new java.util.ArrayList<>();
+        for (com.reconciliation.entity.UserPaysEntity up : parPays.values()) {
+            userPaysRepository.save(up);
+            out.add(new PaysEnvironnementsDto(up.getPays().getId(), up.getPays().getCode(), up.getPays().getNom(),
+                    new java.util.ArrayList<>(com.reconciliation.util.EnvironnementUtil.lireListe(up.getEnvironnements()))));
+        }
+        return ResponseEntity.ok(out);
+    }
+
     private boolean isSameTenant(UserEntity user) {
         Long tenant = TenantContext.get();
         return user != null && tenant != null && tenant.equals(user.getEntrepriseId());

@@ -130,6 +130,8 @@ public class PaysController {
             response.put("codes", allowedCodes);
             response.put("names", paysFilterService.getAllowedPaysNames(username));
         }
+        // Environnements autorisés par pays (absent = tous ; clé « * » = tous les pays)
+        response.put("envs", paysFilterService.getPerimetre(username).getEnvsParPays());
 
         return ResponseEntity.ok(response);
     }

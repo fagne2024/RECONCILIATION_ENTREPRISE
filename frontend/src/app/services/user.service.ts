@@ -5,6 +5,14 @@ import { User } from '../models/user.model';
 import { Profil } from '../models/profil.model';
 import { Pays } from '../models/pays.model';
 
+/** Pays attribué à un utilisateur avec ses environnements autorisés (vide = tous). */
+export interface PaysEnvironnements {
+  paysId: number;
+  code: string;
+  nom?: string;
+  environnements: string[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -29,6 +37,16 @@ export class UserService {
   /** Remplace les pays attribués à un utilisateur (liste vide = pays du profil uniquement). */
   setUserPays(id: number, paysIds: number[]): Observable<Pays[]> {
     return this.http.put<Pays[]>(`${this.apiUrl}/${id}/pays`, paysIds);
+  }
+
+  /** Pays + environnements autorisés de chaque utilisateur (clé = id utilisateur). */
+  getUsersPaysEnvironnements(): Observable<Record<number, PaysEnvironnements[]>> {
+    return this.http.get<Record<number, PaysEnvironnements[]>>(`${this.apiUrl}/pays-environnements`);
+  }
+
+  /** Remplace les pays d'un utilisateur et leurs environnements (liste d'env vide = tous). */
+  setUserPaysEnvironnements(id: number, attributions: { paysId: number; environnements: string[] }[]): Observable<PaysEnvironnements[]> {
+    return this.http.put<PaysEnvironnements[]>(`${this.apiUrl}/${id}/pays-environnements`, attributions);
   }
 
   createUser(user: User): Observable<User> {

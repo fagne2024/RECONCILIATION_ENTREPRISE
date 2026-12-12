@@ -7,6 +7,8 @@ import com.reconciliation.dto.Result8RecReportDto;
 import com.reconciliation.entity.Result8RecEntity;
 import com.reconciliation.repository.Result8RecRepository;
 import com.reconciliation.service.PaysFilterService;
+import com.reconciliation.service.PerimetrePays;
+import com.reconciliation.util.EnvironnementUtil;
 import com.reconciliation.service.Result8RecAuditService;
 import com.reconciliation.util.CountryNormalizationUtil;
 import com.reconciliation.util.RequestContextUtil;
@@ -106,15 +108,9 @@ public class Result8RecController {
         // Récupérer le username pour le filtrage par pays
         String username = RequestContextUtil.getUsernameFromRequest();
         
-        // Récupérer les pays autorisés pour l'utilisateur
-        List<String> allowedCountriesTemp = null;
-        if (username != null && !username.isEmpty()) {
-            allowedCountriesTemp = paysFilterService.getAllowedPaysCodes(username);
-            // null signifie tous les pays (GNL ou admin)
-        }
-        
-        // Variable finale pour utilisation dans lambda
-        final List<String> allowedCountries = allowedCountriesTemp;
+        // Périmètre de l'utilisateur : pays autorisés et environnements autorisés par pays
+        final PerimetrePays perimetre = paysFilterService.getPerimetreCourant();
+        final List<String> allowedCountries = perimetre.getPaysCodes();
         
         String start = blankToNull(startDate);
         String end = blankToNull(endDate);
@@ -128,7 +124,7 @@ public class Result8RecController {
         );
 
         if (pageSize != null) {
-            return ResponseEntity.ok(listPage(start, end, countryVariants, envFilter, allowedCountries, fields, pageSize, afterId));
+            return ResponseEntity.ok(listPage(start, end, countryVariants, envFilter, perimetre, fields, pageSize, afterId));
         }
 
         if (countryVariants == null) {
@@ -173,17 +169,17 @@ public class Result8RecController {
         }
         
         // Filtrer par pays autorisés si nécessaire
-        if (allowedCountries == null) {
+        if (allowedCountries == null && perimetre.sansRestrictionEnv()) {
             // GNL ou admin : tous les pays
             log.info("🌍 Cloisonnement Result8Rec: Admin/GNL détecté, retour de {} enregistrements", all.size());
             return ResponseEntity.ok(toListResponse(all, fields));
-        } else if (allowedCountries.isEmpty()) {
+        } else if (perimetre.aucunPays()) {
             // Aucun pays autorisé
             log.info("🌍 Cloisonnement Result8Rec: Aucun pays autorisé pour l'utilisateur {}", username);
             return ResponseEntity.ok(new ArrayList<>());
         } else {
             // Filtrer par pays autorisés
-            log.info("🌍 Cloisonnement Result8Rec: Filtrage pour utilisateur {} - Pays autorisés: {}", username, allowedCountries);
+            log.info("🌍 Cloisonnement Result8Rec: Filtrage pour utilisateur {} - Pays autorisés: {}, environnements: {}", username, allowedCountries, perimetre.getEnvsParPays());
             log.info("🌍 Cloisonnement Result8Rec: Total enregistrements avant filtrage: {}", all.size());
             
             List<Result8RecEntity> filtered = all.stream()
@@ -193,11 +189,10 @@ public class Result8RecController {
                         return false;
                     }
                     // Convertir le nom du pays en code pays si nécessaire
-                    String countryCode = getCountryCode(entity.getCountry());
-                    boolean included = allowedCountries.contains(countryCode);
+                    boolean included = estVisible(perimetre, entity);
                     if (!included) {
-                        log.debug("🚫 Enregistrement Result8Rec exclu: {} (code: {}) - Pays autorisés: {}", 
-                            entity.getCountry(), countryCode, allowedCountries);
+                        log.debug("🚫 Enregistrement Result8Rec exclu: {} / env {} - hors périmètre",
+                            entity.getCountry(), entity.getEnv());
                     }
                     return included;
                 })
@@ -219,7 +214,7 @@ public class Result8RecController {
             String end,
             List<String> countryVariants,
             String envFilter,
-            List<String> allowedCountries,
+            PerimetrePays perimetre,
             String fields,
             int pageSize,
             Long afterId) {
@@ -229,14 +224,14 @@ public class Result8RecController {
             start, end, countryVariants, envFilter, apres, PageRequest.of(0, size));
         Long next = page.size() < size ? null : page.get(page.size() - 1).getId();
         List<Result8RecEntity> visibles;
-        if (allowedCountries == null) {
+        if (perimetre.tousLesPays() && perimetre.sansRestrictionEnv()) {
             visibles = page;
-        } else if (allowedCountries.isEmpty()) {
+        } else if (perimetre.aucunPays()) {
             visibles = List.of();
             next = null;
         } else {
             visibles = page.stream()
-                .filter(e -> e.getCountry() != null && allowedCountries.contains(getCountryCode(e.getCountry())))
+                .filter(e -> estVisible(perimetre, e))
                 .collect(Collectors.toList());
         }
         Map<String, Object> body = new HashMap<>();
@@ -267,6 +262,21 @@ public class Result8RecController {
         }
         String upper = trimmed.toUpperCase();
         return "T-E".equals(upper) || "TE".equals(upper) ? "TOTAL" : upper;
+    }
+
+    /** Vrai si la ligne (pays + environnement) est dans le périmètre de l'utilisateur. */
+    private boolean estVisible(PerimetrePays perimetre, Result8RecEntity e) {
+        return e != null && estVisible(perimetre, e.getCountry(), e.getEnv());
+    }
+
+    private boolean estVisible(PerimetrePays perimetre, String country, String env) {
+        if (perimetre.tousLesPays() && perimetre.sansRestrictionEnv()) {
+            return true;
+        }
+        if (country == null || country.isBlank()) {
+            return false;
+        }
+        return perimetre.autorise(getCountryCode(country), EnvironnementUtil.normaliserRapport(env));
     }
 
     /**
@@ -417,18 +427,13 @@ public class Result8RecController {
     public ResponseEntity<List<String>> listDistinctDates(
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        String username = RequestContextUtil.getUsernameFromRequest();
-        List<String> allowedCountriesTemp = null;
-        if (username != null && !username.isEmpty()) {
-            allowedCountriesTemp = paysFilterService.getAllowedPaysCodes(username);
-        }
-        final List<String> allowedCountries = allowedCountriesTemp;
+        final PerimetrePays perimetre = paysFilterService.getPerimetreCourant();
 
         String start = blankToNull(startDate);
         String end = blankToNull(endDate);
         List<Object[]> pairs = repository.findDistinctDateCountryPairsForReport(start, end);
 
-        if (allowedCountries == null) {
+        if (perimetre.tousLesPays() && perimetre.sansRestrictionEnv()) {
             java.util.LinkedHashSet<String> dates = new java.util.LinkedHashSet<>();
             for (Object[] pair : pairs) {
                 if (pair[0] != null) {
@@ -437,7 +442,7 @@ public class Result8RecController {
             }
             return ResponseEntity.ok(new ArrayList<>(dates));
         }
-        if (allowedCountries.isEmpty()) {
+        if (perimetre.aucunPays()) {
             return ResponseEntity.ok(new ArrayList<>());
         }
 
@@ -448,8 +453,8 @@ public class Result8RecController {
             }
             String date = pair[0].toString();
             String countryName = pair[1] != null ? pair[1].toString() : "";
-            String countryCode = getCountryCode(countryName);
-            boolean allowed = allowedCountries.contains(countryCode);
+            String envRaw = pair.length > 2 && pair[2] != null ? pair[2].toString() : null;
+            boolean allowed = estVisible(perimetre, countryName, envRaw);
             dateVisible.merge(date, allowed, (prev, next) -> prev || next);
         }
 
@@ -462,12 +467,7 @@ public class Result8RecController {
 
     @GetMapping("/filters")
     public ResponseEntity<java.util.Map<String, Object>> getDistinctCountriesAndServices() {
-        String username = RequestContextUtil.getUsernameFromRequest();
-        List<String> allowedCountriesTemp = null;
-        if (username != null && !username.isEmpty()) {
-            allowedCountriesTemp = paysFilterService.getAllowedPaysCodes(username);
-        }
-        final List<String> allowedCountries = allowedCountriesTemp;
+        final PerimetrePays perimetre = paysFilterService.getPerimetreCourant();
 
         List<Object[]> rows = repository.findDistinctCountryServiceEnvRows();
 
@@ -484,14 +484,8 @@ public class Result8RecController {
             if (country.isEmpty()) {
                 continue;
             }
-            if (allowedCountries != null) {
-                if (allowedCountries.isEmpty()) {
-                    continue;
-                }
-                String countryCode = getCountryCode(country);
-                if (!allowedCountries.contains(countryCode)) {
-                    continue;
-                }
+            if (!estVisible(perimetre, country, envRaw)) {
+                continue;
             }
 
             boolean isAgencyLike = !service.isEmpty() && service.toUpperCase().startsWith("AUCAT");
@@ -564,14 +558,17 @@ public class Result8RecController {
 
     @DeleteMapping("/{id:\\d+}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (!repository.existsById(id)) return ResponseEntity.notFound().build();
+        Result8RecEntity cible = repository.findById(id).orElse(null);
+        // Hors périmètre (pays / environnement) : traité comme introuvable
+        if (cible == null || !estVisible(paysFilterService.getPerimetreCourant(), cible)) return ResponseEntity.notFound().build();
         repository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id:\\d+}/audit-history")
     public ResponseEntity<List<Result8RecAuditDto>> getAuditHistory(@PathVariable Long id) {
-        if (!repository.existsById(id)) {
+        Result8RecEntity cible = repository.findById(id).orElse(null);
+        if (cible == null || !estVisible(paysFilterService.getPerimetreCourant(), cible)) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(result8RecAuditService.listHistory(id));
@@ -600,12 +597,9 @@ public class Result8RecController {
         List<String> requestedCountryVariants =
                 CountryNormalizationUtil.expandCountryFilterValues(blankToNull(country));
 
-        String username = RequestContextUtil.getUsernameFromRequest();
-        List<String> allowedCountries = (username != null && !username.isEmpty())
-                ? paysFilterService.getAllowedPaysCodes(username)
-                : new ArrayList<>();
+        PerimetrePays allowedCountries = paysFilterService.getPerimetreCourant();
 
-        List<Result8RecAuditActionStatDto> stats = result8RecAuditService.aggregateActions(
+        List<Result8RecAuditActionStatDto> stats = result8RecAuditService.aggregateActionsDansPerimetre(
                 start, endExclusive, serviceFilter, envKey, requestedCountryVariants, allowedCountries
         );
         return ResponseEntity.ok(stats);
@@ -628,12 +622,9 @@ public class Result8RecController {
         LocalDateTime endExclusive = parseStartOfDay(endDate, LocalDateTime.now()).plusDays(1);
         List<String> requestedCountryVariants =
                 CountryNormalizationUtil.expandCountryFilterValues(blankToNull(country));
-        String username = RequestContextUtil.getUsernameFromRequest();
-        List<String> allowedCountries = (username != null && !username.isEmpty())
-                ? paysFilterService.getAllowedPaysCodes(username)
-                : new ArrayList<>();
+        PerimetrePays allowedCountries = paysFilterService.getPerimetreCourant();
 
-        return ResponseEntity.ok(result8RecAuditService.serviceDayActions(
+        return ResponseEntity.ok(result8RecAuditService.serviceDayActionsDansPerimetre(
                 start, endExclusive, blankToNull(service), strictEnvKey(env),
                 requestedCountryVariants, allowedCountries
         ));
@@ -665,7 +656,9 @@ public class Result8RecController {
     @PutMapping("/{id:\\d+}")
     public ResponseEntity<?> update(@PathVariable Long id, @RequestBody Result8RecEntity body) {
         String username = RequestContextUtil.getUsernameFromRequest();
+        PerimetrePays perimetre = paysFilterService.getPerimetreCourant();
         return repository.findById(id)
+                .filter(existing -> estVisible(perimetre, existing))
                 .map(existing -> ResponseEntity.ok(appliquerMiseAJour(existing, body, username)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -685,7 +678,10 @@ public class Result8RecController {
         String username = RequestContextUtil.getUsernameFromRequest();
         List<Long> ids = rows.stream().map(Result8RecEntity::getId).filter(java.util.Objects::nonNull).distinct().toList();
         Map<Long, Result8RecEntity> existants = new HashMap<>();
-        repository.findAllById(ids).forEach(e -> existants.put(e.getId(), e));
+        PerimetrePays perimetre = paysFilterService.getPerimetreCourant();
+        repository.findAllById(ids).forEach(e -> {
+            if (estVisible(perimetre, e)) existants.put(e.getId(), e);
+        });
         int updated = 0;
         for (Result8RecEntity body : rows) {
             Result8RecEntity existing = body.getId() == null ? null : existants.get(body.getId());

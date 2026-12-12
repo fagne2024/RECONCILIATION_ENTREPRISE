@@ -258,7 +258,7 @@ public interface Result8RecRepository extends JpaRepository<Result8RecEntity, Lo
     );
 
     @Query("""
-        SELECT DISTINCT r.date, r.country FROM Result8RecEntity r
+        SELECT DISTINCT r.date, r.country, r.env FROM Result8RecEntity r
         WHERE (:startDate IS NULL OR r.date >= :startDate)
           AND (:endDate IS NULL OR r.date <= :endDate)
         ORDER BY r.date DESC

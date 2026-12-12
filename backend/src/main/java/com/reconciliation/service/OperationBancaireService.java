@@ -67,7 +67,7 @@ public class OperationBancaireService {
                 operations = operationBancaireRepository.findAllOrderByDateOperationDesc();
             }
             
-            return operations.stream()
+            return filtrerEnvironnement(operations, username).stream()
                     .map(this::convertToModel)
                     .collect(Collectors.toList());
         } catch (Exception e) {
@@ -105,7 +105,7 @@ public class OperationBancaireService {
             }
             operations.sort(java.util.Comparator.comparing(OperationBancaireEntity::getDateOperation,
                     java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
-            return operations.stream()
+            return filtrerEnvironnement(operations, username).stream()
                     .map(this::convertToModel)
                     .collect(Collectors.toList());
         } catch (Exception e) {
@@ -143,7 +143,7 @@ public class OperationBancaireService {
                 operations = operationBancaireRepository.findByAgenceOrderByDateOperationDesc(agence);
             }
             
-            return operations.stream()
+            return filtrerEnvironnement(operations, username).stream()
                     .map(this::convertToModel)
                     .collect(Collectors.toList());
         } catch (Exception e) {
@@ -181,7 +181,7 @@ public class OperationBancaireService {
                 operations = operationBancaireRepository.findByStatutOrderByDateOperationDesc(statut);
             }
             
-            return operations.stream()
+            return filtrerEnvironnement(operations, username).stream()
                     .map(this::convertToModel)
                     .collect(Collectors.toList());
         } catch (Exception e) {
@@ -219,7 +219,7 @@ public class OperationBancaireService {
                 operations = operationBancaireRepository.findByDateOperationBetween(dateDebut, dateFin);
             }
             
-            return operations.stream()
+            return filtrerEnvironnement(operations, username).stream()
                     .map(this::convertToModel)
                     .collect(Collectors.toList());
         } catch (Exception e) {
@@ -271,7 +271,7 @@ public class OperationBancaireService {
                     .collect(Collectors.toList());
             }
             
-            return operations.stream()
+            return filtrerEnvironnement(operations, username).stream()
                     .map(this::convertToModel)
                     .collect(Collectors.toList());
         } catch (Exception e) {
@@ -280,6 +280,26 @@ public class OperationBancaireService {
         }
     }
     
+    /**
+     * Cloisonnement par environnement : retire les opérations dont l'environnement n'est pas
+     * autorisé pour leur pays. Une opération sans environnement est masquée dès que son pays
+     * est restreint (fail-closed). Sans utilisateur ou sans restriction : liste inchangée.
+     */
+    List<OperationBancaireEntity> filtrerEnvironnement(List<OperationBancaireEntity> operations, String username) {
+        if (operations == null || operations.isEmpty() || username == null || username.isEmpty()) {
+            return operations;
+        }
+        com.reconciliation.service.PerimetrePays perimetre = paysFilterService.getPerimetre(username);
+        if (perimetre.sansRestrictionEnv()) {
+            return operations;
+        }
+        return operations.stream()
+                .filter(op -> op != null && perimetre.autorise(
+                        com.reconciliation.util.PaysAlias.canonique(op.getPays()),
+                        com.reconciliation.util.EnvironnementUtil.normaliser(op.getEnvironnement())))
+                .collect(Collectors.toList());
+    }
+
     // Créer une nouvelle opération bancaire
     @Transactional
     public OperationBancaire createOperationBancaire(OperationBancaireCreateRequest request) {

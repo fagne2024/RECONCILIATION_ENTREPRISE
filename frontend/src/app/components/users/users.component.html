@@ -117,7 +117,7 @@
                 <ng-container *ngIf="!userPaysCodes(user).length">
                   <span class="pc" *ngFor="let c of profilPaysCodes(user)" [title]="'USR.pays.fromProfile' | translate">{{ c }}</span>
                 </ng-container>
-                <span class="pc own" *ngFor="let c of userPaysCodes(user)" [title]="'USR.pays.fromUser' | translate">{{ c }}</span>
+                <span class="pc own" *ngFor="let c of userPaysLabels(user)" [title]="'USR.pays.fromUser' | translate">{{ c }}</span>
                 <span class="muted" *ngIf="!profilPaysCodes(user).length && !userPaysCodes(user).length">—</span>
               </td>
               <td>
@@ -271,6 +271,17 @@
           <small *ngIf="drawerProfilPays.includes(p.code)">{{ 'USR.pays.viaProfile' | translate }}</small>
         </div>
         <small class="fg-hint" *ngIf="!filteredDrawerPays.length">—</small>
+      </div>
+      <div class="pays-envs" *ngIf="drawerPaysCoches.length">
+        <label>{{ 'USR.pays.envsLabel' | translate }}</label>
+        <small class="fg-hint">{{ 'USR.pays.envsHint' | translate }}</small>
+        <div class="pays-env-row" *ngFor="let p of drawerPaysCoches">
+          <b>{{ p.code }}</b>
+          <button type="button" class="env-chip" *ngFor="let e of envOptions"
+                  [class.on]="isDrawerPaysEnv(p, e)" [attr.aria-pressed]="isDrawerPaysEnv(p, e)"
+                  (click)="toggleDrawerPaysEnv(p, e)">{{ e }}</button>
+          <small class="env-all" *ngIf="!(drawerPaysEnvs[p.id!]?.length)">{{ 'USR.pays.envsAll' | translate }}</small>
+        </div>
       </div>
       <button type="button" class="ds-btn ds-btn--secondary btn btn-sm pays-add-btn" *ngIf="!addPaysOpen" (click)="openAddPays()">
         <i class="fas fa-plus"></i> {{ 'USR.pays.add' | translate }}

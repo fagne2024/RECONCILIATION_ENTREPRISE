@@ -77,6 +77,21 @@ public class Result8RecAuditService {
             List<String> requestedCountryVariants,
             List<String> allowedCountryCodes
     ) {
+        return aggregateActionsDansPerimetre(start, endExclusive, service, envKey, requestedCountryVariants,
+                new PerimetrePays(allowedCountryCodes, Map.of()));
+    }
+
+    /** Variante avec le périmètre complet (pays + environnements autorisés par pays). */
+    @Transactional(readOnly = true)
+    public List<Result8RecAuditActionStatDto> aggregateActionsDansPerimetre(
+            LocalDateTime start,
+            LocalDateTime endExclusive,
+            String service,
+            String envKey,
+            List<String> requestedCountryVariants,
+            PerimetrePays perimetre
+    ) {
+        List<String> allowedCountryCodes = perimetre.getPaysCodes();
         if (start == null || endExclusive == null || !start.isBefore(endExclusive)) {
             return List.of();
         }
@@ -99,6 +114,11 @@ public class Result8RecAuditService {
                     row[3] != null ? String.valueOf(row[3]) : null,
                     requestedCountryVariants,
                     allowedCountryCodes)) {
+                continue;
+            }
+            if (!matchesPerimetreEnv(perimetre,
+                    row[3] != null ? String.valueOf(row[3]) : null,
+                    row[4] != null ? String.valueOf(row[4]) : null)) {
                 continue;
             }
             if (!matchesEnvKey(row[4] != null ? String.valueOf(row[4]) : null, envKey)) {
@@ -138,6 +158,21 @@ public class Result8RecAuditService {
             List<String> requestedCountryVariants,
             List<String> allowedCountryCodes
     ) {
+        return serviceDayActionsDansPerimetre(start, endExclusive, service, envKey, requestedCountryVariants,
+                new PerimetrePays(allowedCountryCodes, Map.of()));
+    }
+
+    /** Variante avec le périmètre complet (pays + environnements autorisés par pays). */
+    @Transactional(readOnly = true)
+    public List<com.reconciliation.dto.Result8RecServiceDayActionDto> serviceDayActionsDansPerimetre(
+            LocalDateTime start,
+            LocalDateTime endExclusive,
+            String service,
+            String envKey,
+            List<String> requestedCountryVariants,
+            PerimetrePays perimetre
+    ) {
+        List<String> allowedCountryCodes = perimetre.getPaysCodes();
         if (start == null || endExclusive == null || !start.isBefore(endExclusive)) {
             return List.of();
         }
@@ -155,6 +190,9 @@ public class Result8RecAuditService {
             }
             String country = row[4] != null ? String.valueOf(row[4]) : null;
             if (!matchesCountryFilter(country, requestedCountryVariants, allowedCountryCodes)) {
+                continue;
+            }
+            if (!matchesPerimetreEnv(perimetre, country, row[5] != null ? String.valueOf(row[5]) : null)) {
                 continue;
             }
             if (!matchesEnvKey(row[5] != null ? String.valueOf(row[5]) : null, envKey)) {
@@ -285,6 +323,17 @@ public class Result8RecAuditService {
             return allowedCountryCodes.contains(code);
         }
         return true;
+    }
+
+    /** Environnement de la ligne autorisé pour son pays (cloisonnement par environnement). */
+    private static boolean matchesPerimetreEnv(PerimetrePays perimetre, String rowCountry, String rowEnv) {
+        if (perimetre == null || perimetre.sansRestrictionEnv()) {
+            return true;
+        }
+        if (rowCountry == null || rowCountry.isBlank()) {
+            return false;
+        }
+        return perimetre.autorise(CountryNormalizationUtil.normalizeToCode(rowCountry), strictEnvKey(rowEnv));
     }
 
     /**

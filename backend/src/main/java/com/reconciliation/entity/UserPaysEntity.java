@@ -3,8 +3,9 @@ package com.reconciliation.entity;
 import jakarta.persistence.*;
 
 /**
- * Pays visibles par un utilisateur en plus de ceux de son profil (vue pays = union des deux ;
- * GNL = tous les pays).
+ * Pays visibles par un utilisateur : ils remplacent ceux de son profil (GNL = tous les pays).
+ * {@code environnements} restreint, pour ce pays, les environnements visibles
+ * (« BET,HT » ; null = tous).
  */
 @Entity
 @EntityListeners(com.reconciliation.tenant.TenantGuardEntityListener.class)
@@ -31,6 +32,10 @@ public class UserPaysEntity {
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"profilPays"})
     private PaysEntity pays;
 
+    /** Environnements autorisés pour ce pays (« BET,HT ») ; null = tous. */
+    @Column(name = "environnements", length = 255)
+    private String environnements;
+
     public UserPaysEntity() {}
 
     public UserPaysEntity(Long userId, PaysEntity pays) {
@@ -46,4 +51,6 @@ public class UserPaysEntity {
     public void setUserId(Long userId) { this.userId = userId; }
     public PaysEntity getPays() { return pays; }
     public void setPays(PaysEntity pays) { this.pays = pays; }
+    public String getEnvironnements() { return environnements; }
+    public void setEnvironnements(String environnements) { this.environnements = environnements; }
 }

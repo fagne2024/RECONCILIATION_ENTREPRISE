@@ -10,6 +10,10 @@ import com.reconciliation.repository.Result8RecRepository;
 import com.reconciliation.repository.UserRepository;
 import com.reconciliation.service.EmailService;
 import com.reconciliation.service.PaysFilterService;
+import com.reconciliation.service.PerimetrePays;
+import com.reconciliation.util.CountryNormalizationUtil;
+import com.reconciliation.util.EnvironnementUtil;
+import com.reconciliation.util.PaysAlias;
 import com.reconciliation.service.ReconciliationPilotReportService;
 import com.reconciliation.util.RequestContextUtil;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +57,10 @@ public class ReconciliationReportController {
         try {
             LocalDate date = LocalDate.parse(dateStr);
             String env = (envStr == null || envStr.isBlank()) ? "TOTAL" : envStr.trim();
+            if (!releveVisible(paysFilterService.getPerimetreCourant(), country, env)) {
+                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "Pays ou environnement hors de votre périmètre"));
+            }
             Optional<ReleveManualEntity> opt = releveManualRepository.findByReleveKey(date, service, country, env);
 
             Map<String, Object> body = new HashMap<>();
@@ -124,8 +132,12 @@ public class ReconciliationReportController {
             }
 
             List<Map<String, Object>> out = new ArrayList<>();
+            PerimetrePays perimetre = paysFilterService.getPerimetreCourant();
             for (ReleveManualEntity e : rows) {
                 if (country != null && !country.equals(e.getCountry())) {
+                    continue;
+                }
+                if (!releveVisible(perimetre, e.getCountry(), e.getEnv())) {
                     continue;
                 }
                 if (serviceAllowList != null && !serviceAllowList.contains(e.getService())) {
@@ -186,6 +198,10 @@ public class ReconciliationReportController {
         try {
             LocalDate date = LocalDate.parse(dto.date);
             String normalizedEnv = (dto.env == null || dto.env.isBlank()) ? "TOTAL" : dto.env.trim();
+            if (!releveVisible(paysFilterService.getPerimetreCourant(), dto.country, normalizedEnv)) {
+                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "Pays ou environnement hors de votre périmètre"));
+            }
 
             ReleveManualEntity entity = releveManualRepository
                     .findByReleveKey(date, dto.service, dto.country, normalizedEnv)
@@ -278,9 +294,12 @@ public class ReconciliationReportController {
                 allowedCountriesLower = List.of(cLower);
             }
 
-            List<Object[]> rows = result8RecRepository.aggregateMonthlyKpis(
-                    startYm, endYm, serviceNorm, envNorm, countryNorm, allowedCountriesLower
-            );
+            PerimetrePays perimetre = paysFilterService.getPerimetreCourant();
+            List<Object[]> rows = perimetre.sansRestrictionEnv()
+                    ? result8RecRepository.aggregateMonthlyKpis(
+                            startYm, endYm, serviceNorm, envNorm, countryNorm, allowedCountriesLower)
+                    : aggregateMonthlyKpisParEnvironnement(
+                            perimetre, startYm, endYm, serviceNorm, envNorm, countryNorm, allowedCountriesLower);
 
             List<MonthlyReconciliationKpiDto> out = new ArrayList<>();
             for (Object[] r : rows) {
@@ -300,6 +319,74 @@ public class ReconciliationReportController {
             log.error("Error in getMonthlyKpis", e);
             return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
         }
+    }
+
+    /**
+     * KPI mensuels quand l'utilisateur est cloisonné par environnement : une agrégation par
+     * couple (pays, environnement autorisé), puis somme par mois. Les pays sans restriction
+     * d'environnement sont agrégés ensemble avec le filtre env demandé.
+     */
+    private List<Object[]> aggregateMonthlyKpisParEnvironnement(
+            PerimetrePays perimetre, String startYm, String endYm, String serviceNorm,
+            String envNorm, String countryNorm, List<String> allowedCountriesLower) {
+        String envDemande = EnvironnementUtil.normaliser(envNorm);
+        List<Object[]> brut = new ArrayList<>();
+        java.util.function.BiConsumer<List<String>, Set<String>> agreger = (paysLower, envs) -> {
+            for (String e : envs) {
+                if (envDemande != null && !envDemande.equals(e)) continue;
+                // TOTAL : la colonne peut aussi porter les anciens libellés T-E / TE
+                List<String> valeurs = EnvironnementUtil.TOTAL.equals(e) ? List.of("TOTAL", "T-E", "TE") : List.of(e);
+                for (String v : valeurs) {
+                    brut.addAll(result8RecRepository.aggregateMonthlyKpis(
+                            startYm, endYm, serviceNorm, v, countryNorm, paysLower));
+                }
+            }
+        };
+        if (perimetre.tousLesPays()) {
+            Set<String> envs = perimetre.envsAutorises(null);
+            if (envs == null) {
+                brut.addAll(result8RecRepository.aggregateMonthlyKpis(
+                        startYm, endYm, serviceNorm, envNorm, countryNorm, allowedCountriesLower));
+            } else {
+                agreger.accept(allowedCountriesLower, envs);
+            }
+        } else {
+            List<String> libres = new ArrayList<>();
+            for (String code : perimetre.getPaysCodes()) {
+                List<String> variantes = PaysAlias.avecAlias(List.of(code)).stream()
+                        .map(c -> c.trim().toLowerCase()).distinct().toList();
+                if (allowedCountriesLower != null && variantes.stream().noneMatch(allowedCountriesLower::contains)) {
+                    continue;
+                }
+                Set<String> envs = perimetre.envsAutorises(code);
+                if (envs == null) {
+                    libres.addAll(variantes);
+                } else {
+                    agreger.accept(variantes, envs);
+                }
+            }
+            if (!libres.isEmpty()) {
+                brut.addAll(result8RecRepository.aggregateMonthlyKpis(
+                        startYm, endYm, serviceNorm, envNorm, countryNorm, libres));
+            }
+        }
+        // Somme par mois : [ym, transactions, volume, correspondances]
+        Map<String, Object[]> parMois = new java.util.TreeMap<>();
+        for (Object[] r : brut) {
+            if (r == null || r[0] == null) continue;
+            Object[] acc = parMois.computeIfAbsent((String) r[0], k -> new Object[]{k, 0L, 0.0, 0L});
+            acc[1] = (Long) acc[1] + (r[1] == null ? 0L : ((Number) r[1]).longValue());
+            acc[2] = (Double) acc[2] + (r[2] == null ? 0.0 : ((Number) r[2]).doubleValue());
+            acc[3] = (Long) acc[3] + (r[3] == null ? 0L : ((Number) r[3]).longValue());
+        }
+        return new ArrayList<>(parMois.values());
+    }
+
+    /** Vrai si le relevé (pays, environnement) est dans le périmètre de l'utilisateur. */
+    private boolean releveVisible(PerimetrePays perimetre, String country, String env) {
+        if (perimetre.tousLesPays() && perimetre.sansRestrictionEnv()) return true;
+        if (country == null || country.isBlank()) return false;
+        return perimetre.autorise(CountryNormalizationUtil.normalizeToCode(country), EnvironnementUtil.normaliserRapport(env));
     }
 
     /**

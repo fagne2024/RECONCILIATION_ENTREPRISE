@@ -210,6 +210,8 @@ public class AuthController {
             pays.put("codes", codes);
             pays.put("names", paysFilterService.getAllowedPaysNames(username));
         }
+        // Environnements autorisés par pays (absent = tous ; clé « * » = tous les pays)
+        pays.put("envs", paysFilterService.getPerimetre(username).getEnvsParPays());
         response.put("pays", pays);
     }
 

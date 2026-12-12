@@ -38,6 +38,8 @@ export interface UserPaysScope {
   isGlobal: boolean;
   codes: string[] | null;
   names: string[] | null;
+  /** Environnements autorisés par pays (absent = tous ; clé « * » = tous les pays). Filtré côté serveur. */
+  envs?: Record<string, string[]>;
 }
 
 export interface UserRights {
