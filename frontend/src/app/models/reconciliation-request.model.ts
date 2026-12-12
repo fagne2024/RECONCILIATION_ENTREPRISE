@@ -30,6 +30,9 @@ export interface ReconciliationRequest {
     /** Modèle BO utilisé : la logique TRXBO/OPPART n'est appliquée qu'avec les modèles BO associés. */
     boModelId?: string;
 
+    /** Mode manuel : le backend n'applique aucun modèle (réservés aux modes assisté et magique). */
+    manualMode?: boolean;
+
     // Filtres BO pour la réconciliation
     boColumnFilters?: BOColumnFilter[];
     

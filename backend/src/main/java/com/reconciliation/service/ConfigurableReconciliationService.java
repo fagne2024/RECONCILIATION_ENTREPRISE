@@ -166,6 +166,9 @@ public class ConfigurableReconciliationService {
      * ({@code partnerModelId}) en priorité, sinon la résolution historique (modelId / colonnes).
      */
     private AutoProcessingModel findMatchingPartnerModel(ReconciliationRequest request) {
+        if (request.isManualMode()) {
+            return null;
+        }
         RequestCache cache = this.cacheFor(request);
         if (!cache.partnerModelResolved) {
             AutoProcessingModel declared = this.loadDeclaredPartnerModel(request);
@@ -177,6 +180,10 @@ public class ConfigurableReconciliationService {
 
     /** Résolution historique (modelId explicite puis détection par fichier modèle / colonnes), mise en cache. */
     private AutoProcessingModel findLegacyPartnerModel(ReconciliationRequest request) {
+        // Mode manuel : aucun modèle, même si le nom ou les colonnes des fichiers en évoquent un.
+        if (request.isManualMode()) {
+            return null;
+        }
         RequestCache cache = this.cacheFor(request);
         if (!cache.legacyModelResolved) {
             cache.legacyModel = this.resolvePartnerModel(request);

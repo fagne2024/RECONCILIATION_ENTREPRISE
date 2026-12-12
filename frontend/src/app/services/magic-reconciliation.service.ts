@@ -735,7 +735,9 @@ export class MagicReconciliationService {
       partnerKeyColumn,
       // Clé trouvée + montant différent => écart (incohérence)
       comparisonColumns: [{ boColumn: COLONNE_COMPARAISON_MONTANT, partnerColumn: COLONNE_COMPARAISON_MONTANT }],
-      boColumnFilters: []
+      boColumnFilters: [],
+      // Mode magique : les modèles restent pris en compte côté serveur.
+      manualMode: false
     };
     const response = await firstValueFrom(
       this.reconciliationService.reconcileWithLiveProgress(request, onStep)

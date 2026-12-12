@@ -1490,9 +1490,11 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
             comparisonColumns: this.comparisonColumns.filter(col => 
                 col.boColumn && col.partnerColumn
             ),
-            additionalKeys: this.additionalKeys.filter(key => 
+            additionalKeys: this.additionalKeys.filter(key =>
                 key.boColumn && key.partnerColumn
-            )
+            ),
+            // Sélection manuelle des clés : aucun modèle côté serveur.
+            manualMode: true
         };
 
         // Vérifier si le traitement par chunks sera utilisé
@@ -1556,7 +1558,8 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
             boKeyColumn: reconciliationParams.boKeyColumn,
             partnerKeyColumn: reconciliationParams.partnerKeyColumn,
             comparisonColumns: reconciliationParams.comparisonColumns,
-            additionalKeys: reconciliationParams.additionalKeys
+            additionalKeys: reconciliationParams.additionalKeys,
+            manualMode: true
         };
         
         // Lancer la réconciliation par chunks

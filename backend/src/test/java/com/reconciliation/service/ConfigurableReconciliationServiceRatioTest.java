@@ -92,6 +92,22 @@ class ConfigurableReconciliationServiceRatioTest {
     }
 
     @Test
+    @DisplayName("Mode manuel : aucun modèle (ni ratio, ni logique, ni règles de colonnes) même si les colonnes évoquent OPPART")
+    void manualModeIgnoresModels() {
+        // Cas TRXGUT / OPGUT : le fichier OP porte « Type » + « Montant » et était pris pour OPPART
+        // (ratio 1:2) en manuel, d'où 0 correspondance et toutes les clés trouvées en écart.
+        ConfigurableReconciliationService service = serviceWithRatio("1:2");
+        ReconciliationRequest request = oppartRequest();
+        request.setManualMode(true);
+
+        assertNull(service.getConfiguredReconciliationType(request));
+        assertNull(service.getPartnerModelId(request));
+        assertFalse(service.isTrxboOppartLogic(request));
+        assertEquals(ConfigurableReconciliationService.ReconciliationLogicType.STANDARD,
+                service.determineReconciliationLogic(request));
+    }
+
+    @Test
     @DisplayName("Ratio configuré 1:2 sur un modèle STANDARD")
     void configuredRatioOnStandardModel() {
         assertEquals("1-2", serviceWithRatio("1:2").getConfiguredReconciliationType(oppartRequest()));

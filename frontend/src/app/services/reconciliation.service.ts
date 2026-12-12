@@ -1895,10 +1895,19 @@ export class ReconciliationService implements OnInit, OnDestroy {
     reconcile(request: ReconciliationRequest): Observable<ReconciliationResponse> {
         // Le ratio choisi dans l'interface n'a de sens qu'en mode manuel : en mode assisté ou
         // magique on renvoie toujours du 1-1 pour ne pas changer la sémantique de ces parcours.
-        if (this.appStateService.getReconciliationLaunchMode() === 'manual') {
+        // L'appelant déclare explicitement le mode (manuel : écran de sélection des colonnes ;
+        // assisté / magique : false). À défaut, le mode de lancement mémorisé fait foi.
+        const manual = request.manualMode ?? this.appStateService.getReconciliationLaunchMode() === 'manual';
+        if (manual) {
             request.reconciliationType = this.appStateService.getReconciliationType();
+            // Mode manuel : aucun modèle côté serveur, seuls les choix de l'utilisateur comptent.
+            request.manualMode = true;
+            delete request.modelId;
+            delete request.partnerModelId;
+            delete request.boModelId;
         } else {
             request.reconciliationType = '1-1';
+            request.manualMode = false;
         }
         this.ensureProgressSessionId(request);
 

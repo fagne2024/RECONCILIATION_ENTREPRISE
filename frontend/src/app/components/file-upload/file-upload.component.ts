@@ -7280,17 +7280,16 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         
         if (this.canProceed()) {
             
-            // Normaliser les colonnes (Configuration > Normalisation modèle) puis sauvegarder
-            void this.normalizeManualReconciliationColumns().then(() => {
-                this.appStateService.setReconciliationLaunchMode('manual');
-                this.appStateService.setReconciliationEntryPath('/upload');
-                this.appStateService.setReconciliationData(this.boData, this.partnerData);
-                this.appStateService.setReconciliationType(this.reconciliationType);
-                this.appStateService.setCurrentStep(2);
+            // Mode manuel : aucun modèle (pas de normalisation des en-têtes par modèle), les
+            // fichiers sont transmis tels quels et l'utilisateur choisit ses clés.
+            this.appStateService.setReconciliationLaunchMode('manual');
+            this.appStateService.setReconciliationEntryPath('/upload');
+            this.appStateService.setReconciliationData(this.boData, this.partnerData);
+            this.appStateService.setReconciliationType(this.reconciliationType);
+            this.appStateService.setCurrentStep(2);
 
-                // Naviguer vers la page de sélection des colonnes
-                this.router.navigate(['/column-selection']);
-            });
+            // Naviguer vers la page de sélection des colonnes
+            this.router.navigate(['/column-selection']);
         } else {
         }
     }
@@ -10230,20 +10229,6 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     }
 
     /** Réconciliation manuelle : normalise avant la sélection des colonnes. */
-    private async normalizeManualReconciliationColumns(): Promise<void> {
-        const result = await this.normalizeReconciliationColumns(
-            this.boData,
-            this.partnerData,
-            this.boFile?.name || '',
-            this.partnerFile?.name || ''
-        );
-        this.boData = result.bo;
-        this.partnerData = result.partner;
-        if (result.message) {
-            this.successMessage = result.message;
-        }
-    }
-
     /**
      * Configuration > Normalisation modèle, côté réconciliation : si une colonne par défaut des
      * modèles est absente d'un fichier, l'en-tête équivalent configuré est renommé.
@@ -10609,6 +10594,8 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     partnerKeyColumn: partnerKeyColumn,
                         comparisonColumns: comparisonColumns,
                 boColumnFilters: [],
+                // Mode assisté : les modèles sont pris en compte côté serveur.
+                manualMode: false,
                 // partnerModelId (et non modelId : côté serveur, modelId désigne le modèle BO des
                 // règles de colonnes et désactive le filtre des lignes partenaire candidates).
                 ...(keyDetectionResult.modelId ? { partnerModelId: String(keyDetectionResult.modelId) } : {}),
@@ -10875,14 +10862,12 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             return;
         }
 
-        // Normaliser les colonnes (Configuration > Normalisation modèle) puis sauvegarder
-        void this.normalizeManualReconciliationColumns().then(() => {
-            this.appStateService.setReconciliationData(this.boData, this.partnerData);
-            this.appStateService.setCurrentStep(2);
+        // Mode manuel : fichiers transmis tels quels (pas de normalisation des en-têtes par modèle)
+        this.appStateService.setReconciliationData(this.boData, this.partnerData);
+        this.appStateService.setCurrentStep(2);
 
-            // Naviguer vers la page de sélection des colonnes
-            this.router.navigate(['/column-selection']);
-        });
+        // Naviguer vers la page de sélection des colonnes
+        this.router.navigate(['/column-selection']);
     }
 
     onManualServiceSelectionChange(event: Event, service: string): void {

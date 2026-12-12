@@ -96,15 +96,22 @@ implements DisposableBean {
         if (boModelId == null && request.getBoColumnFilters() != null && !request.getBoColumnFilters().isEmpty()) {
             boModelId = request.getBoColumnFilters().get(0).getModelId();
         }
-        logger.info("🔍 Recherche du modèle partenaire pour les données partenaires...");
-        partnerModelId = this.configurableReconciliationService.getPartnerModelId(request);
-        if (partnerModelId != null && !partnerModelId.isEmpty()) {
-            logger.info("✅ ModelId partenaire détecté automatiquement: {}", (Object)partnerModelId);
+        if (request.isManualMode()) {
+            // Mode manuel : les modèles sont réservés aux modes assisté et magique. On se base
+            // uniquement sur les clés, comparaisons et ratio choisis par l'utilisateur.
+            logger.info("✋ Réconciliation manuelle : aucun modèle appliqué (règles, logique, ratio)");
+            boModelId = null;
         } else {
-            logger.warn("⚠️ Aucun modèle partenaire spécifique trouvé pour les données partenaires");
-            logger.info("  📋 Colonnes partenaires détectées: {}", (Object)(request.getPartnerFileContent().isEmpty() ? "aucune" : String.join((CharSequence)", ", request.getPartnerFileContent().get(0).keySet())));
-            partnerModelId = boModelId;
-            logger.info("⚠️ Utilisation du modelId général (BO) comme fallback: {}", (Object)partnerModelId);
+            logger.info("🔍 Recherche du modèle partenaire pour les données partenaires...");
+            partnerModelId = this.configurableReconciliationService.getPartnerModelId(request);
+            if (partnerModelId != null && !partnerModelId.isEmpty()) {
+                logger.info("✅ ModelId partenaire détecté automatiquement: {}", (Object)partnerModelId);
+            } else {
+                logger.warn("⚠️ Aucun modèle partenaire spécifique trouvé pour les données partenaires");
+                logger.info("  📋 Colonnes partenaires détectées: {}", (Object)(request.getPartnerFileContent().isEmpty() ? "aucune" : String.join((CharSequence)", ", request.getPartnerFileContent().get(0).keySet())));
+                partnerModelId = boModelId;
+                logger.info("⚠️ Utilisation du modelId général (BO) comme fallback: {}", (Object)partnerModelId);
+            }
         }
         List<Map<String, String>> processedBoData = this.applyColumnProcessingRules(request.getBoFileContent(), "bo", boModelId);
         List<Map<String, String>> processedPartnerData = this.applyColumnProcessingRules(request.getPartnerFileContent(), "partner", partnerModelId);

@@ -27,6 +27,14 @@ public class ReconciliationRequest {
 
     /** Modèle BO utilisé (modelId ou id) : vérifié contre les modèles BO associés au modèle partenaire. */
     private String boModelId;
+
+    /**
+     * Réconciliation lancée en mode manuel : aucun modèle n'intervient (ni règles de traitement des
+     * colonnes, ni logique / ratio / règles de correspondance du modèle partenaire, ni détection par
+     * nom de fichier ou par colonnes). Seuls les choix de l'utilisateur (clés, colonnes de
+     * comparaison, ratio) comptent. Les modèles restent réservés aux modes assisté et magique.
+     */
+    private boolean manualMode;
     
     // Filtres BO pour la réconciliation
     private List<BOColumnFilter> boColumnFilters;
