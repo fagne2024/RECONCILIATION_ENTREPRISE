@@ -268,6 +268,14 @@ interface PreviousStepTarget {
                 </div>
 
                 <div class="results-container">
+            <!-- Réconciliation sur plusieurs dates : un onglet par date, chacun = résultat complet du jour -->
+            <div class="result-day-tabs" *ngIf="resultDays.length">
+                <button type="button" class="result-day-tab" *ngFor="let day of resultDays"
+                    [class.active]="selectedResultDay === day" (click)="selectResultDay(day)">
+                    📅 {{ day ? (day | date:'dd/MM/yyyy') : ('RES.dailyNoDate' | translate) }}
+                </button>
+                <span class="result-day-loading" *ngIf="isLoadingMultiDateDetails">⏳ {{ 'RES.loadingDayDetails' | translate }}</span>
+            </div>
             <div class="summary-section">
                 <div class="summary-header">
                     <h3>📊 {{ 'RES.summaryTitle' | translate }}<span *ngIf="isMagicServiceView()"> — {{ selectedMagicPartnerFile || ('RES.partnerFallback' | translate) }} / {{ selectedMagicService }}</span></h3>
@@ -2117,6 +2125,34 @@ interface PreviousStepTarget {
             color: var(--color-text-primary);
         }
 
+        .result-day-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 16px;
+        }
+
+        .result-day-tab {
+            padding: 8px 16px;
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            background: var(--color-surface);
+            color: var(--color-text-primary);
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        .result-day-tab.active {
+            background: var(--color-accent);
+            border-color: var(--color-accent);
+            color: var(--color-accent-contrast);
+        }
+
+        .result-day-loading {
+            color: var(--color-text-muted);
+        }
+
         .agency-summary-section {
             padding: 20px;
             background: var(--color-surface);
@@ -2980,6 +3016,10 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
     response: ReconciliationResponse | null = null;
     private subscription = new Subscription();
     activeTab: 'matches' | 'boOnly' | 'partnerOnly' | 'agencySummary' = 'matches';
+    /** Plusieurs dates : jours disponibles (aaaa-mm-jj, '' = sans date) et jour affiché. */
+    resultDays: string[] = [];
+    selectedResultDay: string | null = null;
+    isLoadingMultiDateDetails = false;
     matchesPage = 1;
     boOnlyPage = 1;
     partnerOnlyPage = 1;
@@ -4218,6 +4258,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
                     const initDataStartTime = performance.now();
                     
                     this.response = this.normalizeReconciliationResponseDates(response);
+                    this.initializeResultDays();
                     void this.verifierEcartsMontant(response);
                     // Conserver la réponse complète (toutes les services/cards) avant que le
                     // lazy-load ne la remplace par la seule card active. Le rapport s'en sert
@@ -4693,7 +4734,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
         const magicScope = this.isMagicServiceView() || this.getActiveServiceFilter()
             ? `${this.getActiveServiceFilter()}|${this.selectedMagicPartnerFile || ''}`
             : '';
-        return `${this.response.totalMatches}_${this.response.totalBoOnly}_${this.response.totalPartnerOnly}_${this.response.totalMismatches}_${magicScope}`;
+        return `${this.response.totalMatches}_${this.response.totalBoOnly}_${this.response.totalPartnerOnly}_${this.response.totalMismatches}_${magicScope}_${this.selectedResultDay ?? ''}`;
     }
     
     /**
@@ -4841,6 +4882,11 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
             this.filteredMatchesCount = this.matchesLoaded ? this.filteredMatches.length : (summary?.totalMatches ?? this.filteredMatches.length);
             this.filteredBoOnlyCount = this.boOnlyLoaded ? this.filteredBoOnly.length : (summary?.totalBoOnly ?? this.filteredBoOnly.length);
             this.filteredPartnerOnlyCount = this.partnerOnlyLoaded ? this.filteredPartnerOnly.length : (summary?.totalPartnerOnly ?? this.filteredPartnerOnly.length);
+        } else if (this.getSelectedDaySummaryRow()) {
+            const dayRow = this.getSelectedDaySummaryRow()!;
+            this.filteredMatchesCount = this.matchesLoaded ? this.filteredMatches.length : dayRow.matches;
+            this.filteredBoOnlyCount = this.boOnlyLoaded ? this.filteredBoOnly.length : dayRow.boGaps;
+            this.filteredPartnerOnlyCount = this.partnerOnlyLoaded ? this.filteredPartnerOnly.length : dayRow.partnerGaps;
         } else {
             this.filteredMatchesCount = this.resolveDisplayCount(
                 this.filteredMatches.length,
@@ -5948,6 +5994,21 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
     }
 
     async openReconciliationReport() {
+        // Plusieurs dates : le rapport reçoit toutes les dates (un onglet par date) et s'ouvre
+        // sur le jour affiché ici.
+        const multiDateDay = this.isMultiDateResult() ? this.selectedResultDay : undefined;
+        if (multiDateDay !== undefined) {
+            await this.ensureMultiDateDetailsLoaded();
+            this.selectedResultDay = null;
+            this.invalidateCache();
+            this.agencyServiceCache.clear();
+            this.filteredMatches = this.getFilteredMatches();
+            this.filteredBoOnly = this.getFilteredBoOnly();
+            this.filteredPartnerOnly = this.getFilteredPartnerOnly();
+            this.getAgencySummary();
+            this.selectedResultDay = multiDateDay;
+            this.reconciliationSummaryService.selectedDay = multiDateDay;
+        }
         // Cloisonnement magique : ne partager que les données de la (les) card(s) (service(s))
         // sélectionnée(s) pour le rapport. Si un groupe est sélectionné, on agrège tous ses services.
         const reportScoped = this.isMagicServiceView() && this.getReportScopeServices().length > 0;
@@ -8149,7 +8210,8 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             matchesCount: this.response.matches?.length || 0,
             boOnlyCount: this.response.boOnly?.length || 0,
             magicService: ctx.service || '',
-            magicPartnerFile: ctx.partnerFile || ''
+            magicPartnerFile: ctx.partnerFile || '',
+            day: this.selectedResultDay
         });
     }
 
@@ -8425,6 +8487,14 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             return result;
         }
 
+        if (this.getSelectedDaySummaryRow()) {
+            // Plusieurs dates : transactions BO du jour = correspondances + écarts BO du jour
+            const result = this.filteredMatchesCount + this.filteredBoOnlyCount;
+            this.cachedTotalTransactions = result;
+            this.totalTransactions = result;
+            return result;
+        }
+
         if (this.response?.totalBoRecords != null && this.response.totalBoRecords > 0) {
             const result = this.response.totalBoRecords;
             this.cachedTotalTransactions = result;
@@ -8555,8 +8625,114 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         return this.cachedServiceTotals;
     }
 
+    /** Réconciliation manuelle sur plusieurs dates (colonnes date choisies). */
+    isMultiDateResult(): boolean {
+        return Boolean(this.response?.boDateColumn && this.response?.partnerDateColumn)
+            && !this.isMagicServiceView();
+    }
+
+    /** Jours à partir du résultat par jour calculé sur toutes les lignes ; garde le jour déjà choisi. */
+    private initializeResultDays(): void {
+        if (!this.isMultiDateResult()) {
+            this.resultDays = [];
+            this.selectedResultDay = null;
+            return;
+        }
+        this.resultDays = (this.response?.dailySummary || []).map(row => row.day || '');
+        const remembered = this.reconciliationSummaryService.selectedDay;
+        this.selectedResultDay = remembered !== null && this.resultDays.includes(remembered)
+            ? remembered
+            : (this.resultDays[0] ?? null);
+        this.reconciliationSummaryService.selectedDay = this.selectedResultDay;
+        void this.ensureMultiDateDetailsLoaded();
+    }
+
+    /**
+     * Plusieurs dates : un résultat paginé (lignes chargées à la demande) est chargé en entier une
+     * fois, pour que chaque onglet de date affiche ses propres lignes et compteurs.
+     */
+    private async ensureMultiDateDetailsLoaded(): Promise<void> {
+        if (!this.response || this.isLoadingMultiDateDetails) {
+            return;
+        }
+        const missing =
+            ((this.response.matches?.length ?? 0) === 0 && (this.response.totalMatches ?? 0) > 0) ||
+            ((this.response.boOnly?.length ?? 0) === 0 && (this.response.totalBoOnly ?? 0) > 0) ||
+            ((this.response.partnerOnly?.length ?? 0) === 0 && (this.response.totalPartnerOnly ?? 0) > 0);
+        if (!missing) {
+            return;
+        }
+        this.isLoadingMultiDateDetails = true;
+        this.cdr.markForCheck();
+        try {
+            await this.ensureAllExportDetailsLoaded();
+            this.refreshForResultDay();
+        } catch (error) {
+            console.warn('[plusieurs dates] Chargement du détail impossible :', error);
+        } finally {
+            this.isLoadingMultiDateDetails = false;
+            this.cdr.markForCheck();
+            this.cdr.detectChanges();
+        }
+    }
+
+    selectResultDay(day: string): void {
+        if (day === this.selectedResultDay) {
+            return;
+        }
+        this.selectedResultDay = day;
+        this.reconciliationSummaryService.selectedDay = day;
+        this.refreshForResultDay();
+    }
+
+    /** Recalcule tout l'affichage (onglets, compteurs, résumé par agence) pour le jour choisi. */
+    private refreshForResultDay(): void {
+        this.invalidateCache();
+        this.agencyServiceCache.clear();
+        this.matchesPage = 1;
+        this.boOnlyPage = 1;
+        this.partnerOnlyPage = 1;
+        this.cachedTotalVolumeBo = null;
+        this.cachedTotalVolumePartner = null;
+        this.cachedVolumeDifference = null;
+        this.initializeFilteredData();
+        this.updateCalculatedProperties();
+        this.cdr.markForCheck();
+        this.cdr.detectChanges();
+    }
+
+    private dayOfRecord(record: Record<string, any> | undefined, column: string | undefined): string {
+        return (record && column && parseDay(record[column])) || '';
+    }
+
+    private filterMatchesByResultDay(matches: Match[]): Match[] {
+        const day = this.selectedResultDay;
+        if (day === null || !this.isMultiDateResult()) {
+            return matches;
+        }
+        const column = this.response?.boDateColumn;
+        // Correspondance comptée au jour BO (la ligne partenaire peut être d'un autre jour)
+        return matches.filter(m => this.dayOfRecord(m.boData, column) === day);
+    }
+
+    private filterRecordsByResultDay<T extends Record<string, any>>(records: T[], column: string | undefined): T[] {
+        const day = this.selectedResultDay;
+        if (day === null || !this.isMultiDateResult()) {
+            return records;
+        }
+        return records.filter(r => this.dayOfRecord(r, column) === day);
+    }
+
+    /** Compteurs du jour choisi tant que les lignes ne sont pas chargées. */
+    private getSelectedDaySummaryRow() {
+        if (this.selectedResultDay === null || !this.isMultiDateResult()) {
+            return undefined;
+        }
+        return (this.response?.dailySummary || []).find(r => (r.day || '') === this.selectedResultDay);
+    }
+
     private getFilteredMatches(): Match[] {
-        const matches = this.response?.matches || [];
+        const matches = this.filterMatchesByResultDay(this.response?.matches || []);
         if (!this.shouldPartitionEcarts()) {
             return matches;
         }
@@ -8574,7 +8750,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     private getFilteredBoOnly(): Record<string, string>[] {
         const boOnly = this.response?.boOnly || [];
         const mismatches = this.response?.mismatches || [];
-        const allBoGaps = [...boOnly, ...mismatches];
+        const allBoGaps = this.filterRecordsByResultDay([...boOnly, ...mismatches], this.response?.boDateColumn);
         if (!this.shouldPartitionEcarts()) {
             return allBoGaps;
         }
@@ -8582,7 +8758,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     }
 
     private getFilteredPartnerOnly(): Record<string, string>[] {
-        const partnerOnly = this.response?.partnerOnly || [];
+        const partnerOnly = this.filterRecordsByResultDay(this.response?.partnerOnly || [], this.response?.partnerDateColumn);
         if (!this.shouldPartitionEcarts()) {
             return partnerOnly;
         }

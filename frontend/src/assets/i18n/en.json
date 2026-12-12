@@ -6419,11 +6419,11 @@
     "dailyShiftedMatches": "of which shifted (other partner day)",
     "dailyBoGaps": "BO gaps",
     "dailyPartnerGaps": "Partner gaps",
+    "loadingDayDetails": "Loading details by date…",
     "dailyNoDate": "No date",
     "dailyTotal": "Total"
   },
   "RPT": {
-    "allDates": "All dates",
     "pathTitle": "Reconciliation report",
     "refreshKeepFilters": "Refresh data while keeping filters",
     "refresh": "Refresh",

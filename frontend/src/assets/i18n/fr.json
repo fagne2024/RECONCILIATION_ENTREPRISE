@@ -6419,11 +6419,11 @@
     "dailyShiftedMatches": "dont décalées (autre jour partenaire)",
     "dailyBoGaps": "Écarts BO",
     "dailyPartnerGaps": "Écarts partenaire",
+    "loadingDayDetails": "Chargement du détail par date…",
     "dailyNoDate": "Sans date",
     "dailyTotal": "Total"
   },
   "RPT": {
-    "allDates": "Toutes les dates",
     "pathTitle": "Rapport Réconciliation",
     "refreshKeepFilters": "Actualiser les données en conservant les filtres",
     "refresh": "Actualiser",

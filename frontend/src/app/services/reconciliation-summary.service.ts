@@ -27,6 +27,11 @@ export class ReconciliationSummaryService {
     private agencySummarySubject = new BehaviorSubject<AgencySummaryData[]>([]);
     public agencySummary$ = this.agencySummarySubject.asObservable();
     private summaryMeta: AgencySummaryMeta = { totalPartnerOnly: 0, hasPartnerOnlyWithAgencyService: false };
+    /**
+     * Réconciliation sur plusieurs dates : jour affiché (aaaa-mm-jj, '' = sans date), partagé entre
+     * la page des résultats et le rapport. null = pas de réconciliation sur plusieurs dates.
+     */
+    selectedDay: string | null = null;
 
     setAgencySummary(summary: AgencySummaryData[], meta?: Partial<AgencySummaryMeta>) {
         if (meta) {

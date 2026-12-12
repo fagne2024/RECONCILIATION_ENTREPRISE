@@ -296,12 +296,9 @@ interface AllOkEmailMetrics {
             </div>
 
             <!-- Réconciliation sur plusieurs dates : un onglet par date -->
-            <div class="report-day-tabs" *ngIf="reportDays.length > 1">
-                <button type="button" class="report-day-tab" [class.active]="!selectedReportDay" (click)="selectReportDay(null)">
-                    {{ 'RPT.allDates' | translate }}
-                </button>
+            <div class="report-day-tabs" *ngIf="reportDays.length">
                 <button type="button" class="report-day-tab" *ngFor="let day of reportDays"
-                    [class.active]="selectedReportDay === day" (click)="selectReportDay(day)">
+                    [class.active]="activeReportDay === day" (click)="selectReportDay(day)">
                     📅 {{ day | date:'dd/MM/yyyy' }}
                 </button>
             </div>
@@ -3797,6 +3794,8 @@ export class ReconciliationReportComponent implements OnInit, OnDestroy {
     private multiDateFallbackDay = '';
     /** Plusieurs dates : onglet de date sélectionné (null = toutes les dates). */
     selectedReportDay: string | null = null;
+    /** Plusieurs dates : jours présents dans le rapport en cours. */
+    private multiDateDays: string[] = [];
 
     private subscription = new Subscription();
     private loadedFromDb = false;
@@ -6410,9 +6409,7 @@ reportData: ReconciliationReportData[] = [];
             this.reportDayScope = null;
         }
         this.reportData = all;
-        if (this.selectedReportDay && !this.reportDays.includes(this.selectedReportDay)) {
-            this.selectedReportDay = null;
-        }
+        this.multiDateDays = Array.from(new Set(all.map(row => this.summaryDay(row?.date)).filter(Boolean))).sort();
         this.syncLastSavedGlpiValues(this.reportData);
     }
 
@@ -6421,18 +6418,28 @@ reportData: ReconciliationReportData[] = [];
         if (this.currentSource !== 'live' || !this.isMultiDateReport()) {
             return [];
         }
-        const days = new Set<string>();
-        for (const row of this.reportData || []) {
-            const day = this.summaryDay(row?.date);
-            if (day) {
-                days.add(day);
-            }
-        }
-        return Array.from(days).sort();
+        return this.multiDateDays;
     }
 
-    selectReportDay(day: string | null): void {
+    /** Jour affiché : celui choisi ici, sinon celui de la page des résultats, sinon le premier. */
+    get activeReportDay(): string | null {
+        const days = this.reportDays;
+        if (!days.length) {
+            return null;
+        }
+        if (this.selectedReportDay && days.includes(this.selectedReportDay)) {
+            return this.selectedReportDay;
+        }
+        const fromResults = this.reconciliationSummaryService.selectedDay;
+        if (fromResults && days.includes(fromResults)) {
+            return fromResults;
+        }
+        return days[0];
+    }
+
+    selectReportDay(day: string): void {
         this.selectedReportDay = day;
+        this.reconciliationSummaryService.selectedDay = day;
         this.filterReport();
     }
 
@@ -8561,8 +8568,8 @@ reportData: ReconciliationReportData[] = [];
         options?: { excludeTraitement?: boolean }
     ): boolean {
         // Plusieurs dates : onglet de date sélectionné
-        if (this.selectedReportDay && this.currentSource === 'live'
-            && this.summaryDay(item.date) !== this.selectedReportDay) {
+        const activeDay = this.activeReportDay;
+        if (activeDay && this.summaryDay(item.date) !== activeDay) {
             return false;
         }
         // Ligne Multiagence soldée par les correspondances enregistrées : plus d'écart, pas de ligne.
