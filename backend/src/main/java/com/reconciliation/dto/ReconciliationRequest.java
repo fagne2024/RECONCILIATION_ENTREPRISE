@@ -35,6 +35,12 @@ public class ReconciliationRequest {
      * comparaison, ratio) comptent. Les modèles restent réservés aux modes assisté et magique.
      */
     private boolean manualMode;
+
+    /** Colonne date BO choisie par l'utilisateur : active le résultat par jour (optionnel). */
+    private String boDateColumn;
+
+    /** Colonne date partenaire choisie par l'utilisateur : active le résultat par jour (optionnel). */
+    private String partnerDateColumn;
     
     // Filtres BO pour la réconciliation
     private List<BOColumnFilter> boColumnFilters;

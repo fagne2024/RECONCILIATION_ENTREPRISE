@@ -35,6 +35,24 @@ export interface ReconciliationResponse {
      * logique des agrégats des écarts.
      */
     trxboOppartConfig?: TrxboOppartConfigResponse;
+    /**
+     * Résultat par jour (réconciliation manuelle sur plusieurs jours), présent quand une colonne
+     * date BO / partenaire a été choisie. Calculé sur toutes les lignes, avant pagination.
+     */
+    dailySummary?: DailySummaryRow[];
+}
+
+/** Une ligne du résultat par jour. `day` au format aaaa-mm-jj, null = « Sans date ». */
+export interface DailySummaryRow {
+    day: string | null;
+    boRows: number;
+    partnerRows: number;
+    matches: number;
+    /** Correspondances comptées au jour BO dont une ligne partenaire porte un autre jour. */
+    shiftedMatches: number;
+    /** BO sans correspondance + clés trouvées mais incohérentes (vue « Écarts BO »). */
+    boGaps: number;
+    partnerGaps: number;
 }
 
 export interface TrxboOppartAggregationTypeConfig {

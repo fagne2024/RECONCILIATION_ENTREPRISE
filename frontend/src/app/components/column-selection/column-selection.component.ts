@@ -131,6 +131,34 @@ import { ReconciliationFlowStateService } from '../../services/reconciliation-fl
                 </div>
             </div>
 
+            <!-- Colonnes date : résultat par jour (fichiers sur plusieurs jours) -->
+            <div class="section">
+                <h3>{{ 'CSEL.ui.colonnesDate' | translate }}</h3>
+                <p class="section-description">{{ 'CSEL.ui.colonnesDateDescription' | translate }}</p>
+
+                <div class="key-columns">
+                    <div class="column-group">
+                        <label>{{ 'CSEL.ui.colonneDateBo' | translate }}</label>
+                        <select class="ds-select" [(ngModel)]="selectedBoDateColumn">
+                            <option value="">{{ 'CSEL.ui.aucuneColonneDate' | translate }}</option>
+                            <option *ngFor="let column of boColumns" [ngValue]="column">
+                                {{column}}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="column-group">
+                        <label>{{ 'CSEL.ui.colonneDatePartenaire' | translate }}</label>
+                        <select class="ds-select" [(ngModel)]="selectedPartnerDateColumn">
+                            <option value="">{{ 'CSEL.ui.aucuneColonneDate' | translate }}</option>
+                            <option *ngFor="let column of partnerColumns" [ngValue]="column">
+                                {{column}}
+                            </option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <!-- Clés supplémentaires -->
             <div class="section" *ngIf="additionalKeys.length > 0">
                 <h3>{{ 'CSEL.ui.clesSupplementairesOptionnel' | translate }}</h3>
@@ -728,6 +756,9 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
     partnerColumns: string[] = [];
     selectedBoKeyColumn: string = '';
     selectedPartnerKeyColumn: string = '';
+    /** Colonnes date (optionnelles) : résultat par jour quand les fichiers couvrent plusieurs jours. */
+    selectedBoDateColumn: string = '';
+    selectedPartnerDateColumn: string = '';
 
     additionalKeys: { boColumn: string, partnerColumn: string }[] = [];
     comparisonColumns: { boColumn: string, partnerColumn: string }[] = [];
@@ -799,6 +830,8 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
             partnerColumns: this.partnerColumns,
             selectedBoKeyColumn: this.selectedBoKeyColumn,
             selectedPartnerKeyColumn: this.selectedPartnerKeyColumn,
+            selectedBoDateColumn: this.selectedBoDateColumn,
+            selectedPartnerDateColumn: this.selectedPartnerDateColumn,
             additionalKeys: this.additionalKeys,
             comparisonColumns: this.comparisonColumns,
             disableAutoAnalysis: this.disableAutoAnalysis
@@ -813,6 +846,12 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
         }
         this.selectedBoKeyColumn = saved.selectedBoKeyColumn;
         this.selectedPartnerKeyColumn = saved.selectedPartnerKeyColumn;
+        if (saved.selectedBoDateColumn !== undefined) {
+            this.selectedBoDateColumn = saved.selectedBoDateColumn;
+        }
+        if (saved.selectedPartnerDateColumn !== undefined) {
+            this.selectedPartnerDateColumn = saved.selectedPartnerDateColumn;
+        }
         this.additionalKeys = saved.additionalKeys;
         this.comparisonColumns = saved.comparisonColumns;
         this.restoredSelection = true;
@@ -1073,6 +1112,7 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
         this.dataLoaded = true;
         this.loadingInProgress = false;
 
+        this.prefillDateColumns();
         this.restoreSelectionFromFlowState();
 
         // Analyser et suggérer les clés automatiquement (seulement si pas désactivée)
@@ -1297,7 +1337,20 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
             this.partnerColumns = Object.keys(this.partnerData[0]);
         } else {
         }
-        
+
+        this.prefillDateColumns();
+    }
+
+    /** Propose la première colonne dont le nom contient « date » (l'utilisateur peut la changer). */
+    private prefillDateColumns(): void {
+        const findDate = (columns: string[]) => columns.find(c =>
+            c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('date')) || '';
+        if (!this.selectedBoDateColumn || !this.boColumns.includes(this.selectedBoDateColumn)) {
+            this.selectedBoDateColumn = findDate(this.boColumns);
+        }
+        if (!this.selectedPartnerDateColumn || !this.partnerColumns.includes(this.selectedPartnerDateColumn)) {
+            this.selectedPartnerDateColumn = findDate(this.partnerColumns);
+        }
     }
 
     onBoKeyColumnChange(value: string) {
@@ -1494,7 +1547,10 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
                 key.boColumn && key.partnerColumn
             ),
             // Sélection manuelle des clés : aucun modèle côté serveur.
-            manualMode: true
+            manualMode: true,
+            // Résultat par jour (optionnel)
+            boDateColumn: this.selectedBoDateColumn || undefined,
+            partnerDateColumn: this.selectedPartnerDateColumn || undefined
         };
 
         // Vérifier si le traitement par chunks sera utilisé
@@ -1559,7 +1615,9 @@ export class ColumnSelectionComponent implements OnDestroy, OnChanges, OnInit {
             partnerKeyColumn: reconciliationParams.partnerKeyColumn,
             comparisonColumns: reconciliationParams.comparisonColumns,
             additionalKeys: reconciliationParams.additionalKeys,
-            manualMode: true
+            manualMode: true,
+            boDateColumn: reconciliationParams.boDateColumn,
+            partnerDateColumn: reconciliationParams.partnerDateColumn
         };
         
         // Lancer la réconciliation par chunks

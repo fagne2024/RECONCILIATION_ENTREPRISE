@@ -47,6 +47,26 @@ public class ReconciliationResponse {
      */
     private Map<String, Object> trxboOppartConfig;
 
+    /**
+     * Résultat par jour (réconciliation manuelle sur plusieurs jours), calculé sur toutes les
+     * lignes avant pagination, quand l'utilisateur a choisi une colonne date BO / partenaire.
+     */
+    private List<DailySummaryRow> dailySummary;
+
+    /** Une ligne du résultat par jour. {@code day} au format aaaa-mm-jj, null = « Sans date ». */
+    @Data
+    public static class DailySummaryRow {
+        private String day;
+        private int boRows;
+        private int partnerRows;
+        private int matches;
+        /** Correspondances comptées au jour BO dont une ligne partenaire porte un autre jour. */
+        private int shiftedMatches;
+        /** BO sans correspondance + clés trouvées mais incohérentes (vue « Écarts BO »). */
+        private int boGaps;
+        private int partnerGaps;
+    }
+
     @Data
     public static class Match {
         private String key;

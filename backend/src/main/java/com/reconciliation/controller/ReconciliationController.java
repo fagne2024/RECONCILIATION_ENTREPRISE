@@ -4,6 +4,7 @@ import com.reconciliation.dto.ReconciliationRequest;
 import com.reconciliation.dto.ReconciliationResponse;
 import com.reconciliation.dto.ColumnComparison;
 import com.reconciliation.service.CsvReconciliationService;
+import com.reconciliation.service.DailySummaryCalculator;
 import com.reconciliation.service.MagicReconciliationService;
 import com.reconciliation.service.KeyDiscoveryService;
 import com.reconciliation.service.ReconciliationJobService;
@@ -287,6 +288,7 @@ public class ReconciliationController {
         slim.setProgressPercentage(full.getProgressPercentage());
         slim.setProgressSessionId(progressSessionId);
         slim.setResultsPaginated(true);
+        slim.setDailySummary(full.getDailySummary());
         slim.setMatches(new ArrayList<>());
         slim.setBoOnly(new ArrayList<>());
         slim.setPartnerOnly(new ArrayList<>());
@@ -492,7 +494,11 @@ public class ReconciliationController {
                 ReconciliationResponse response = reconciliationService.reconcile(request);
                 request.setBoFileContent(null);
                 request.setPartnerFileContent(null);
-                
+
+                // Résultat par jour : calculé sur toutes les lignes, avant toute pagination.
+                response.setDailySummary(DailySummaryCalculator.compute(
+                        response, request.getBoDateColumn(), request.getPartnerDateColumn()));
+
                 long totalTime = System.currentTimeMillis() - startTime;
                 log.info("✅ Réconciliation terminée avec succès en {} ms ({} secondes)", totalTime, String.format("%.2f", totalTime / 1000.0));
                 log.info("📊 Résultats: {} correspondances, {} BO uniquement, {} Partenaire uniquement", 

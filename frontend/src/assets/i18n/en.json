@@ -6408,7 +6408,19 @@
     "dlg.loadFileError": "Error while loading the file.",
     "dlg.compareError": "Error while comparing.",
     "dlg.exportRecapError": "Error while exporting the summary.",
-    "dlg.splitSheetsUnknownError": "Unknown error while splitting the sheets."
+    "dlg.splitSheetsUnknownError": "Unknown error while splitting the sheets.",
+    "dailySummary": "Daily result",
+    "dailySummaryTitle": "Daily result",
+    "dailySummaryHint": "Matches are counted on the BO day; \"of which shifted\": the partner line has another day. BO gaps: BO without match or inconsistent; partner gaps: partner without match.",
+    "dailyDay": "Day",
+    "dailyBoRows": "BO rows",
+    "dailyPartnerRows": "Partner rows",
+    "dailyMatches": "Matches",
+    "dailyShiftedMatches": "of which shifted (other partner day)",
+    "dailyBoGaps": "BO gaps",
+    "dailyPartnerGaps": "Partner gaps",
+    "dailyNoDate": "No date",
+    "dailyTotal": "Total"
   },
   "RPT": {
     "pathTitle": "Reconciliation report",
@@ -9972,7 +9984,12 @@
       "ajouterUneCleSupplementaire": "➕ Add an additional key",
       "tempsEcoule": "Elapsed time: {{p0}}",
       "lancerLaReconciliation": "🚀 Run the reconciliation",
-      "reconciliationEnCoursVoirLaProgression": "⏳ Reconciliation in progress — view progress"
+      "reconciliationEnCoursVoirLaProgression": "⏳ Reconciliation in progress — view progress",
+      "colonnesDate": "Date columns (files covering several days)",
+      "colonnesDateDescription": "Optional: choose the date column of each file to get the result day by day (matches and BO / partner gaps).",
+      "colonneDateBo": "BO date column",
+      "colonneDatePartenaire": "Partner date column",
+      "aucuneColonneDate": "None (no daily result)"
     },
     "msg": {
       "fichierCsvInvalideAuMoins2": "Invalid CSV file: at least 2 rows required (header + data)",

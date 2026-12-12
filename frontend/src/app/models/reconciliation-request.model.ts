@@ -33,6 +33,10 @@ export interface ReconciliationRequest {
     /** Mode manuel : le backend n'applique aucun modèle (réservés aux modes assisté et magique). */
     manualMode?: boolean;
 
+    /** Colonnes date choisies en manuel : activent le résultat par jour (optionnel). */
+    boDateColumn?: string;
+    partnerDateColumn?: string;
+
     // Filtres BO pour la réconciliation
     boColumnFilters?: BOColumnFilter[];
     

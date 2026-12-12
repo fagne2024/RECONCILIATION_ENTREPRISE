@@ -1,4 +1,5 @@
 import { Injectable, OnInit, OnDestroy } from '@angular/core';
+import { computeDailySummary } from '../utils/daily-summary.util';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, throwError, BehaviorSubject, Subject, timer, from, timeout, of, defer, firstValueFrom, Subscription, forkJoin } from 'rxjs';
 import { catchError, tap, map, finalize, retry, takeUntil, switchMap, retryWhen, delay, concatMap } from 'rxjs/operators';
@@ -2840,7 +2841,9 @@ export class ReconciliationService implements OnInit, OnDestroy {
                             originalRequest.progressSessionId,
                             regularisationRules,
                             configComments,
-                            trxboOppartConfig
+                            trxboOppartConfig,
+                            originalRequest.boDateColumn,
+                            originalRequest.partnerDateColumn
                         );
                     }
                 }
@@ -2910,7 +2913,9 @@ export class ReconciliationService implements OnInit, OnDestroy {
         progressSessionId?: string,
         regularisationRules?: ReconciliationResponse['regularisationRules'],
         configComments?: ReconciliationResponse['configComments'],
-        trxboOppartConfig?: ReconciliationResponse['trxboOppartConfig']
+        trxboOppartConfig?: ReconciliationResponse['trxboOppartConfig'],
+        boDateColumn?: string,
+        partnerDateColumn?: string
     ): void {
         try {
             
@@ -2946,6 +2951,15 @@ export class ReconciliationService implements OnInit, OnDestroy {
             }
             if (trxboOppartConfig && Object.keys(trxboOppartConfig).length) {
                 finalResult.trxboOppartConfig = trxboOppartConfig;
+            }
+            // Résultat par jour : les lignes de tous les lots sont ici, le calcul se fait côté client.
+            const dailySummary = computeDailySummary(
+                { matches: allMatches, boOnly: allBoOnly, partnerOnly: remainingPartnerData },
+                boDateColumn,
+                partnerDateColumn
+            );
+            if (dailySummary.length) {
+                finalResult.dailySummary = dailySummary;
             }
             const totalDetailRows = allMatches.length + allBoOnly.length + remainingPartnerData.length;
             

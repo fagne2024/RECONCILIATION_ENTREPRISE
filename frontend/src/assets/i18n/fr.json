@@ -6408,7 +6408,19 @@
     "dlg.loadFileError": "Erreur lors du chargement du fichier.",
     "dlg.compareError": "Erreur lors de la comparaison.",
     "dlg.exportRecapError": "Erreur lors de l'export du récapitulatif.",
-    "dlg.splitSheetsUnknownError": "Erreur inconnue lors de la séparation des feuilles."
+    "dlg.splitSheetsUnknownError": "Erreur inconnue lors de la séparation des feuilles.",
+    "dailySummary": "Résultat par jour",
+    "dailySummaryTitle": "Résultat par jour",
+    "dailySummaryHint": "Correspondances comptées au jour BO ; « dont décalées » : la ligne partenaire porte un autre jour. Écarts BO : BO sans correspondance ou incohérent ; écarts partenaire : partenaire sans correspondance.",
+    "dailyDay": "Jour",
+    "dailyBoRows": "Lignes BO",
+    "dailyPartnerRows": "Lignes partenaire",
+    "dailyMatches": "Correspondances",
+    "dailyShiftedMatches": "dont décalées (autre jour partenaire)",
+    "dailyBoGaps": "Écarts BO",
+    "dailyPartnerGaps": "Écarts partenaire",
+    "dailyNoDate": "Sans date",
+    "dailyTotal": "Total"
   },
   "RPT": {
     "pathTitle": "Rapport Réconciliation",
@@ -9972,7 +9984,12 @@
       "ajouterUneCleSupplementaire": "➕ Ajouter une clé supplémentaire",
       "tempsEcoule": "Temps écoulé : {{p0}}",
       "lancerLaReconciliation": "🚀 Lancer la réconciliation",
-      "reconciliationEnCoursVoirLaProgression": "⏳ Réconciliation en cours — voir la progression"
+      "reconciliationEnCoursVoirLaProgression": "⏳ Réconciliation en cours — voir la progression",
+      "colonnesDate": "Colonnes date (fichiers sur plusieurs jours)",
+      "colonnesDateDescription": "Facultatif : choisissez la colonne date de chaque fichier pour obtenir le résultat jour par jour (correspondances et écarts BO / partenaire).",
+      "colonneDateBo": "Colonne date BO",
+      "colonneDatePartenaire": "Colonne date partenaire",
+      "aucuneColonneDate": "Aucune (pas de résultat par jour)"
     },
     "msg": {
       "fichierCsvInvalideAuMoins2": "Fichier CSV invalide: au moins 2 lignes requises (en-tête + données)",

@@ -25,6 +25,9 @@ export interface ColumnSelectionSnapshot {
     partnerColumns: string[];
     selectedBoKeyColumn: string;
     selectedPartnerKeyColumn: string;
+    /** Colonnes date du résultat par jour (absentes des sélections mémorisées avant leur ajout). */
+    selectedBoDateColumn?: string;
+    selectedPartnerDateColumn?: string;
     additionalKeys: ColumnPair[];
     comparisonColumns: ColumnPair[];
     disableAutoAnalysis: boolean;
