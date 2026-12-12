@@ -5,6 +5,7 @@ import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, Subject } from 'rxjs';
 import * as XLSX from 'xlsx';
+import { normaliserZip64PourSheetJs } from '../../utils/zip64-normalisation.util';
 import { AutoProcessingModel, AutoProcessingService } from '../../services/auto-processing.service';
 import { ModelPreProcessingService } from '../../services/model-preprocessing.service';
 import { FileWatcherService } from '../../services/file-watcher.service';
@@ -514,7 +515,7 @@ export class ConfigurationNormalisationComponent implements OnInit, OnDestroy {
       const delimiter = this.detectDelimiter(lines);
       return lines.map(line => line.split(delimiter).map(cell => cell.replace(/^"|"$/g, '').trim()));
     }
-    const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array', sheetRows: 80 });
+    const workbook = XLSX.read(normaliserZip64PourSheetJs(new Uint8Array(buffer)), { type: 'array', sheetRows: 80 });
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
     return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false }) as unknown[][];
   }

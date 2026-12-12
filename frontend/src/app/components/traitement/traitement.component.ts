@@ -4074,7 +4074,7 @@ End Sub`;
 
     if (isExcel) {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
+      const workbook = lireClasseurExcel(buffer, { type: 'array' });
       const sheetName = workbook.SheetNames[0];
       const sheet = workbook.Sheets[sheetName];
       this.totalEnergieData1 = XLSX.utils.sheet_to_json(sheet, { defval: '' });
@@ -4129,7 +4129,7 @@ End Sub`;
 
     if (isExcel) {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
+      const workbook = lireClasseurExcel(buffer, { type: 'array' });
       const sheetName = workbook.SheetNames[0];
       const sheet = workbook.Sheets[sheetName];
       this.totalEnergieData2 = XLSX.utils.sheet_to_json(sheet, { defval: '' });
@@ -4369,7 +4369,7 @@ End Sub`;
     let rows: any[];
     if (isExcel) {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
+      const workbook = lireClasseurExcel(buffer, { type: 'array' });
       const sheetName = workbook.SheetNames[0];
       const sheet = workbook.Sheets[sheetName];
       rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
@@ -5099,7 +5099,7 @@ End Sub`;
     }
     if (isExcel) {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
+      const workbook = lireClasseurExcel(buffer, { type: 'array' });
       const sheetName = workbook.SheetNames[0];
       const sheet = workbook.Sheets[sheetName];
       this.totalEnergieCompareData = XLSX.utils.sheet_to_json(sheet, { defval: '' });

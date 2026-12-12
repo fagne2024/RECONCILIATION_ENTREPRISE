@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { normaliserZip64PourSheetJs } from '../utils/zip64-normalisation.util';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { fixGarbledCharacters } from '../utils/encoding-fixer';
 import { 
@@ -311,7 +312,7 @@ export class DataProcessingService {
       reader.onload = (e: any) => {
         try {
           const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+          const workbook = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array', cellDates: true });
           const sheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[sheetName];
           

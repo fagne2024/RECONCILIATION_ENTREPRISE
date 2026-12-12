@@ -1,6 +1,8 @@
 /// <reference lib="webworker" />
 
 // Déclarations globales pour éviter les conflits
+import { normaliserZip64PourSheetJs } from '../utils/zip64-normalisation.util';
+
 declare const XLSX: any;
 declare const self: any;
 declare const postMessage: any;
@@ -295,7 +297,7 @@ async function processExcelFile(file: File, options: ProcessingOptions): Promise
  * Traite le contenu Excel avec streaming
  */
 async function processExcelContent(data: Uint8Array, XLSX: any, options: ProcessingOptions): Promise<void> {
-  const workbook = (XLSX as any).read(data, { type: 'array', cellDates: true });
+  const workbook = (XLSX as any).read(normaliserZip64PourSheetJs(data), { type: 'array', cellDates: true });
   const sheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[sheetName];
   

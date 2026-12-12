@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
 import * as XLSX from 'xlsx';
+import { normaliserZip64PourSheetJs } from '../../utils/zip64-normalisation.util';
 import * as ExcelJS from 'exceljs';
 
 import { ServiceReference, ServiceReferencePayload } from '../../models/service-reference.model';
@@ -823,7 +824,7 @@ export class ServiceReferencesComponent implements OnInit, OnDestroy {
             workbook = XLSX.read(text, { type: 'string', FS: '\t' });
         } else {
             const data = await file.arrayBuffer();
-            workbook = XLSX.read(data, { type: 'array' });
+            workbook = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array' });
         }
         const sheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[sheetName];

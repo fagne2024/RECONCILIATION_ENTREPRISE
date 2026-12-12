@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { normaliserZip64PourSheetJs } from './zip64-normalisation.util';
 
 /**
  * Lecture Excel robuste aux formats de nombre intégrés inconnus de SheetJS 0.18.5.
@@ -103,6 +104,8 @@ export function reparerFormatsNombreXlsx(data: Uint8Array | ArrayBuffer): Uint8A
  * perdue (voir en tête de fichier). Sans feuille perdue, identique à XLSX.read.
  */
 export function lireClasseurExcel(data: Uint8Array | ArrayBuffer, options: XLSX.ParsingOptions): XLSX.WorkBook {
+  // Paquets ZIP64 (« Bad compressed size: … != 4294967295 ») : en-têtes réécrits pour SheetJS.
+  data = normaliserZip64PourSheetJs(data);
   const workbook = XLSX.read(data, options);
   if (!classeurAFeuillePerdue(workbook)) {
     return workbook;

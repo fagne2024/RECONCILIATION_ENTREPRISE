@@ -51,6 +51,7 @@ import {
 } from '../../utils/date-format.util';
 import * as Papa from 'papaparse';
 import * as XLSX from 'xlsx';
+import { normaliserZip64PourSheetJs } from '../../utils/zip64-normalisation.util';
 import { lireClasseurExcel } from '../../utils/xlsx-lecture-sure.util';
 import { Router, ActivatedRoute } from '@angular/router';
 import { AppStateService } from '../../services/app-state.service';
@@ -945,7 +946,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             } else if (this.isExcelFile(name)) {
                 preview.kind = 'excel';
                 const data = new Uint8Array(await this.readFileAsArrayBuffer(file));
-                const workbook = XLSX.read(data, { type: 'array', sheetRows: 60 });
+                const workbook = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array', sheetRows: 60 });
                 const sheetName = this.getWorkbookSheetNamesWithData(workbook)[0];
                 preview.sheetName = sheetName;
                 preview.grid = sheetName ? this.workbookSheetToGrid(workbook.Sheets[sheetName]) : [];
@@ -2821,7 +2822,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
 
     private async countExcelSheets(file: File): Promise<number> {
         const data = new Uint8Array(await this.readFileAsArrayBuffer(file));
-        const workbook = XLSX.read(data, { type: 'array', bookSheets: true });
+        const workbook = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array', bookSheets: true });
         return this.countWorkbookSheetsWithData(workbook);
     }
 
@@ -6971,7 +6972,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             try {
                 
                 const data = new Uint8Array(e.target?.result as ArrayBuffer);
-                const workbook = XLSX.read(data, { type: 'array' });
+                const workbook = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array' });
                 
                 
                 const firstSheetName = workbook.SheetNames[0];

@@ -68,6 +68,7 @@ import * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import * as Papa from 'papaparse';
 import * as XLSX from 'xlsx';
+import { normaliserZip64PourSheetJs } from '../../utils/zip64-normalisation.util';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { SharedModule } from '../../shared/shared.module';
@@ -14387,7 +14388,7 @@ reportData: ReconciliationReportData[] = [];
      */
     private async parseReleveManualExcel(file: File): Promise<{ nombre: number; volume: number }> {
         const data = await this.readFileAsArrayBuffer(file);
-        const workbook = XLSX.read(data, { type: 'array' });
+        const workbook = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array' });
         const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
         if (!firstSheet) {
             throw new Error(this.translateKey('RPT.releve.noSheet'));

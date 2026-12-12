@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
+import { normaliserZip64PourSheetJs } from '../../utils/zip64-normalisation.util';
 import { SharedUiModule } from '../../shared/shared-ui.module';
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { Subject, firstValueFrom } from 'rxjs';
@@ -211,7 +212,7 @@ export class TrxSfComponent implements OnInit, OnDestroy {
         reader.onerror = () => reject(new Error(I18nService.t('TSF.readExcelError')));
         reader.readAsArrayBuffer(file);
       });
-      const wb = XLSX.read(data, { type: 'array' });
+      const wb = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array' });
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const rowsAoA: any[] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
       const headersRow: any[] = (rowsAoA && rowsAoA.length > 0) ? rowsAoA[0] : [];
@@ -814,7 +815,7 @@ export class TrxSfComponent implements OnInit, OnDestroy {
           try {
             const data = new Uint8Array(e.target.result as ArrayBuffer);
             const XLSX = await import('xlsx');
-            const wb = XLSX.read(data, { type: 'array' });
+            const wb = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array' });
             const sheet = wb.Sheets[wb.SheetNames[0]];
             const rows: any[] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
             const headersRow: any[] = (rows && rows.length > 0) ? rows[0] : [];
@@ -1591,7 +1592,7 @@ export class TrxSfComponent implements OnInit, OnDestroy {
           try {
             const data = new Uint8Array(e.target.result as ArrayBuffer);
             const XLSX = await import('xlsx');
-            const wb = XLSX.read(data, { type: 'array' });
+            const wb = XLSX.read(normaliserZip64PourSheetJs(data), { type: 'array' });
             const sheetName = wb.SheetNames[0];
             const sheet = wb.Sheets[sheetName];
 
