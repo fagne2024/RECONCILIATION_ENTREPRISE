@@ -2359,7 +2359,7 @@
     "Saisirouchoisiruneagence": "Saisir ou choisir une agence",
     "Saisirouchoisirunpays": "Saisir ou choisir un pays",
     "Saisirouchoisirunservice": "Saisir ou choisir un service",
-    "Sauvegarderlesécartsboencoursdanslatableecartbosummary": "Sauvegarder les écarts BO en cours dans la table ecart_bo_summary",
+    "Sauvegarderlesécartsboencoursdanslatableecartbosummary": "Sauvegarder les écarts BO en cours dans le décalage J+1 / J-1",
     "Sélectionneruneagence": "-- Sélectionner une agence --",
     "Sélectionnerunpays": "-- Sélectionner un pays --",
     "Sélectionnerunservice": "-- Sélectionner un service --",
@@ -6694,7 +6694,7 @@
       "sendError": "Impossible d'envoyer l'email de notification."
     },
     "ecartSummary": {
-      "candidates": "📋 {{count}} ligne(s) avec écarts BO (colonne, commentaire ou détail des données BO).\n\nOuvrez « Résumé Écarts BO » pour le tableau récapitulatif et l’enregistrement ecart_bo_summary ?\n\nLes données de réconciliation en cours seront utilisées (comme « Voir le tableau récapitulatif » depuis Écarts BO).",
+      "candidates": "📋 {{count}} ligne(s) avec écarts BO (colonne, commentaire ou détail des données BO).\n\nOuvrez « Résumé Écarts BO » pour le tableau récapitulatif et l’enregistrement du décalage J+1 / J-1 ?\n\nLes données de réconciliation en cours seront utilisées (comme « Voir le tableau récapitulatif » depuis Écarts BO).",
       "title": "Résumé Écarts BO"
     },
     "validation": {

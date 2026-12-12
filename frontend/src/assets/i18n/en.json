@@ -2359,7 +2359,7 @@
     "Saisirouchoisiruneagence": "Enter or choose an agency",
     "Saisirouchoisirunpays": "Enter or choose a country",
     "Saisirouchoisirunservice": "Enter or choose a service",
-    "Sauvegarderlesécartsboencoursdanslatableecartbosummary": "Save the current BO gaps in the ecart_bo_summary table",
+    "Sauvegarderlesécartsboencoursdanslatableecartbosummary": "Save the current BO gaps in the D+1 / D-1 shift",
     "Sélectionneruneagence": "-- Select an agency --",
     "Sélectionnerunpays": "-- Select a country --",
     "Sélectionnerunservice": "-- Select a service --",
@@ -6694,7 +6694,7 @@
       "sendError": "Unable to send the notification email."
     },
     "ecartSummary": {
-      "candidates": "📋 {{count}} row(s) with BO discrepancies (column, comment or BO data details).\n\nOpen “BO discrepancy summary” for the recap table and the ecart_bo_summary record?\n\nThe current reconciliation data will be used (like “View the recap table” from BO discrepancies).",
+      "candidates": "📋 {{count}} row(s) with BO discrepancies (column, comment or BO data details).\n\nOpen “BO discrepancy summary” for the recap table and the D+1 / D-1 shift record?\n\nThe current reconciliation data will be used (like “View the recap table” from BO discrepancies).",
       "title": "BO discrepancy summary"
     },
     "validation": {
