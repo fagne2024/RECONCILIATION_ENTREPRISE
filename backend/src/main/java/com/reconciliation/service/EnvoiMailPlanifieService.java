@@ -76,6 +76,9 @@ public class EnvoiMailPlanifieService {
         public String periode;
         public List<String> destinataires;
         public List<String> copie;
+        /** Groupes de diffusion en À / Cc (identifiants). */
+        public List<Long> groupesDestinataires;
+        public List<Long> groupesCopie;
         public String objet;
         public String message;
         public ParametresRapport parametres;
@@ -93,6 +96,8 @@ public class EnvoiMailPlanifieService {
         String periode,
         List<String> destinataires,
         List<String> copie,
+        List<Long> groupesDestinataires,
+        List<Long> groupesCopie,
         String objet,
         String message,
         ParametresRapport parametres,
@@ -124,6 +129,7 @@ public class EnvoiMailPlanifieService {
     private final RapportBoPartenaireMailService mailService;
     private final Result8RecRepository result8RecRepository;
     private final UserRepository userRepository;
+    private final GroupeMailingService groupeService;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final boolean schedulerEnabled;
@@ -140,6 +146,7 @@ public class EnvoiMailPlanifieService {
         RapportBoPartenaireMailService mailService,
         Result8RecRepository result8RecRepository,
         UserRepository userRepository,
+        GroupeMailingService groupeService,
         JdbcTemplate jdbcTemplate,
         ObjectMapper objectMapper,
         @Value("${mail.planifie.scheduler-enabled:true}") boolean schedulerEnabled
@@ -150,6 +157,7 @@ public class EnvoiMailPlanifieService {
         this.mailService = mailService;
         this.result8RecRepository = result8RecRepository;
         this.userRepository = userRepository;
+        this.groupeService = groupeService;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.schedulerEnabled = schedulerEnabled;
@@ -269,9 +277,15 @@ public class EnvoiMailPlanifieService {
         List<String> a = RapportBoPartenaireMailService.adressesValides(req.destinataires, "destinataire");
         List<String> cc = RapportBoPartenaireMailService.adressesValides(req.copie, "copie");
         cc.removeIf(a::contains);
-        if (a.isEmpty()) throw new IllegalArgumentException("Indiquez au moins un destinataire.");
-        if (a.size() + cc.size() > MAX_DESTINATAIRES) {
-            throw new IllegalArgumentException("Trop de destinataires (maximum " + MAX_DESTINATAIRES + ").");
+        List<Long> groupesA = groupeService.verifier(req.groupesDestinataires);
+        List<Long> groupesCc = new ArrayList<>(groupeService.verifier(req.groupesCopie));
+        groupesCc.removeIf(groupesA::contains);
+        if (a.isEmpty() && groupesA.isEmpty()) throw new IllegalArgumentException("Indiquez au moins un destinataire ou un groupe.");
+        // Même plafond qu'à l'envoi, groupes développés.
+        Destinataires total = destinataires(a, cc, groupesA, groupesCc);
+        if (total.a().isEmpty()) throw new IllegalArgumentException("Les groupes choisis en « À » n'ont aucun membre.");
+        if (total.a().size() + total.cc().size() > MAX_DESTINATAIRES) {
+            throw new IllegalArgumentException("Trop de destinataires, groupes compris (maximum " + MAX_DESTINATAIRES + ").");
         }
         String message = req.message == null ? "" : req.message.trim();
         if (message.length() > MAX_MESSAGE) throw new IllegalArgumentException("Message trop long (maximum " + MAX_MESSAGE + ").");
@@ -294,6 +308,8 @@ public class EnvoiMailPlanifieService {
         e.setPeriode(periode);
         e.setDestinataires(String.join(",", a));
         e.setCopie(cc.isEmpty() ? null : String.join(",", cc));
+        e.setGroupesDestinataires(GroupeMailingService.joindre(groupesA));
+        e.setGroupesCopie(GroupeMailingService.joindre(groupesCc));
         e.setObjet(RapportBoPartenaireMailService.nettoyerObjet(req.objet));
         e.setMessage(message.isEmpty() ? null : message);
         e.setParametres(ecrire(propre));
@@ -317,8 +333,11 @@ public class EnvoiMailPlanifieService {
                 statut = EnvoiMailPlanifieEntity.STATUT_VIDE;
                 message = "Aucune donnée de rapport sur la période : rien n'a été envoyé.";
             } else {
-                req.setDestinataires(decouper(e.getDestinataires()));
-                req.setCopie(decouper(e.getCopie()));
+                // Membres des groupes lus maintenant : une modification du groupe vaut pour cet envoi.
+                Destinataires dest = destinataires(decouper(e.getDestinataires()), decouper(e.getCopie()),
+                    GroupeMailingService.ids(e.getGroupesDestinataires()), GroupeMailingService.ids(e.getGroupesCopie()));
+                req.setDestinataires(dest.a());
+                req.setCopie(dest.cc());
                 req.setObjet(e.getObjet());
                 req.setMessage(e.getMessage());
                 String replyTo = e.getCreePar() == null ? null : userRepository.findByUsername(e.getCreePar())
@@ -420,9 +439,23 @@ public class EnvoiMailPlanifieService {
         return new EnvoiView(
             e.getId(), e.getLibelle(), e.getTypeEnvoi(), Boolean.TRUE.equals(e.getActif()), e.getFrequence(),
             e.getHeureEnvoi(), new ArrayList<>(PlanificationEnvoi.jours(e.getJoursSemaine())), e.getJourMois(),
-            e.getPeriode(), decouper(e.getDestinataires()), decouper(e.getCopie()), e.getObjet(), e.getMessage(),
+            e.getPeriode(), decouper(e.getDestinataires()), decouper(e.getCopie()),
+            GroupeMailingService.ids(e.getGroupesDestinataires()), GroupeMailingService.ids(e.getGroupesCopie()),
+            e.getObjet(), e.getMessage(),
             lire(e.getParametres()), prochain, e.getDernierEnvoiLe(), e.getDernierStatut(), e.getDernierMessage(),
             e.getCreePar(), e.getUpdatedAt());
+    }
+
+    /** Destinataires effectifs : adresses saisies + membres des groupes, sans doublon (À prioritaire sur Cc). */
+    record Destinataires(List<String> a, List<String> cc) {}
+
+    Destinataires destinataires(List<String> a, List<String> cc, List<Long> groupesA, List<Long> groupesCc) {
+        Set<String> to = new LinkedHashSet<>(a);
+        to.addAll(groupeService.adresses(groupesA));
+        Set<String> copie = new LinkedHashSet<>(cc);
+        copie.addAll(groupeService.adresses(groupesCc));
+        copie.removeAll(to);
+        return new Destinataires(new ArrayList<>(to), new ArrayList<>(copie));
     }
 
     ParametresRapport lire(String json) {

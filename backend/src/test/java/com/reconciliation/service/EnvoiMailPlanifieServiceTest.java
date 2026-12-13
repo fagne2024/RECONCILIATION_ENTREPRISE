@@ -38,8 +38,9 @@ class EnvoiMailPlanifieServiceTest {
     private final RapportBoPartenaireCalculService calcul = mock(RapportBoPartenaireCalculService.class);
     private final RapportBoPartenaireMailService mail = mock(RapportBoPartenaireMailService.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final GroupeMailingService groupes = mock(GroupeMailingService.class);
     private final EnvoiMailPlanifieService service = new EnvoiMailPlanifieService(repository, historique, calcul, mail,
-        mock(Result8RecRepository.class), users, mock(JdbcTemplate.class), new ObjectMapper(), false);
+        mock(Result8RecRepository.class), users, groupes, mock(JdbcTemplate.class), new ObjectMapper(), false);
 
     private static EnvoiRequest requete() {
         EnvoiRequest r = new EnvoiRequest();
@@ -124,6 +125,41 @@ class EnvoiMailPlanifieServiceTest {
         ArgumentCaptor<EnvoiMailHistoriqueEntity> h = ArgumentCaptor.forClass(EnvoiMailHistoriqueEntity.class);
         verify(historique).save(h.capture());
         assertThat(h.getValue().getStatut()).isEqualTo(EnvoiMailPlanifieEntity.STATUT_ENVOYE);
+    }
+
+    @Test
+    void groupesSeulsEnASontAcceptesEtDeveloppesAlEnvoi() {
+        when(groupes.verifier(List.of(7L))).thenReturn(List.of(7L));
+        when(groupes.verifier(List.of(7L, 8L))).thenReturn(List.of(7L, 8L));
+        when(groupes.adresses(List.of(7L))).thenReturn(List.of("support1@x.com", "c@x.com"));
+        when(groupes.adresses(List.of(8L))).thenReturn(List.of("reco@x.com", "support1@x.com"));
+        EnvoiRequest r = requete();
+        r.destinataires = List.of();
+        r.groupesDestinataires = List.of(7L);
+        r.groupesCopie = List.of(7L, 8L);
+        EnvoiMailPlanifieEntity e = new EnvoiMailPlanifieEntity();
+        service.appliquer(e, r);
+        assertThat(e.getDestinataires()).isEmpty();
+        assertThat(e.getGroupesDestinataires()).isEqualTo("7");
+        // Un groupe déjà en À n'est pas repris en Cc.
+        assertThat(e.getGroupesCopie()).isEqualTo("8");
+
+        RapportBoPartenaireEnvoiRequest rapport = new RapportBoPartenaireEnvoiRequest();
+        rapport.setLignes(List.of(new Ligne()));
+        when(calcul.calculer(any())).thenReturn(rapport);
+        when(mail.envoyerSansControle(any(), anyString(), any())).thenReturn(3);
+        e.setId(5L);
+        service.executer(e, EnvoiMailHistoriqueEntity.DECLENCHEUR_AUTO, null, LocalDate.of(2026, 12, 9));
+        assertThat(rapport.getDestinataires()).containsExactly("support1@x.com", "c@x.com");
+        // Cc saisi (b@x.com, c@x.com) + groupe 8, sans les adresses déjà en À.
+        assertThat(rapport.getCopie()).containsExactly("b@x.com", "reco@x.com");
+    }
+
+    @Test
+    void sansAdresseNiGroupeEnALEnvoiEstRefuse() {
+        EnvoiRequest r = requete();
+        r.destinataires = List.of();
+        assertThatThrownBy(() -> service.appliquer(new EnvoiMailPlanifieEntity(), r)).hasMessageContaining("destinataire ou un groupe");
     }
 
     @Test

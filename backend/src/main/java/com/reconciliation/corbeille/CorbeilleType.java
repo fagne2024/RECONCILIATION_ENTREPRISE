@@ -88,6 +88,8 @@ public enum CorbeilleType {
             List.of("libelle", "type_envoi", "frequence", "heure_envoi")),
     PARTENAIRE_RAPPORT("partenaire-rapport", "partenaire_rapport", PartenaireRapportEntity.class, Groupe.CONFIGURATION,
             List.of("nom", "services")),
+    GROUPE_MAILING("groupe-mailing", "groupe_mailing", GroupeMailingEntity.class, Groupe.CONFIGURATION,
+            List.of("nom", "description")),
 
     // --- Documentation (arbres SOP / guides et leurs documents) -----------------
     SOP_NOEUD("sop-noeud", "sop_node", SopNodeEntity.class, Groupe.DOCUMENTATION,

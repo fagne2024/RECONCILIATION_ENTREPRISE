@@ -10,7 +10,9 @@ import {
   EnvoiMailPlanifie,
   EnvoiMailPlanifieService,
   EnvoiMailRequest,
-  PartenaireRapport
+  GroupeMailing,
+  PartenaireRapport,
+  UtilisateurMail
 } from '../../services/envoi-mail-planifie.service';
 import { PopupService } from '../../services/popup.service';
 import { LogoService } from '../../services/logo.service';
@@ -22,6 +24,14 @@ interface PartenaireForm {
   nom: string;
   services: string[];
   logo: string | null;
+}
+
+/** Formulaire d'un groupe de diffusion. */
+interface GroupeForm {
+  id: number | null;
+  nom: string;
+  description: string;
+  membres: string[];
 }
 
 /** Formulaire d'édition : adresses saisies en texte libre (virgule, point-virgule ou retour à la ligne). */
@@ -37,6 +47,8 @@ interface EnvoiForm {
   periode: string;
   destinataires: string;
   copie: string;
+  groupesDestinataires: number[];
+  groupesCopie: number[];
   objet: string;
   message: string;
   pays: string;
@@ -82,6 +94,12 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
   partenaireEdite: PartenaireForm | null = null;
   partenaireServiceAjout = '';
 
+  /** Groupes de diffusion et utilisateurs proposés comme membres. */
+  groupes: GroupeMailing[] = [];
+  utilisateurs: UtilisateurMail[] = [];
+  groupeEdite: GroupeForm | null = null;
+  membreAjout = '';
+
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -100,6 +118,7 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
       this.cdr.markForCheck();
     });
     this.loadPartenaires();
+    this.loadGroupes();
   }
 
   ngOnDestroy(): void {
@@ -167,6 +186,8 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
       periode: 'VEILLE',
       destinataires: '',
       copie: '',
+      groupesDestinataires: [],
+      groupesCopie: [],
       objet: '',
       message: '',
       pays: '',
@@ -191,6 +212,8 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
       periode: e.periode,
       destinataires: (e.destinataires || []).join(', '),
       copie: (e.copie || []).join(', '),
+      groupesDestinataires: [...(e.groupesDestinataires || [])],
+      groupesCopie: [...(e.groupesCopie || [])],
       objet: e.objet || '',
       message: e.message || '',
       pays: e.parametres?.pays || '',
@@ -264,6 +287,8 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
       periode: f.periode,
       destinataires: decouper(f.destinataires),
       copie: decouper(f.copie),
+      groupesDestinataires: f.groupesDestinataires,
+      groupesCopie: f.groupesCopie.filter(id => !f.groupesDestinataires.includes(id)),
       objet: f.objet.trim(),
       message: f.message.trim(),
       parametres: {
@@ -313,7 +338,7 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
   }
 
   async envoyerMaintenant(e: EnvoiMailPlanifie): Promise<void> {
-    if (!(await this.popupService.showConfirm(this.t('confirmRunNow', { libelle: e.libelle, dest: e.destinataires.length + (e.copie || []).length })))) return;
+    if (!(await this.popupService.showConfirm(this.t('confirmRunNow', { libelle: e.libelle, dest: this.nbDestinataires(e) })))) return;
     this.busy = 'run-' + e.id;
     this.service.executer(e.id).pipe(takeUntil(this.destroy$), finalize(() => {
       this.busy = null;
@@ -453,6 +478,120 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
       next: () => this.loadPartenaires(),
       error: err => this.popupService.showError(this.errorMessage(err))
     });
+  }
+
+  // ------------------------------------------------------------ Groupes de diffusion
+
+  loadGroupes(): void {
+    this.service.listerGroupes().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.groupes = list || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { /* groupes facultatifs */ }
+    });
+    this.service.utilisateursGroupes().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.utilisateurs = list || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { /* suggestions facultatives */ }
+    });
+  }
+
+  nouveauGroupe(): void {
+    this.groupeEdite = { id: null, nom: '', description: '', membres: [] };
+    this.membreAjout = '';
+  }
+
+  modifierGroupe(g: GroupeMailing): void {
+    this.groupeEdite = { id: g.id, nom: g.nom, description: g.description || '', membres: [...(g.membres || [])] };
+    this.membreAjout = '';
+  }
+
+  annulerGroupe(): void {
+    this.groupeEdite = null;
+  }
+
+  /** Ajoute les adresses saisies ; un nom d'utilisateur connu est remplacé par son adresse. */
+  ajouterMembre(): void {
+    if (!this.groupeEdite) return;
+    for (const v of decouper(this.membreAjout)) {
+      const user = this.utilisateurs.find(u => u.username.toLowerCase() === v.toLowerCase());
+      const email = (user ? user.email : v).toLowerCase();
+      if (!this.groupeEdite.membres.includes(email)) {
+        this.groupeEdite.membres = [...this.groupeEdite.membres, email];
+      }
+    }
+    this.membreAjout = '';
+  }
+
+  retirerMembre(m: string): void {
+    if (this.groupeEdite) this.groupeEdite.membres = this.groupeEdite.membres.filter(x => x !== m);
+  }
+
+  /** Nom d'utilisateur d'une adresse membre (vide pour une adresse libre). */
+  utilisateurDe(email: string): string {
+    return this.utilisateurs.find(u => u.email === email)?.username || '';
+  }
+
+  enregistrerGroupe(): void {
+    if (!this.groupeEdite) return;
+    this.ajouterMembre();
+    const f = this.groupeEdite;
+    const req = { nom: f.nom.trim(), description: f.description.trim() || null, membres: f.membres };
+    this.busy = 'groupe';
+    const appel = f.id == null ? this.service.creerGroupe(req) : this.service.modifierGroupe(f.id, req);
+    appel.pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: () => {
+        this.groupeEdite = null;
+        this.popupService.showSuccess(this.t('groupSaved'));
+        this.loadGroupes();
+        this.load();
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  async supprimerGroupe(g: GroupeMailing): Promise<void> {
+    if (!(await this.popupService.showConfirm(this.t('confirmDeleteGroup', { nom: g.nom })))) return;
+    this.busy = 'del-groupe-' + g.id;
+    this.service.supprimerGroupe(g.id).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: () => this.loadGroupes(),
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
+  }
+
+  /** Coche / décoche un groupe en À ou en Cc de l'envoi édité (un groupe n'est jamais dans les deux). */
+  basculerGroupe(liste: 'groupesDestinataires' | 'groupesCopie', id: number): void {
+    if (!this.editing) return;
+    const autre = liste === 'groupesDestinataires' ? 'groupesCopie' : 'groupesDestinataires';
+    const actuels = this.editing[liste];
+    if (actuels.includes(id)) {
+      this.editing[liste] = actuels.filter(x => x !== id);
+    } else {
+      this.editing[liste] = [...actuels, id];
+      this.editing[autre] = this.editing[autre].filter(x => x !== id);
+    }
+  }
+
+  nomsGroupes(ids: number[] | null | undefined): string {
+    return (ids || []).map(id => this.groupes.find(g => g.id === id)?.nom).filter(n => !!n).join(', ');
+  }
+
+  /** Destinataires effectifs (adresses + membres des groupes, sans doublon). */
+  nbDestinataires(e: EnvoiMailPlanifie): number {
+    const toutes = new Set<string>([...(e.destinataires || []), ...(e.copie || [])]);
+    for (const id of [...(e.groupesDestinataires || []), ...(e.groupesCopie || [])]) {
+      for (const m of this.groupes.find(g => g.id === id)?.membres || []) toutes.add(m);
+    }
+    return toutes.size;
   }
 
   // ------------------------------------------------------------ Affichage

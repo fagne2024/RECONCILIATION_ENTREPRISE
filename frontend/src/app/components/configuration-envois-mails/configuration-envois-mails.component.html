@@ -134,13 +134,33 @@
       <div class="em-section span-all"><i class="fas fa-at"></i> {{ 'CFG.envoisMails.mailTitle' | translate }}</div>
       <label class="fld span-all">
         <span>{{ 'CFG.envoisMails.to' | translate }}</span>
-        <textarea name="destinataires" rows="2" [(ngModel)]="editing.destinataires" placeholder="prenom.nom@exemple.com, …" required></textarea>
+        <textarea name="destinataires" rows="2" [(ngModel)]="editing.destinataires" placeholder="prenom.nom@exemple.com, …"></textarea>
       </label>
+      <div class="fld span-all" *ngIf="groupes.length">
+        <span>{{ 'CFG.envoisMails.groupsTo' | translate }}</span>
+        <div class="em-days">
+          <button type="button" *ngFor="let g of groupes" class="em-day em-group" [class.on]="editing.groupesDestinataires.includes(g.id)"
+                  (click)="basculerGroupe('groupesDestinataires', g.id)" [title]="g.membres.join(', ')">
+            <i class="fas fa-users"></i> {{ g.nom }} <small>({{ g.membres.length }})</small>
+          </button>
+        </div>
+      </div>
       <label class="fld span-all">
         <span>{{ 'CFG.envoisMails.cc' | translate }}</span>
         <textarea name="copie" rows="2" [(ngModel)]="editing.copie"></textarea>
         <small>{{ 'CFG.envoisMails.addressesHint' | translate }}</small>
       </label>
+      <div class="fld span-all" *ngIf="groupes.length">
+        <span>{{ 'CFG.envoisMails.groupsCc' | translate }}</span>
+        <div class="em-days">
+          <button type="button" *ngFor="let g of groupes" class="em-day em-group" [class.on]="editing.groupesCopie.includes(g.id)"
+                  (click)="basculerGroupe('groupesCopie', g.id)" [title]="g.membres.join(', ')">
+            <i class="fas fa-users"></i> {{ g.nom }} <small>({{ g.membres.length }})</small>
+          </button>
+        </div>
+        <small>{{ 'CFG.envoisMails.groupsHint' | translate }}</small>
+      </div>
+      <p class="muted span-all" *ngIf="!groupes.length">{{ 'CFG.envoisMails.noGroupHint' | translate }}</p>
       <label class="fld span-all">
         <span>{{ 'CFG.envoisMails.subject' | translate }}</span>
         <input type="text" name="objet" [(ngModel)]="editing.objet" maxlength="200" [placeholder]="'CFG.envoisMails.subjectPlaceholder' | translate">
@@ -187,7 +207,9 @@
             </td>
             <td><div class="msg" [title]="filtres(e)">{{ filtres(e) }}</div></td>
             <td>
-              <div class="msg" [title]="e.destinataires.join(', ')">{{ e.destinataires.join(', ') }}</div>
+              <div class="msg" *ngIf="e.groupesDestinataires?.length"><i class="fas fa-users"></i> {{ nomsGroupes(e.groupesDestinataires) }}</div>
+              <div class="msg" *ngIf="e.destinataires.length" [title]="e.destinataires.join(', ')">{{ e.destinataires.join(', ') }}</div>
+              <div class="muted msg" *ngIf="e.groupesCopie?.length">Cc : <i class="fas fa-users"></i> {{ nomsGroupes(e.groupesCopie) }}</div>
               <div class="muted msg" *ngIf="e.copie?.length" [title]="e.copie.join(', ')">Cc : {{ e.copie.join(', ') }}</div>
             </td>
             <td>{{ e.prochainEnvoi ? (e.prochainEnvoi | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
@@ -212,6 +234,88 @@
               </button>
               <button type="button" class="icon-btn sm danger" (click)="supprimer(e)" [disabled]="anyBusy" [title]="'CFG.envoisMails.delete' | translate">
                 <i class="fas fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Groupes de diffusion -->
+  <section class="card wide">
+    <div class="card-head">
+      <i class="fas fa-users"></i>
+      <div>
+        <h2>{{ 'CFG.envoisMails.groupsTitle' | translate }}</h2>
+        <p>{{ 'CFG.envoisMails.groupsSubtitle' | translate }}</p>
+      </div>
+      <button type="button" class="btn p" (click)="nouveauGroupe()" [disabled]="!!groupeEdite || anyBusy">
+        <i class="fas fa-plus"></i> {{ 'CFG.envoisMails.addGroup' | translate }}
+      </button>
+    </div>
+
+    <form class="source-form em-form" *ngIf="groupeEdite" (ngSubmit)="enregistrerGroupe()">
+      <label class="fld">
+        <span>{{ 'CFG.envoisMails.groupName' | translate }}</span>
+        <input type="text" name="nomGroupe" [(ngModel)]="groupeEdite.nom" maxlength="100" [placeholder]="'CFG.envoisMails.groupNamePlaceholder' | translate" required>
+      </label>
+      <label class="fld span2">
+        <span>{{ 'CFG.envoisMails.groupDescription' | translate }}</span>
+        <input type="text" name="descriptionGroupe" [(ngModel)]="groupeEdite.description" maxlength="255">
+      </label>
+      <div class="fld span-all">
+        <span>{{ 'CFG.envoisMails.groupMembers' | translate }} ({{ groupeEdite.membres.length }})</span>
+        <div class="em-chips">
+          <span class="em-chip" *ngFor="let m of groupeEdite.membres" [title]="m">
+            <ng-container *ngIf="utilisateurDe(m) as u"><b>{{ u }}</b>&nbsp;·&nbsp;</ng-container>{{ m }}
+            <button type="button" (click)="retirerMembre(m)" [title]="'CFG.envoisMails.remove' | translate"><i class="fas fa-times"></i></button>
+          </span>
+          <span class="muted" *ngIf="!groupeEdite.membres.length">{{ 'CFG.envoisMails.noMember' | translate }}</span>
+        </div>
+        <div class="row-inline">
+          <input type="text" name="membreAjout" [(ngModel)]="membreAjout" list="em-utilisateurs"
+                 (keydown.enter)="$event.preventDefault(); ajouterMembre()" [placeholder]="'CFG.envoisMails.addMemberPlaceholder' | translate">
+          <datalist id="em-utilisateurs"><option *ngFor="let u of utilisateurs" [value]="u.email">{{ u.username }}</option></datalist>
+          <button type="button" class="btn ghost" (click)="ajouterMembre()"><i class="fas fa-plus"></i> {{ 'CFG.envoisMails.addValue' | translate }}</button>
+        </div>
+        <small>{{ 'CFG.envoisMails.groupMembersHint' | translate }}</small>
+      </div>
+      <div class="acts span-all">
+        <button type="button" class="btn ghost" (click)="annulerGroupe()" [disabled]="busy === 'groupe'">{{ 'CFG.envoisMails.cancel' | translate }}</button>
+        <button type="submit" class="btn p" [disabled]="busy === 'groupe'">
+          <i class="fas" [ngClass]="busy === 'groupe' ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+          {{ 'CFG.envoisMails.save' | translate }}
+        </button>
+      </div>
+    </form>
+
+    <p class="empty" *ngIf="!groupes.length && !groupeEdite">{{ 'CFG.envoisMails.noGroup' | translate }}</p>
+    <div class="tbl-wrap" *ngIf="groupes.length">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>{{ 'CFG.envoisMails.groupName' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.groupMembers' | translate }}</th>
+            <th class="actions-col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let g of groupes">
+            <td>
+              <b>{{ g.nom }}</b>
+              <div class="muted" *ngIf="g.description">{{ g.description }}</div>
+            </td>
+            <td>
+              <div class="msg" [title]="g.membres.join(', ')">{{ g.membres.join(', ') }}</div>
+              <div class="muted">{{ 'CFG.envoisMails.membersCount' | translate: { n: g.membres.length } }}</div>
+            </td>
+            <td class="actions-col">
+              <button type="button" class="icon-btn sm" (click)="modifierGroupe(g)" [disabled]="anyBusy || !!groupeEdite" [title]="'CFG.envoisMails.edit' | translate">
+                <i class="fas fa-pen"></i>
+              </button>
+              <button type="button" class="icon-btn sm danger" (click)="supprimerGroupe(g)" [disabled]="anyBusy" [title]="'CFG.envoisMails.delete' | translate">
+                <i class="fas" [ngClass]="busy === 'del-groupe-' + g.id ? 'fa-spinner fa-spin' : 'fa-trash'"></i>
               </button>
             </td>
           </tr>

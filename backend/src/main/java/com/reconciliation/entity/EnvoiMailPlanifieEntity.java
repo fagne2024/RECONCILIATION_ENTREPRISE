@@ -75,13 +75,21 @@ public class EnvoiMailPlanifieEntity {
     @Column(name = "periode", nullable = false, length = 30)
     private String periode;
 
-    /** Adresses À, séparées par des virgules. */
+    /** Adresses À saisies, séparées par des virgules (vide si seuls des groupes sont visés). */
     @Column(name = "destinataires", nullable = false, columnDefinition = "TEXT")
     private String destinataires;
 
     /** Adresses Cc, séparées par des virgules. */
     @Column(name = "copie", columnDefinition = "TEXT")
     private String copie;
+
+    /** Groupes de diffusion en À : identifiants séparés par des virgules (membres lus à l'envoi). */
+    @Column(name = "groupes_destinataires", length = 500)
+    private String groupesDestinataires;
+
+    /** Groupes de diffusion en Cc : identifiants séparés par des virgules. */
+    @Column(name = "groupes_copie", length = 500)
+    private String groupesCopie;
 
     @Column(name = "objet", length = 200)
     private String objet;

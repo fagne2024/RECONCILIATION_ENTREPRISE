@@ -23,6 +23,9 @@ export interface EnvoiMailRequest {
   periode: string;
   destinataires: string[];
   copie: string[];
+  /** Groupes de diffusion en À / Cc (identifiants) ; membres lus au moment de l'envoi. */
+  groupesDestinataires: number[];
+  groupesCopie: number[];
   objet: string;
   message: string;
   parametres: EnvoiMailParametres;
@@ -81,9 +84,27 @@ export interface PartenaireRapport extends PartenaireRapportRequest {
   id: number;
 }
 
+/** Groupe de diffusion (ex. « Support », « Réconciliation ») : adresses des membres. */
+export interface GroupeMailingRequest {
+  nom: string;
+  description: string | null;
+  membres: string[];
+}
+
+export interface GroupeMailing extends GroupeMailingRequest {
+  id: number;
+}
+
+/** Utilisateur de l'entreprise proposé comme membre d'un groupe. */
+export interface UtilisateurMail {
+  username: string;
+  email: string;
+}
+
 /**
- * Configuration › Envois de mails automatiques ↔ `EnvoiMailPlanifieController` et
- * `PartenaireRapportController` (logos des partenaires du rapport).
+ * Configuration › Envois de mails automatiques ↔ `EnvoiMailPlanifieController`,
+ * `PartenaireRapportController` (logos des partenaires du rapport) et
+ * `GroupeMailingController` (groupes de diffusion).
  */
 @Injectable({ providedIn: 'root' })
 export class EnvoiMailPlanifieService {
@@ -133,5 +154,25 @@ export class EnvoiMailPlanifieService {
 
   supprimerPartenaire(id: number): Observable<unknown> {
     return this.http.delete(`${this.baseUrl}/partenaires/${id}`);
+  }
+
+  listerGroupes(): Observable<GroupeMailing[]> {
+    return this.http.get<GroupeMailing[]>(`${this.baseUrl}/groupes`);
+  }
+
+  utilisateursGroupes(): Observable<UtilisateurMail[]> {
+    return this.http.get<UtilisateurMail[]>(`${this.baseUrl}/groupes/utilisateurs`);
+  }
+
+  creerGroupe(req: GroupeMailingRequest): Observable<GroupeMailing> {
+    return this.http.post<GroupeMailing>(`${this.baseUrl}/groupes`, req);
+  }
+
+  modifierGroupe(id: number, req: GroupeMailingRequest): Observable<GroupeMailing> {
+    return this.http.put<GroupeMailing>(`${this.baseUrl}/groupes/${id}`, req);
+  }
+
+  supprimerGroupe(id: number): Observable<unknown> {
+    return this.http.delete(`${this.baseUrl}/groupes/${id}`);
   }
 }

@@ -81,6 +81,18 @@
   }
 }
 
+/* Groupe de diffusion à cocher (À / Cc) : nom + nombre de membres. */
+.em-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  small {
+    font-weight: 500;
+    opacity: 0.8;
+  }
+}
+
 .em-chips {
   display: flex;
   flex-wrap: wrap;
