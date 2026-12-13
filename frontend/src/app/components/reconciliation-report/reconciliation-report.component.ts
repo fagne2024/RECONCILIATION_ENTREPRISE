@@ -1304,7 +1304,7 @@ interface AllOkEmailMetrics {
                     <button type="button" class="btn btn-export-releve ds-btn ds-btn--secondary ds-btn--sm" (click)="saveReleveManualData(true)" [disabled]="!releveData || isSavingReleveManualData || !hasPendingReleveManualChanges">
                         {{ isSavingReleveManualData ? ('RPT.savingEntries' | translate) : ('💾 ' + ('RPT.saveEntries' | translate)) }}
                     </button>
-                    <button type="button" class="btn btn-validate-releve ds-btn ds-btn--primary ds-btn--sm" (click)="validateReleveWithEmail()" [disabled]="isReleveValidateButtonDisabled()" [class.btn-validated]="isReleveCdoClosed() || isReleveFullyClosed()" [title]="getReleveActionButtonTitle()">
+                    <button type="button" class="btn btn-validate-releve ds-btn ds-btn--primary ds-btn--sm" (click)="validateReleveWithEmail()" [disabled]="isReleveValidateButtonDisabled()" [class.btn-validated]="isReleveFullyClosed()" [title]="getReleveActionButtonTitle()">
                         {{ getReleveActionButtonLabel() }}
                     </button>
                     <button type="button" class="btn btn-reject-releve ds-btn ds-btn--danger ds-btn--sm" (click)="openRejectReleveModal()" [disabled]="!releveData || isRejectingReleve">
@@ -15276,8 +15276,8 @@ reportData: ReconciliationReportData[] = [];
     }
 
     /**
-     * Validation relevé : « Valider » passe directement à Terminé (clôturé). Un relevé resté
-     * au Niveau GROUP (validation antérieure en deux étapes) se clôture d'un clic.
+     * Validation relevé en deux étapes : « Valider » passe au Niveau GROUP (bouton « Clôturer »
+     * actif), puis « Clôturer » passe à Terminé (bouton « Terminé » grisé).
      */
     async validateReleve(): Promise<void> {
         if (!this.releveData) {
@@ -15447,20 +15447,22 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        // Validation : le relevé passe directement à « Terminé » (clôturé).
-        await this.validateReleveAsCdo();
-        if (this.isReleveFullyClosed()) {
-            await this.sendReleveValidationEmailNotification('Terminé', false);
+        // Validation : le relevé passe au niveau suivant configuré (Niveau GROUP) ;
+        // le bouton devient « Clôturer » pour la clôture (→ Terminé).
+        const niveauValide = await this.validateReleveAsCdo();
+        if (niveauValide) {
+            await this.sendReleveValidationEmailNotification(niveauValide, false);
         }
     }
 
     /**
      * Validation du relevé : contrôle des droits sur le niveau suivant configuré, puis passage
-     * direct des lignes du périmètre à « Terminé » (Validé & clôturé), sans étape Niveau GROUP.
+     * des lignes du périmètre à ce niveau (Niveau GROUP). Renvoie le niveau appliqué, ou
+     * null si la validation n'a pas eu lieu (annulation, droits, erreur).
      */
-    private async validateReleveAsCdo(): Promise<void> {
+    private async validateReleveAsCdo(): Promise<string | null> {
         if (!this.releveData) {
-            return;
+            return null;
         }
 
         const paysCode = this.releveData.country || 'GNL';
@@ -15470,25 +15472,25 @@ reportData: ReconciliationReportData[] = [];
         const nextNiveau = this.niveauxValidationConfig.findNextNiveau(paysCode, currentTraitement);
         if (!nextNiveau) {
             this.popupService.showError(this.translateKey('RPT.releve.noNextLevel'));
-            return;
+            return null;
         }
 
         if (!this.niveauxValidationConfig.hasProfilsConfigured(paysCode, nextNiveau.valeur)) {
             this.popupService.showError(this.translateKey('RPT.releve.noProfilesConfigured'));
-            return;
+            return null;
         }
 
         // Vérifier autorisation utilisateur pour le niveau suivant
         const canValidate = await this.canUserValidateNextLevel(paysCode, currentTraitement);
         if (!canValidate) {
             this.popupService.showError(this.translateKey('RPT.releve.unauthorizedLevel'));
-            return;
+            return null;
         }
 
         const nextTraitement = this.getNextTraitement(paysCode, currentTraitement);
         if (!nextTraitement) {
             this.popupService.showError(this.translateKey('RPT.releve.noNextLevel'));
-            return;
+            return null;
         }
 
         const releveN = this.normalizeReleveEnvKey(this.releveEnv);
@@ -15501,7 +15503,7 @@ reportData: ReconciliationReportData[] = [];
         );
 
         if (!selectedEnv) {
-            return;
+            return null;
         }
 
         this.releveEnv = selectedEnv;
@@ -15515,14 +15517,14 @@ reportData: ReconciliationReportData[] = [];
 
         if (matchingLines.length === 0) {
             this.popupService.showWarning(this.translateKey('RPT.releve.noRowScope'));
-            return;
+            return null;
         }
 
         const unlockedLines = matchingLines.filter(line => !this.isRowLocked(line));
 
         if (unlockedLines.length === 0) {
             this.popupService.showWarning(this.translateKey('RPT.releve.allLocked'));
-            return;
+            return null;
         }
 
         const envLabelConfirm = this.normalizeReleveEnvKey(this.releveEnv);
@@ -15530,19 +15532,20 @@ reportData: ReconciliationReportData[] = [];
         const confirmed = await this.popupService.showConfirm(confirmMessage, this.translateKey('RPT.releve.validateTitle'));
 
         if (!confirmed) {
-            return;
+            return null;
         }
 
         const manualSaveOk = await this.saveReleveManualData();
         if (!manualSaveOk) {
-            return;
+            return null;
         }
 
-        await this.applyReleveTraitementToScope(unlockedLines, 'Terminé', this.translateKey('RPT.releve.validateDone'));
+        await this.applyReleveTraitementToScope(unlockedLines, nextTraitement, this.translateKey('RPT.releve.validateDone'));
+        return this.isReleveCdoClosed() ? nextTraitement : null;
     }
 
     /**
-     * Clôture d'un relevé resté au Niveau GROUP : contrôle des droits sur le niveau suivant
+     * Clôture d'un relevé au Niveau GROUP : contrôle des droits sur le niveau suivant
      * configuré, puis passage des lignes à « Terminé ».
      */
     private async closeReleveAtGroupLevel(): Promise<void> {
