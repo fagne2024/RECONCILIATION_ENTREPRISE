@@ -36,7 +36,7 @@ class RapportBoPartenaireMailServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final PartenaireRapportService partenaires = mock(PartenaireRapportService.class);
     private final RapportBoPartenaireMailService service =
-        new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users, partenaires);
+        new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users, partenaires, null);
 
     /** PNG 1×1 transparent. */
     private static final String PNG_1X1 =

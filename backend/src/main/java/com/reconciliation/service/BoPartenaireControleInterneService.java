@@ -30,17 +30,21 @@ public class BoPartenaireControleInterneService {
     private final BoPartenaireControleInterneCommentRepository commentRepository;
     private final PermissionCheckService permissionCheckService;
     private final EmailService emailService;
+    /** Groupes de diffusion (« groupe:<id> » parmi les destinataires). */
+    private final GroupeMailingService groupeMailingService;
 
     public BoPartenaireControleInterneService(
         BoPartenaireControleInterneRepository repository,
         BoPartenaireControleInterneCommentRepository commentRepository,
         PermissionCheckService permissionCheckService,
-        EmailService emailService
+        EmailService emailService,
+        GroupeMailingService groupeMailingService
     ) {
         this.repository = repository;
         this.commentRepository = commentRepository;
         this.permissionCheckService = permissionCheckService;
         this.emailService = emailService;
+        this.groupeMailingService = groupeMailingService;
     }
 
     public List<BoPartenaireControleInterneDto> list(
@@ -186,7 +190,10 @@ public class BoPartenaireControleInterneService {
         if (month.isEmpty() || country.isEmpty()) {
             throw new IllegalArgumentException("Mois et pays sont obligatoires");
         }
-        List<String> recipients = normalizeRecipients(request.getRecipients());
+        List<String> recipients = normalizeRecipients(
+            groupeMailingService == null || request.getRecipients() == null
+                ? request.getRecipients()
+                : groupeMailingService.developper(request.getRecipients()));
         if (recipients.isEmpty()) {
             throw new IllegalArgumentException("Au moins une adresse e-mail destinataire est requise");
         }

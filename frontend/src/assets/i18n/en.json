@@ -10192,7 +10192,13 @@
     "errEmptyBody": "The message is empty.",
     "sent": "E-mail sent ({{p0}} address(es)).",
     "sentTitle": "Ticket e-mail",
-    "sendFailed": "The e-mail could not be sent."
+    "sendFailed": "The e-mail could not be sent.",
+    "groups": "Distribution groups",
+    "groupTo": "To",
+    "groupCc": "Cc",
+    "groupAdd": "Add",
+    "groupsHint": "Group members are read when the e-mail is sent.",
+    "groupsLabel": "Groups: {{p0}}"
   },
   "BQDL": {
     "exporter": "Export",

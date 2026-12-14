@@ -35,6 +35,7 @@ import { DossierCandidat, DossierResume, DossierTypeLigne } from '../../utils/ba
 import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
 import { RECONCILIATION_ENV_OPTIONS } from '../../constants/reconciliation-env-options';
 import { TicketEmailService } from '../../services/ticket-email.service';
+import { GroupesMailingService } from '../../services/groupes-mailing.service';
 
 // Interface locale pour les opérations bancaires avec Date
 interface OperationBancaireDisplay extends Omit<OperationBancaire, 'dateOperation'> {
@@ -1037,7 +1038,8 @@ export class BanqueComponent implements OnInit {
     const vus = new Set<string>();
     return mails.map(m => (m || '').trim()).filter(m => {
       const k = m.toLowerCase();
-      if (!m.includes('@') || vus.has(k)) return false;
+      // Adresses et groupes de diffusion (« groupe:<id> ») configurés
+      if ((!m.includes('@') && GroupesMailingService.idGroupe(m) == null) || vus.has(k)) return false;
       vus.add(k);
       return true;
     });
@@ -1056,15 +1058,20 @@ export class BanqueComponent implements OnInit {
     let defaut: string[] = [];
     try { defaut = await this.destinatairesReconEmail(paysListe[0] || this.reconPays || ''); } catch { defaut = []; }
 
-    const saisie = await this.popupService.showTextInput(
-      I18nService.t('TBL.msg.ligneS', { p0: libelle, p1: total, p2: pays ? ' · ' + pays : '', p3: banques.length ? ' · ' + banques.join(', ') : '' }) +
-      I18nService.t('TBL.msg.envoyerUnEMailAuResponsable'),
-      I18nService.t('TBL.msg.eMailAuResponsable'),
-      defaut.join('; '),
-      'responsable@exemple.com; ...'
-    );
-    if (saisie === null) return;
-    const destinataires = Array.from(new Set(saisie.split(/[;,\s]+/).map(m => m.trim()).filter(m => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m))));
+    const groupes = await this.groupesMailingService.lister();
+    const parDefaut = GroupesMailingService.separer(defaut);
+    const saisie = await this.popupService.showEmailCompose({
+      title: I18nService.t('TBL.msg.eMailAuResponsable'),
+      intro: I18nService.t('TBL.msg.ligneS', { p0: libelle, p1: total, p2: pays ? ' · ' + pays : '', p3: banques.length ? ' · ' + banques.join(', ') : '' }) +
+        I18nService.t('TBL.msg.envoyerUnEMailAuResponsable'),
+      to: parDefaut.adresses,
+      groupes,
+      groupesTo: parDefaut.groupes.filter(id => groupes.some(g => g.id === id)),
+      recipientsOnly: true
+    });
+    if (!saisie) return;
+    // Adresses saisies + groupes choisis (« groupe:<id> », développés par le serveur)
+    const destinataires = saisie.to;
     if (!destinataires.length) {
       this.popupService.showWarning(I18nService.t('TBL.msg.aucuneAdresseEMailValideAucun'));
       return;
@@ -2083,7 +2090,8 @@ export class BanqueComponent implements OnInit {
     private calculService: ConfigurationCalculService,
     private appState: AppStateService,
     private niveauxConfigService: NiveauxValidationConfigService,
-    private ticketEmailService: TicketEmailService
+    private ticketEmailService: TicketEmailService,
+    private groupesMailingService: GroupesMailingService
   ) { }
 
   private normalizeCountryName(input: string): string {

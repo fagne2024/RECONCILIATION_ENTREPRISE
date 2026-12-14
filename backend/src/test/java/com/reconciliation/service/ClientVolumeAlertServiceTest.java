@@ -19,7 +19,7 @@ import static org.mockito.Mockito.verify;
 class ClientVolumeAlertServiceTest {
 
     private final EmailService emailService = mock(EmailService.class);
-    private final ClientVolumeAlertService service = new ClientVolumeAlertService(emailService);
+    private final ClientVolumeAlertService service = new ClientVolumeAlertService(emailService, null);
 
     private ClientVolumeAlertRequest request() {
         ClientVolumeAlertRequest r = new ClientVolumeAlertRequest();

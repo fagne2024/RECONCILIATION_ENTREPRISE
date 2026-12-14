@@ -46,6 +46,7 @@ public class ReconciliationReportController {
     private final UserRepository userRepository;
     private final EmailService emailService;
     private final com.reconciliation.service.TicketEmailService ticketEmailService;
+    private final com.reconciliation.service.GroupeMailingService groupeMailingService;
 
     @GetMapping("/manual-trx")
     public ResponseEntity<?> getManualTrx(
@@ -564,14 +565,14 @@ public class ReconciliationReportController {
                     allRecipients.add(userOpt.get().getEmail().trim());
                 }
                 if (request.getDestinataires() != null) {
-                    for (String dest : request.getDestinataires()) {
+                    for (String dest : groupeMailingService.developper(request.getDestinataires())) {
                         if (dest != null && !dest.isBlank() && dest.contains("@")) {
                             allRecipients.add(dest.trim());
                         }
                     }
                 }
                 if (request.getCopie() != null) {
-                    for (String cc : request.getCopie()) {
+                    for (String cc : groupeMailingService.developper(request.getCopie())) {
                         if (cc != null && !cc.isBlank() && cc.contains("@")) {
                             allRecipients.add(cc.trim());
                         }

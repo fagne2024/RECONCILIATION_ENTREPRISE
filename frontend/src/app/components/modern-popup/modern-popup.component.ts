@@ -19,9 +19,16 @@ export interface EmailComposeOptions {
   cc?: string[];
   subject?: string;
   body?: string;
+  /** Groupes de diffusion proposés en À / Cc (rien n'est affiché si la liste est vide). */
+  groupes?: { id: number; nom: string; membres: string[] }[];
+  groupesTo?: number[];
+  groupesCc?: number[];
+  /** Seulement les destinataires (À + groupes) : ni copie, ni objet, ni message. */
+  recipientsOnly?: boolean;
 }
 
 export interface EmailComposeResult {
+  /** Adresses saisies, suivies des groupes choisis sous la forme « groupe:<id> ». */
   to: string[];
   cc: string[];
   subject: string;
@@ -319,9 +326,13 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
           <div class="popup-content">
             <p class="popup-message"></p>
             <label class="popup-field"><span data-l="to"></span><input type="text" class="popup-input" data-f="to" /></label>
-            <label class="popup-field"><span data-l="cc"></span><input type="text" class="popup-input" data-f="cc" /></label>
-            <label class="popup-field"><span data-l="subject"></span><input type="text" class="popup-input" data-f="subject" maxlength="200" /></label>
-            <label class="popup-field"><span data-l="body"></span><textarea class="popup-input popup-textarea" data-f="body" rows="12"></textarea></label>
+            <label class="popup-field" data-only="full"><span data-l="cc"></span><input type="text" class="popup-input" data-f="cc" /></label>
+            <div class="popup-field popup-groupes" hidden>
+              <span data-l="groups"></span>
+              <div class="popup-groupes-list"></div>
+            </div>
+            <label class="popup-field" data-only="full"><span data-l="subject"></span><input type="text" class="popup-input" data-f="subject" maxlength="200" /></label>
+            <label class="popup-field" data-only="full"><span data-l="body"></span><textarea class="popup-input popup-textarea" data-f="body" rows="12"></textarea></label>
             <p class="popup-error" role="alert" hidden></p>
           </div>
           <div class="popup-actions">
@@ -351,6 +362,57 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
       ccInput.placeholder = 'nom@exemple.com; ...';
       subjectInput.value = options.subject || '';
       bodyInput.value = options.body || '';
+      const recipientsOnly = !!options.recipientsOnly;
+      if (recipientsOnly) {
+        overlay.querySelectorAll<HTMLElement>('[data-only="full"]').forEach(el => (el.hidden = true));
+      }
+
+      // Groupes de diffusion : bascules À / Cc (texte posé via textContent).
+      const groupes = options.groupes || [];
+      const groupesTo = new Set<number>(options.groupesTo || []);
+      const groupesCc = new Set<number>(recipientsOnly ? [] : (options.groupesCc || []));
+      if (groupes.length) {
+        const bloc = q<HTMLElement>('.popup-groupes');
+        bloc.hidden = false;
+        q<HTMLElement>('[data-l="groups"]').textContent = I18nService.t('MAIL.groups');
+        const liste = q<HTMLElement>('.popup-groupes-list');
+        const boutons: { id: number; champ: 'to' | 'cc'; btn: HTMLButtonElement }[] = [];
+        const rafraichir = () => boutons.forEach(b => {
+          const on = (b.champ === 'to' ? groupesTo : groupesCc).has(b.id);
+          b.btn.classList.toggle('on', on);
+          b.btn.setAttribute('aria-pressed', String(on));
+        });
+        groupes.forEach(g => {
+          const item = document.createElement('span');
+          item.className = 'popup-groupe';
+          item.title = (g.membres || []).join(', ');
+          const nom = document.createElement('span');
+          nom.className = 'popup-groupe-nom';
+          nom.textContent = `${g.nom} (${(g.membres || []).length})`;
+          item.appendChild(nom);
+          (recipientsOnly ? ['to'] as const : ['to', 'cc'] as const).forEach(champ => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'popup-groupe-btn';
+            btn.textContent = I18nService.t(recipientsOnly ? 'MAIL.groupAdd' : champ === 'to' ? 'MAIL.groupTo' : 'MAIL.groupCc');
+            btn.addEventListener('click', () => {
+              const cible = champ === 'to' ? groupesTo : groupesCc;
+              const autre = champ === 'to' ? groupesCc : groupesTo;
+              if (cible.has(g.id)) {
+                cible.delete(g.id);
+              } else {
+                cible.add(g.id);
+                autre.delete(g.id);
+              }
+              rafraichir();
+            });
+            boutons.push({ id: g.id, champ, btn });
+            item.appendChild(btn);
+          });
+          liste.appendChild(item);
+        });
+        rafraichir();
+      }
 
       document.body.appendChild(overlay);
       const a11y = attachDialogA11y(overlay, { closeLabel: I18nService.t('COMMON.actions.close') });
@@ -370,22 +432,28 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
       const valid = (m: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m);
       q<HTMLElement>('.popup-btn-confirm').addEventListener('click', () => {
         const to = parse(toInput.value);
-        const cc = parse(ccInput.value);
+        const cc = recipientsOnly ? [] : parse(ccInput.value);
         const invalid = [...to, ...cc].filter(m => !valid(m));
         let error = '';
-        if (!to.length) error = I18nService.t('MAIL.errNoRecipient');
+        if (!to.length && !groupesTo.size) error = I18nService.t('MAIL.errNoRecipient');
         else if (invalid.length) error = I18nService.t('MAIL.errInvalid', { p0: invalid.join(', ') });
-        else if (!bodyInput.value.trim()) error = I18nService.t('MAIL.errEmptyBody');
+        else if (!recipientsOnly && !bodyInput.value.trim()) error = I18nService.t('MAIL.errEmptyBody');
         if (error) {
           errorEl.textContent = error;
           errorEl.hidden = false;
           return;
         }
-        close({ to, cc: cc.filter(m => !to.includes(m)), subject: subjectInput.value.trim(), body: bodyInput.value });
+        const jetons = (ids: Set<number>) => Array.from(ids).map(id => `groupe:${id}`);
+        close({
+          to: [...to, ...jetons(groupesTo)],
+          cc: [...cc.filter(m => !to.includes(m)), ...jetons(groupesCc)],
+          subject: subjectInput.value.trim(),
+          body: bodyInput.value
+        });
       });
       q<HTMLElement>('.popup-btn-cancel').addEventListener('click', () => close(null));
       q<HTMLElement>('.popup-close').addEventListener('click', () => close(null));
-      setTimeout(() => (toInput.value ? bodyInput : toInput).focus(), 0);
+      setTimeout(() => (toInput.value && !recipientsOnly ? bodyInput : toInput).focus(), 0);
     });
   }
 

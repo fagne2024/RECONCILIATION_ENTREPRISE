@@ -73,6 +73,7 @@ import { ProfilService } from '../../services/profil.service';
 import { countriesMatch, countryDisplayLabel, normalizeCountryFilterOptions } from '../../utils/country-codes.util';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
+import { GroupesMailingService } from '../../services/groupes-mailing.service';
 
 
 
@@ -217,6 +218,8 @@ export class ControleInterneBoPartenaireComponent implements OnInit, OnDestroy {
 
   commentaire = '';
   destinatairesEmails = '';
+  /** Groupes de diffusion ajoutés aux destinataires (« groupe:<id> », développés par le serveur). */
+  groupesEmail: number[] = [];
   commentUpdatedBy = '';
   commentUpdatedAt = '';
   commentLastEmailedAt = '';
@@ -2432,10 +2435,13 @@ private profilService: ProfilService
     if (!this.canSendEmailControleInterne || !this.selectedCountry || this.sendingCommentEmail) {
       return;
     }
-    const recipients = this.destinatairesEmails
-      .split(/[,;\s]+/)
-      .map((e) => e.trim())
-      .filter((e) => e.length > 0 && e.includes('@'));
+    const recipients = GroupesMailingService.joindre(
+      this.destinatairesEmails
+        .split(/[,;\s]+/)
+        .map((e) => e.trim())
+        .filter((e) => e.length > 0 && e.includes('@')),
+      this.groupesEmail
+    );
     if (!recipients.length) {
       this.popupService.showWarning(this.translateKey('CIB.error.recipientsRequired'));
       return;

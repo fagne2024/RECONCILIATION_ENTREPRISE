@@ -114,6 +114,11 @@
             <small class="field-hint">{{ 'NIVEAUX.NIVEAU_EMAILS_COPIE_HINT' | translate }}</small>
           </div>
         </div>
+        <app-groupes-mailing-picker
+          class="full-width"
+          [(groupesTo)]="niveauGroupesTo"
+          [(groupesCc)]="niveauGroupesCc">
+        </app-groupes-mailing-picker>
 
         <div class="form-group full-width envoi-auto-group">
           <div class="checkbox-wrapper">
@@ -192,7 +197,7 @@
             </td>
             <td class="niveau-emails-cell">
               <div class="niveau-emails" *ngIf="hasNiveauEmails(niveau); else noNiveauEmails">
-                <span class="email-chip" *ngFor="let email of (niveau.destinatairesEmail || [])">{{ email }}</span>
+                <span class="email-chip" *ngFor="let email of getNiveauDestinataires(niveau)">{{ email }}</span>
                 <span class="email-cc" *ngIf="niveau.copieEmail?.length">{{ 'NIVEAUX.ui.cc' | translate: { p0: (getNiveauCopieLabel(niveau)) } }}</span>
                 <span class="auto-email-badge" *ngIf="niveau.envoiAutomatiqueEmail" title="{{ 'NIVEAUX.ENVOI_AUTOMATIQUE' | translate }}">
                   <i class="fa fa-bolt"></i> {{ 'NIVEAUX.ENVOI_AUTO_BADGE' | translate }}

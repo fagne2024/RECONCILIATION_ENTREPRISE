@@ -135,6 +135,55 @@ public class GroupeMailingService {
         return new ArrayList<>(out);
     }
 
+    /**
+     * Préfixe d'un groupe de diffusion placé dans une liste de destinataires (« groupe:12 ») :
+     * les écrans d'envoi (ticket, rapport, contrôle interne, relances, niveaux de validation)
+     * transmettent les groupes choisis sous cette forme, à côté des adresses saisies.
+     */
+    public static final String PREFIXE_GROUPE = "groupe:";
+
+    /** Identifiant du groupe si l'entrée est un jeton « groupe:<id> », sinon null. */
+    public static Long idGroupe(String entree) {
+        if (entree == null) return null;
+        String v = entree.trim();
+        if (!v.regionMatches(true, 0, PREFIXE_GROUPE, 0, PREFIXE_GROUPE.length())) return null;
+        try {
+            return Long.parseLong(v.substring(PREFIXE_GROUPE.length()).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Remplace les jetons « groupe:<id> » par les adresses des membres (lues maintenant : une
+     * modification du groupe vaut pour tous les envois qui l'utilisent). Les autres entrées sont
+     * gardées telles quelles, dans l'ordre ; un groupe supprimé ou d'une autre entreprise est ignoré.
+     * Les doublons (casse ignorée) sont retirés.
+     */
+    @Transactional(readOnly = true)
+    public List<String> developper(Collection<String> entrees) {
+        List<String> out = new ArrayList<>();
+        if (entrees == null || entrees.isEmpty()) return out;
+        List<Long> ids = entrees.stream().map(GroupeMailingService::idGroupe).filter(id -> id != null).toList();
+        Map<Long, GroupeMailingEntity> trouves = ids.isEmpty() ? Map.of() : parId(ids);
+        Set<String> vus = new java.util.HashSet<>();
+        for (String entree : entrees) {
+            if (entree == null || entree.isBlank()) continue;
+            Long id = idGroupe(entree);
+            List<String> adresses;
+            if (id != null) {
+                GroupeMailingEntity g = trouves.get(id);
+                adresses = g == null ? List.of() : decouper(g.getMembres());
+            } else {
+                adresses = List.of(entree.trim());
+            }
+            for (String a : adresses) {
+                if (vus.add(a.toLowerCase(Locale.ROOT))) out.add(a);
+            }
+        }
+        return out;
+    }
+
     /** Noms des groupes, dans l'ordre des identifiants (un groupe supprimé est ignoré). */
     @Transactional(readOnly = true)
     public List<String> noms(Collection<Long> ids) {

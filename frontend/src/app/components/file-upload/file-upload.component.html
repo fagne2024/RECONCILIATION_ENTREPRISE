@@ -457,6 +457,8 @@
                         <span>{{ 'FU.ClientVolume.MailCc' | translate }}</span>
                         <input type="text" class="ds-input" [(ngModel)]="clientVolumeMailCc" autocomplete="off">
                     </label>
+                    <app-groupes-mailing-picker [(groupesTo)]="clientVolumeGroupesTo" [(groupesCc)]="clientVolumeGroupesCc">
+                    </app-groupes-mailing-picker>
                     <p class="client-volume-mail-feedback" *ngIf="clientVolumeMailFeedback"
                        [ngClass]="'is-' + clientVolumeMailFeedback.type" role="status">
                         {{ clientVolumeMailFeedback.text }}

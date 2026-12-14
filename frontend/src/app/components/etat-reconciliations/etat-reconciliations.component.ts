@@ -34,6 +34,8 @@ import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
+import { GroupesMailingService } from '../../services/groupes-mailing.service';
+import { GroupesMailingPickerComponent } from '../../shared/ui/groupes-mailing-picker/groupes-mailing-picker.component';
 import { isoToMinutes, maxPoints, rankByAverageShare, rankByPoints, rankByShare } from '../../utils/top-users-share.util';
 
 type RecoSummaryStatus = 'RECONCILIE' | 'NON_RECONCILIE' | 'EN_COURS' | 'NON_RECONCILIE';
@@ -127,7 +129,7 @@ export interface TopUserCategory {
 @Component({
     selector: 'app-etat-reconciliations',
     standalone: true,
-    imports: [TranslateModule, CommonModule, FormsModule, ReactiveFormsModule],
+    imports: [TranslateModule, CommonModule, FormsModule, ReactiveFormsModule, GroupesMailingPickerComponent],
     templateUrl: './etat-reconciliations.component.html',
     styleUrls: ['./etat-reconciliations.component.scss']
 })
@@ -270,6 +272,9 @@ export class EtatReconciliationsComponent implements OnInit {
     blockingCommentStored: RecoJ1BlockingComment | null = null;
     mailRecipientsDraft = '';
     mailCcDraft = '';
+    /** Groupes de diffusion de la relance (« groupe:<id> », membres lus à chaque envoi). */
+    mailGroupesTo: number[] = [];
+    mailGroupesCc: number[] = [];
     mailAlertBusy = false;
     mailAlertMessage: string | null = null;
     // Popup "Vue semaine" (État des réconciliations)
@@ -761,8 +766,12 @@ export class EtatReconciliationsComponent implements OnInit {
         };
         this.blockingCommentDraft = this.getJ1CommentText(day, row);
         this.blockingCommentStored = this.getJ1CommentForCell(day, row);
-        this.mailRecipientsDraft = (this.blockingCommentStored?.mailRecipients || []).join(', ');
-        this.mailCcDraft = (this.blockingCommentStored?.mailCcRecipients || []).join(', ');
+        const to = GroupesMailingService.separer(this.blockingCommentStored?.mailRecipients);
+        const cc = GroupesMailingService.separer(this.blockingCommentStored?.mailCcRecipients);
+        this.mailRecipientsDraft = to.adresses.join(', ');
+        this.mailCcDraft = cc.adresses.join(', ');
+        this.mailGroupesTo = to.groupes;
+        this.mailGroupesCc = cc.groupes;
         this.mailAlertMessage = null;
         this.blockingCommentError = null;
         this.blockingCommentModalOpen = true;
@@ -777,6 +786,8 @@ export class EtatReconciliationsComponent implements OnInit {
         this.blockingCommentStored = null;
         this.mailRecipientsDraft = '';
         this.mailCcDraft = '';
+        this.mailGroupesTo = [];
+        this.mailGroupesCc = [];
         this.mailAlertMessage = null;
     }
 
@@ -894,8 +905,9 @@ export class EtatReconciliationsComponent implements OnInit {
         if (!payload) {
             return;
         }
-        const recipients = this.parseMailRecipients(this.mailRecipientsDraft);
-        const ccRecipients = this.parseMailRecipients(this.mailCcDraft).filter(r => !recipients.includes(r));
+        const recipients = GroupesMailingService.joindre(this.parseMailRecipients(this.mailRecipientsDraft), this.mailGroupesTo);
+        const ccRecipients = GroupesMailingService.joindre(this.parseMailRecipients(this.mailCcDraft), this.mailGroupesCc)
+            .filter(r => !recipients.includes(r));
         if (!recipients.length && ccRecipients.length) {
             this.blockingCommentError = this.t('ETA.mail.ccWithoutRecipients');
             return;

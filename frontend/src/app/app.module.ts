@@ -81,6 +81,7 @@ import { EcartBoComponent } from './components/ecart-bo/ecart-bo.component';
 import { EcartPartenaireComponent } from './components/ecart-partenaire/ecart-partenaire.component';
 import { RapportReconciliationBoPartenaireComponent } from './components/rapport-reconciliation-bo-partenaire/rapport-reconciliation-bo-partenaire.component';
 import { ControleInterneBoPartenaireComponent } from './components/controle-interne-bo-partenaire/controle-interne-bo-partenaire.component';
+import { GroupesMailingPickerComponent } from './shared/ui/groupes-mailing-picker/groupes-mailing-picker.component';
 import { TraitementJobBannerComponent } from './components/traitement-job-banner/traitement-job-banner.component';
 import { DriveSaveDialogComponent } from './components/drive-save-dialog/drive-save-dialog.component';
 import { DriveSaveTrayComponent } from './components/drive-save-tray/drive-save-tray.component';
@@ -141,6 +142,7 @@ registerLocaleData(localeEn, 'en');
         LanguageSwitcherComponent
     ],
     imports: [
+        GroupesMailingPickerComponent,
         BrowserModule,
         BrowserAnimationsModule,
         CommonModule,

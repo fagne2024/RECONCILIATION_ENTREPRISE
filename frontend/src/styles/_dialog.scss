@@ -201,6 +201,48 @@
       font-size: var(--text-sm);
     }
 
+    .popup-field[hidden] { display: none; }
+
+    // Groupes de diffusion : nom du groupe + bascules À / Cc
+    .popup-groupes-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      font-weight: 400;
+    }
+
+    .popup-groupe {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      padding: 2px 4px 2px var(--space-2);
+      border: var(--border-width) solid var(--color-border-strong);
+      border-radius: 999px;
+      background: var(--color-surface);
+    }
+
+    .popup-groupe-nom { font-weight: 600; }
+
+    .popup-groupe-btn {
+      padding: 1px var(--space-2);
+      border: var(--border-width) solid var(--color-border-strong);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--color-text-primary);
+      font: inherit;
+      font-size: var(--text-xs, 11.5px);
+      font-weight: 600;
+      cursor: pointer;
+
+      &.on {
+        border-color: var(--color-accent);
+        background: var(--color-accent);
+        color: var(--color-accent-contrast);
+      }
+
+      &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+    }
+
     .popup-textarea {
       min-height: 220px;
       padding: var(--space-2) var(--space-3);

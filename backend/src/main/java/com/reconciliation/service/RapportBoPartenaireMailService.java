@@ -78,6 +78,8 @@ public class RapportBoPartenaireMailService {
     private final EntrepriseBrandingRepository brandingRepository;
     private final UserRepository userRepository;
     private final PartenaireRapportService partenaireRapportService;
+    /** Groupes de diffusion (« groupe:<id> » dans À / Cc) ; null dans les tests unitaires. */
+    private final GroupeMailingService groupes;
 
     /** Logo de l'application (icône « flèches circulaires » de ReconciliApp), lu une fois. */
     private volatile Image logoApplication;
@@ -108,7 +110,8 @@ public class RapportBoPartenaireMailService {
         EntrepriseRepository entrepriseRepository,
         EntrepriseBrandingRepository brandingRepository,
         UserRepository userRepository,
-        PartenaireRapportService partenaireRapportService
+        PartenaireRapportService partenaireRapportService,
+        GroupeMailingService groupes
     ) {
         this.emailService = emailService;
         this.permissionCheckService = permissionCheckService;
@@ -116,6 +119,7 @@ public class RapportBoPartenaireMailService {
         this.brandingRepository = brandingRepository;
         this.userRepository = userRepository;
         this.partenaireRapportService = partenaireRapportService;
+        this.groupes = groupes;
     }
 
     /** Aperçu (page HTML complète, identique au corps du mail sans message d'introduction). */
@@ -154,8 +158,8 @@ public class RapportBoPartenaireMailService {
      */
     public int envoyerSansControle(RapportBoPartenaireEnvoiRequest req, String emetteur, String replyTo) {
         validerContenu(req);
-        List<String> a = adressesValides(req.getDestinataires(), "destinataire");
-        List<String> cc = adressesValides(req.getCopie(), "copie");
+        List<String> a = adressesValides(developper(req.getDestinataires()), "destinataire");
+        List<String> cc = adressesValides(developper(req.getCopie()), "copie");
         cc.removeIf(a::contains);
         if (a.isEmpty()) {
             throw new IllegalArgumentException("Indiquez au moins un destinataire.");
@@ -214,6 +218,11 @@ public class RapportBoPartenaireMailService {
                 throw new IllegalArgumentException("Texte trop long (maximum " + MAX_TEXTE + " caractères).");
             }
         }
+    }
+
+    /** Remplace les groupes de diffusion choisis par les adresses de leurs membres. */
+    private List<String> developper(List<String> brutes) {
+        return groupes == null || brutes == null ? brutes : groupes.developper(brutes);
     }
 
     static List<String> adressesValides(List<String> brutes, String libelle) {

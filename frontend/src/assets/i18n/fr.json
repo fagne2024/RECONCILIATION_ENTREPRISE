@@ -10192,7 +10192,13 @@
     "errEmptyBody": "Le message est vide.",
     "sent": "E-mail envoyé ({{p0}} adresse(s)).",
     "sentTitle": "E-mail ticket",
-    "sendFailed": "L'e-mail n'a pas pu être envoyé."
+    "sendFailed": "L'e-mail n'a pas pu être envoyé.",
+    "groups": "Groupes de diffusion",
+    "groupTo": "À",
+    "groupCc": "Cc",
+    "groupAdd": "Ajouter",
+    "groupsHint": "Les membres d'un groupe sont lus au moment de l'envoi.",
+    "groupsLabel": "Groupes : {{p0}}"
   },
   "BQDL": {
     "exporter": "Exporter",

@@ -56,7 +56,7 @@ public class RecoBlockingCommentMailAlertService {
     public static final String STOP_NO_COMMENT = "COMMENTAIRE_ABSENT";
 
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    private static final int MAX_RECIPIENTS = 20;
+    private static final int MAX_RECIPIENTS = 50;
     private static final DateTimeFormatter FR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final RecoBlockingCommentMailAlertRepository alertRepository;
@@ -64,6 +64,8 @@ public class RecoBlockingCommentMailAlertService {
     private final RecoJ1BlockingCommentService commentService;
     private final Result8RecRepository result8RecRepository;
     private final EmailService emailService;
+    /** Groupes de diffusion (« groupe:<id> » mémorisés tels quels, membres lus à chaque relance). */
+    private final GroupeMailingService groupeMailingService;
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTransactionManager transactionManager;
 
@@ -84,6 +86,9 @@ public class RecoBlockingCommentMailAlertService {
         List<String> recipients = normalizeRecipients(request.getRecipients(), true);
         List<String> ccRecipients = new ArrayList<>(normalizeRecipients(request.getCcRecipients(), false));
         ccRecipients.removeAll(recipients);
+        if (groupeMailingService.developper(recipients).isEmpty()) {
+            throw new IllegalArgumentException("Le groupe de diffusion choisi n'a aucun membre.");
+        }
 
         RecoJ1BlockingCommentEntity comment = commentRepository
             .findByRecoDateAndServiceAndCountryAndEnv(scope.recoDate, scope.service, scope.country, scope.env)
@@ -200,9 +205,15 @@ public class RecoBlockingCommentMailAlertService {
     private String sendReminder(RecoBlockingCommentMailAlertEntity alert, RecoJ1BlockingCommentEntity comment, String status) {
         String error = null;
         try {
+            List<String> to = groupeMailingService.developper(splitRecipients(alert.getRecipients()));
+            List<String> cc = new ArrayList<>(groupeMailingService.developper(splitRecipients(alert.getCcRecipients())));
+            cc.removeIf(m -> to.stream().anyMatch(t -> t.equalsIgnoreCase(m)));
+            if (to.isEmpty()) {
+                throw new IllegalStateException("Aucun destinataire : le groupe de diffusion est vide ou supprimé.");
+            }
             emailService.sendRecoBlockingReminderEmail(
-                splitRecipients(alert.getRecipients()),
-                splitRecipients(alert.getCcRecipients()),
+                to,
+                cc,
                 buildSubject(alert, status),
                 buildBody(alert, comment, status)
             );
@@ -353,7 +364,11 @@ public class RecoBlockingCommentMailAlertService {
                 if (email.isEmpty()) {
                     continue;
                 }
-                if (EMAIL.matcher(email).matches()) {
+                // Groupe de diffusion : gardé sous la forme « groupe:<id> », développé à chaque envoi
+                Long groupe = GroupeMailingService.idGroupe(email);
+                if (groupe != null) {
+                    unique.add(GroupeMailingService.PREFIXE_GROUPE + groupe);
+                } else if (EMAIL.matcher(email).matches()) {
                     unique.add(email);
                 } else {
                     invalid.add(part.trim());

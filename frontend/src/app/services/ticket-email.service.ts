@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { I18nService } from './i18n/i18n.service';
 import { NiveauxValidationConfigService } from './niveaux-validation-config.service';
 import { PopupService } from './popup.service';
+import { GroupesMailingService } from './groupes-mailing.service';
 
 /** Contexte de l'e-mail : écarts de réconciliation (transactions) ou opération bancaire en suspens. */
 export type TicketEmailContext = 'transaction' | 'banque';
@@ -25,6 +26,7 @@ const ENDPOINTS: Record<TicketEmailContext, string> = {
  * Après la saisie (validation) d'un ID ticket : propose un e-mail pré-rempli
  * (destinataires + copie de la configuration des niveaux de validation du pays,
  * à défaut les dernières adresses utilisées) que l'utilisateur relit avant l'envoi.
+ * Les groupes de diffusion de l'entreprise peuvent être cochés en À / Cc.
  */
 @Injectable({ providedIn: 'root' })
 export class TicketEmailService {
@@ -33,16 +35,27 @@ export class TicketEmailService {
   constructor(
     private http: HttpClient,
     private popupService: PopupService,
-    private niveauxConfig: NiveauxValidationConfigService
+    private niveauxConfig: NiveauxValidationConfigService,
+    private groupesMailing: GroupesMailingService
   ) {}
 
   async propose(proposal: TicketEmailProposal): Promise<boolean> {
-    const defaults = await this.defaultRecipients(proposal.context, proposal.pays);
+    const [defaults, groupes] = await Promise.all([
+      this.defaultRecipients(proposal.context, proposal.pays),
+      this.groupesMailing.lister()
+    ]);
+    // Groupes de diffusion (« groupe:<id> ») : présélectionnés, hors champs de saisie.
+    const existe = (id: number) => groupes.some(g => g.id === id);
+    const to = GroupesMailingService.separer(defaults.to);
+    const cc = GroupesMailingService.separer(defaults.cc);
     const saisie = await this.popupService.showEmailCompose({
       title: I18nService.t(proposal.context === 'banque' ? 'MAIL.titleBanque' : 'MAIL.titleTransaction'),
       intro: I18nService.t('MAIL.intro'),
-      to: defaults.to,
-      cc: defaults.cc,
+      to: to.adresses,
+      cc: cc.adresses,
+      groupes,
+      groupesTo: to.groupes.filter(existe),
+      groupesCc: cc.groupes.filter(existe),
       subject: proposal.subject,
       body: proposal.body
     });
@@ -93,11 +106,13 @@ export class TicketEmailService {
     return { to: dedupTo, cc: dedupCc };
   }
 
+  /** Adresses et groupes (« groupe:<id> ») sans doublon. */
   private dedup(list: string[]): string[] {
     const seen = new Set<string>();
     return list.map(m => (m || '').trim()).filter(m => {
       const k = m.toLowerCase();
-      if (!m.includes('@') || seen.has(k)) return false;
+      const valide = m.includes('@') || GroupesMailingService.idGroupe(m) != null;
+      if (!valide || seen.has(k)) return false;
       seen.add(k);
       return true;
     });

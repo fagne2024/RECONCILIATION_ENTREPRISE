@@ -520,6 +520,11 @@
                     [placeholder]="'ETA.mail.recipientsPlaceholder' | translate"
                     [disabled]="mailAlertBusy || blockingCommentSaving"
                 />
+                <app-groupes-mailing-picker
+                    [(groupesTo)]="mailGroupesTo"
+                    [(groupesCc)]="mailGroupesCc"
+                    [disabled]="mailAlertBusy || blockingCommentSaving">
+                </app-groupes-mailing-picker>
                 <p class="j1-mail-status" *ngIf="isMailAlertActive && blockingCommentStored as stored">
                     {{ 'ETA.mail.activeInfo' | translate:{ count: stored.mailSendCount || 0, date: formatMailDateTime(stored.mailLastSentAt) } }}
                 </p>

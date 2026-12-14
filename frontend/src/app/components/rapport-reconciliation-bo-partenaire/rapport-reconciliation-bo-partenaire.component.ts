@@ -1,3 +1,4 @@
+import { GroupesMailingService } from '../../services/groupes-mailing.service';
 import {
   ChangeDetectorRef,
   Component,
@@ -362,6 +363,9 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     actionsConvenues: '',
     prochaineReconciliation: ''
   };
+  /** Groupes de diffusion en À / Cc (« groupe:<id> », membres lus par le serveur à l'envoi). */
+  envoiGroupesTo: number[] = [];
+  envoiGroupesCc: number[] = [];
   private apercuSub?: Subscription;
 
   /** Bouton « Envoyer le rapport » : action « envoyer_rapport » cochée sur le sous-menu (admins : toujours). */
@@ -565,7 +569,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     }
     const a = RapportReconciliationBoPartenaireComponent.decouperAdresses(this.envoiForm.destinataires);
     const cc = RapportReconciliationBoPartenaireComponent.decouperAdresses(this.envoiForm.copie);
-    if (a.length === 0) {
+    if (a.length === 0 && this.envoiGroupesTo.length === 0) {
       await this.popupService.showWarning(this.t('RBP.mail.noRecipient'));
       return;
     }
@@ -576,7 +580,10 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     }
     this.envoiEnCours = true;
     this.cdr.markForCheck();
-    this.rapportMailService.envoyer(this.construirePayloadEnvoi(a, cc)).subscribe({
+    this.rapportMailService.envoyer(this.construirePayloadEnvoi(
+      GroupesMailingService.joindre(a, this.envoiGroupesTo),
+      GroupesMailingService.joindre(cc, this.envoiGroupesCc)
+    )).subscribe({
       next: async (res) => {
         this.envoiEnCours = false;
         this.fermerEnvoiRapport();

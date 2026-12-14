@@ -91,6 +91,9 @@ public class OperationBancaireController {
     @Autowired
     private com.reconciliation.service.TicketEmailService ticketEmailService;
 
+    @Autowired
+    private com.reconciliation.service.GroupeMailingService groupeMailingService;
+
     /** E-mail proposé après la saisie d'un ID ticket : opération bancaire en suspens. */
     @PostMapping("/send-ticket-email")
     public ResponseEntity<java.util.Map<String, Object>> sendTicketEmail(
@@ -119,7 +122,8 @@ public class OperationBancaireController {
         java.util.Set<String> recipients = new java.util.LinkedHashSet<>();
         for (List<String> list : java.util.Arrays.asList(request.destinataires, request.copie)) {
             if (list == null) continue;
-            for (String mail : list) {
+            // Groupes de diffusion (« groupe:<id> ») remplacés par les adresses de leurs membres
+            for (String mail : groupeMailingService.developper(list)) {
                 if (mail != null && EMAIL_PATTERN.matcher(mail.trim()).matches()) {
                     recipients.add(mail.trim());
                 }

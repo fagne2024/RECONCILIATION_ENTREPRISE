@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 @Service
 public class ClientVolumeAlertService {
 
-    static final int MAX_RECIPIENTS = 20;
+    static final int MAX_RECIPIENTS = 50;
     /** Nombre maximal de numéros détaillés dans le corps du mail (le reste est résumé). */
     static final int MAX_DETAIL_LINES = 100;
     private static final int MAX_ENTRIES = 5000;
@@ -25,9 +25,12 @@ public class ClientVolumeAlertService {
         Pattern.compile("^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
     private final EmailService emailService;
+    /** Groupes de diffusion (« groupe:<id> » dans À / Cc) ; null dans les tests unitaires. */
+    private final GroupeMailingService groupes;
 
-    public ClientVolumeAlertService(EmailService emailService) {
+    public ClientVolumeAlertService(EmailService emailService, GroupeMailingService groupes) {
         this.emailService = emailService;
+        this.groupes = groupes;
     }
 
     /** @return le nombre de destinataires (To + Cc) auxquels l'alerte a été envoyée. */
@@ -35,8 +38,8 @@ public class ClientVolumeAlertService {
         if (request == null) {
             throw new IllegalArgumentException("Requête vide.");
         }
-        List<String> to = normalizeRecipients(request.getTo());
-        List<String> cc = normalizeRecipients(request.getCc());
+        List<String> to = normalizeRecipients(developper(request.getTo()));
+        List<String> cc = normalizeRecipients(developper(request.getCc()));
         cc.removeAll(to);
         if (to.isEmpty()) {
             throw new IllegalArgumentException("Au moins un destinataire est requis.");
@@ -54,6 +57,11 @@ public class ClientVolumeAlertService {
 
         emailService.sendClientVolumeAlertEmail(to, cc, buildSubject(request), buildBody(request));
         return to.size() + cc.size();
+    }
+
+    /** Remplace les groupes de diffusion choisis par les adresses de leurs membres. */
+    private List<String> developper(List<String> raw) {
+        return groupes == null || raw == null ? raw : groupes.developper(raw);
     }
 
     static List<String> normalizeRecipients(List<String> raw) {

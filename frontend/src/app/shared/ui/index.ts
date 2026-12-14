@@ -31,3 +31,4 @@ export const DS_UI = [
   DsStateComponent,
   DsTabsComponent
 ] as const;
+export * from './groupes-mailing-picker/groupes-mailing-picker.component';

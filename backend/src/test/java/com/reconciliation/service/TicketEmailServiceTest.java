@@ -31,7 +31,7 @@ class TicketEmailServiceTest {
     @SuppressWarnings("unchecked")
     void envoieUnSeulMessageAvecCopieSansDoublonEtObjetSurUneLigne() {
         EmailService email = mock(EmailService.class);
-        TicketEmailService service = new TicketEmailService(email);
+        TicketEmailService service = new TicketEmailService(email, null);
 
         TicketEmailService.Result result = service.send(
                 request(List.of("a@x.com", "pas-une-adresse"), List.of("a@x.com", "b@x.com"), "Ticket 12\r\nBcc: pirate@x.com", "Bonjour"),
@@ -53,7 +53,7 @@ class TicketEmailServiceTest {
     @Test
     void refuseSansDestinataireOuNonAuthentifie() {
         EmailService email = mock(EmailService.class);
-        TicketEmailService service = new TicketEmailService(email);
+        TicketEmailService service = new TicketEmailService(email, null);
 
         assertEquals(400, service.send(request(List.of(), List.of("b@x.com"), "o", "m"), "agent", "d").status());
         assertEquals(401, service.send(request(List.of("a@x.com"), null, "o", "m"), null, "d").status());
@@ -66,9 +66,26 @@ class TicketEmailServiceTest {
         EmailService email = mock(EmailService.class);
         doThrow(new IllegalStateException("SMTP")).when(email)
                 .sendClientVolumeAlertEmail(anyList(), anyList(), any(), anyString());
-        TicketEmailService service = new TicketEmailService(email);
+        TicketEmailService service = new TicketEmailService(email, null);
 
         assertEquals(502, service.send(request(List.of("a@x.com"), null, "", "m"), "agent", "Opération bancaire en suspens").status());
         verify(email).sendClientVolumeAlertEmail(anyList(), anyList(), org.mockito.ArgumentMatchers.eq("Opération bancaire en suspens"), anyString());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void groupeDeDiffusionRemplaceParSesMembres() {
+        EmailService email = mock(EmailService.class);
+        GroupeMailingService groupes = mock(GroupeMailingService.class);
+        org.mockito.Mockito.when(groupes.developper(List.of("groupe:3"))).thenReturn(List.of("a@x.com", "b@x.com"));
+        org.mockito.Mockito.when(groupes.developper(List.of("b@x.com", "c@x.com"))).thenReturn(List.of("b@x.com", "c@x.com"));
+        TicketEmailService service = new TicketEmailService(email, groupes);
+
+        assertEquals(200, service.send(request(List.of("groupe:3"), List.of("b@x.com", "c@x.com"), "o", "m"), "agent", "d").status());
+        ArgumentCaptor<List<String>> to = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<String>> cc = ArgumentCaptor.forClass(List.class);
+        verify(email).sendClientVolumeAlertEmail(to.capture(), cc.capture(), anyString(), anyString());
+        assertEquals(List.of("a@x.com", "b@x.com"), to.getValue());
+        assertEquals(List.of("c@x.com"), cc.getValue());
     }
 }

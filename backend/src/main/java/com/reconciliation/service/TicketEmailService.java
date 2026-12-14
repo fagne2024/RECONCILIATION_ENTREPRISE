@@ -18,13 +18,16 @@ import java.util.regex.Pattern;
 public class TicketEmailService {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+$");
-    private static final int MAX_DESTINATAIRES = 30;
+    private static final int MAX_DESTINATAIRES = 50;
     private static final int MAX_MESSAGE = 20000;
 
     private final EmailService emailService;
+    /** Groupes de diffusion (« groupe:<id> » dans À / Cc) ; null dans les tests unitaires. */
+    private final GroupeMailingService groupes;
 
-    public TicketEmailService(EmailService emailService) {
+    public TicketEmailService(EmailService emailService, GroupeMailingService groupes) {
         this.emailService = emailService;
+        this.groupes = groupes;
     }
 
     /** Corps de la requête envoyée par l'écran (le message est rédigé et relu par l'utilisateur). */
@@ -45,8 +48,8 @@ public class TicketEmailService {
         if (request == null) {
             return new Result(400, Map.of("message", "Requête vide"));
         }
-        Set<String> to = adresses(request.destinataires);
-        Set<String> cc = adresses(request.copie);
+        Set<String> to = adresses(developper(request.destinataires));
+        Set<String> cc = adresses(developper(request.copie));
         cc.removeAll(to);
         if (to.isEmpty()) {
             return new Result(400, Map.of("message", "Aucun destinataire valide"));
@@ -74,6 +77,11 @@ public class TicketEmailService {
             return new Result(502, Map.of("message", "E-mail non envoyé : " + e.getMessage(), "envoyes", 0));
         }
         return new Result(200, Map.of("envoyes", to.size() + cc.size(), "destinataires", to.size(), "copie", cc.size()));
+    }
+
+    /** Remplace les groupes de diffusion choisis par les adresses de leurs membres. */
+    private List<String> developper(List<String> list) {
+        return groupes == null || list == null ? list : groupes.developper(list);
     }
 
     private static Set<String> adresses(List<String> list) {

@@ -79,4 +79,15 @@ class GroupeMailingServiceTest {
         assertThatThrownBy(() -> service.verifier(List.of(1L, 9L))).hasMessageContaining("introuvable");
         assertThat(GroupeMailingService.ids(" 3, x ,7")).containsExactly(3L, 7L);
     }
+
+    @Test
+    void developpeLesJetonsGroupeEnAdressesDesMembres() {
+        when(repository.findAllById(any())).thenReturn(List.of(groupe(1L, "Support", "a@x.com,b@x.com"), groupe(2L, "Reco", "B@x.com,c@x.com")));
+        assertThat(service.developper(List.of("z@x.com", "groupe:1", " GROUPE:2 ", "groupe:9", "a@x.com")))
+            .containsExactly("z@x.com", "a@x.com", "b@x.com", "c@x.com");
+        assertThat(GroupeMailingService.idGroupe("groupe:12")).isEqualTo(12L);
+        assertThat(GroupeMailingService.idGroupe("groupe:abc")).isNull();
+        assertThat(GroupeMailingService.idGroupe("a@x.com")).isNull();
+        assertThat(service.developper(null)).isEmpty();
+    }
 }

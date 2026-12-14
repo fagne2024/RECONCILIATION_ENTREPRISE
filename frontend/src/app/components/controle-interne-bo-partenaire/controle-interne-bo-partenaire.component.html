@@ -575,6 +575,11 @@
             class="ci-comment-input"
           />
         </label>
+        <app-groupes-mailing-picker
+          *ngIf="canSendEmailControleInterne"
+          [showCc]="false"
+          [(groupesTo)]="groupesEmail">
+        </app-groupes-mailing-picker>
         <label class="ci-comment-label" *ngIf="canConsultCommentaireControleInterne || canModifyCommentaireControleInterne">
           <span>{{ 'TBL.comment' | translate }}</span>
           <textarea
@@ -603,7 +608,7 @@
             class="ci-btn-send-email"
             *ngIf="canSendEmailControleInterne"
             (click)="envoyerCommentaireParMail()"
-            [disabled]="savingComment || sendingCommentEmail || !selectedCountry || !destinatairesEmails.trim()"
+            [disabled]="savingComment || sendingCommentEmail || !selectedCountry || (!destinatairesEmails.trim() && !groupesEmail.length)"
           >
             <i class="fas" [ngClass]="sendingCommentEmail ? 'fa-spinner fa-spin' : 'fa-envelope'"></i>
             {{ 'CIB.comment.sendEmail' | translate }}

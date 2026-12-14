@@ -8,13 +8,15 @@ import { NiveauxValidationConfigService, NiveauTraitementConfig, NiveauxValidati
 import { Pays } from '../../models/pays.model';
 import { Profil } from '../../models/profil.model';
 import { I18nService } from '../../services/i18n/i18n.service';
+import { GroupesMailingService } from '../../services/groupes-mailing.service';
+import { GroupesMailingPickerComponent } from '../../shared/ui/groupes-mailing-picker/groupes-mailing-picker.component';
 
 type ToastType = 'success' | 'error' | 'info' | 'warning';
 
 @Component({
   selector: 'app-niveaux-validation-reco',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, GroupesMailingPickerComponent],
   templateUrl: './niveaux-validation-reco.component.html',
   styleUrls: ['./niveaux-validation-reco.component.scss']
 })
@@ -37,6 +39,9 @@ export class NiveauxValidationRecoComponent implements OnInit, OnDestroy {
   // Saisie texte des emails (TO / CC) du niveau en cours d'édition
   niveauEmailsDestinatairesInput = '';
   niveauEmailsCopieInput = '';
+  // Groupes de diffusion (« groupe:<id> ») du niveau en cours d'édition
+  niveauGroupesTo: number[] = [];
+  niveauGroupesCc: number[] = [];
 
   nouvelNiveau = {
     valeur: '',
@@ -66,10 +71,13 @@ export class NiveauxValidationRecoComponent implements OnInit, OnDestroy {
     private paysService: PaysService, 
     private profilService: ProfilService,
     private configService: NiveauxValidationConfigService,
-    private translate: TranslateService
+    private translate: TranslateService,
+    private groupesMailing: GroupesMailingService
   ) {}
 
   ngOnInit(): void {
+    // Noms des groupes de diffusion affichés dans le tableau des niveaux
+    void this.groupesMailing.lister();
     this.chargerPays();
     this.chargerProfils();
     this.chargerConfigDepuisService();
@@ -242,8 +250,10 @@ export class NiveauxValidationRecoComponent implements OnInit, OnDestroy {
 
   /** Reporte les emails saisis dans le formulaire vers le niveau en cours. */
   private syncNiveauFormEmails(): void {
-    this.nouvelNiveau.destinatairesEmail = this.parseEmails(this.niveauEmailsDestinatairesInput);
-    this.nouvelNiveau.copieEmail = this.parseEmails(this.niveauEmailsCopieInput);
+    this.nouvelNiveau.destinatairesEmail = GroupesMailingService.joindre(
+      this.parseEmails(this.niveauEmailsDestinatairesInput), this.niveauGroupesTo);
+    this.nouvelNiveau.copieEmail = GroupesMailingService.joindre(
+      this.parseEmails(this.niveauEmailsCopieInput), this.niveauGroupesCc);
   }
 
   // --- Niveaux de traitement ---
@@ -282,8 +292,12 @@ export class NiveauxValidationRecoComponent implements OnInit, OnDestroy {
       copieEmail: [...(niveau.copieEmail || [])],
       envoiAutomatiqueEmail: niveau.envoiAutomatiqueEmail === true
     };
-    this.niveauEmailsDestinatairesInput = (niveau.destinatairesEmail || []).join(', ');
-    this.niveauEmailsCopieInput = (niveau.copieEmail || []).join(', ');
+    const to = GroupesMailingService.separer(niveau.destinatairesEmail);
+    const cc = GroupesMailingService.separer(niveau.copieEmail);
+    this.niveauEmailsDestinatairesInput = to.adresses.join(', ');
+    this.niveauEmailsCopieInput = cc.adresses.join(', ');
+    this.niveauGroupesTo = to.groupes;
+    this.niveauGroupesCc = cc.groupes;
     this.editIndex = index;
     this.isEditingNiveau = true;
   }
@@ -310,6 +324,8 @@ export class NiveauxValidationRecoComponent implements OnInit, OnDestroy {
     };
     this.niveauEmailsDestinatairesInput = '';
     this.niveauEmailsCopieInput = '';
+    this.niveauGroupesTo = [];
+    this.niveauGroupesCc = [];
     this.editIndex = null;
     this.isEditingNiveau = false;
   }
@@ -321,7 +337,13 @@ export class NiveauxValidationRecoComponent implements OnInit, OnDestroy {
 
   /** Libellé des emails en copie d'un niveau. */
   getNiveauCopieLabel(niveau: NiveauTraitementConfig): string {
-    return (niveau.copieEmail || []).join(', ');
+    return this.groupesMailing.libelle(niveau.copieEmail);
+  }
+
+  /** Destinataires d'un niveau pour l'affichage : noms des groupes puis adresses. */
+  getNiveauDestinataires(niveau: NiveauTraitementConfig): string[] {
+    const { adresses, groupes } = GroupesMailingService.separer(niveau.destinatairesEmail);
+    return [...groupes.map(id => this.groupesMailing.nom(id)), ...adresses];
   }
 
   toggleProfilAutorise(profilId: number): void {

@@ -95,6 +95,8 @@ import {
     guessServiceColumn
 } from '../../utils/client-volume-check.util';
 import { formatGridCellAsString, isTransactionIdPreserveColumn, isMsisdnPreserveColumn } from '../../utils/text-cell.util';
+import { GroupesMailingService } from '../../services/groupes-mailing.service';
+import { GroupesMailingPickerComponent } from '../../shared/ui/groupes-mailing-picker/groupes-mailing-picker.component';
 
 /** Popup de filtre affiché (agences, services, statuts, paiements — BO ou partenaire). */
 export type FilterStepId =
@@ -164,7 +166,7 @@ const MAX_FILTER_STEP_HISTORY = 30;
 @Component({
     selector: 'app-file-upload',
     standalone: true,
-    imports: [CommonModule, FormsModule, TranslateModule],
+    imports: [CommonModule, FormsModule, TranslateModule, GroupesMailingPickerComponent],
     templateUrl: './file-upload.component.html',
     styleUrls: ['./file-upload.component.scss']
 })
@@ -11395,10 +11397,13 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     clientVolumeMailOpen = false;
     clientVolumeMailTo = '';
     clientVolumeMailCc = '';
+    /** Groupes de diffusion en À / Cc (« groupe:<id> », développés par le serveur). */
+    clientVolumeGroupesTo: number[] = [];
+    clientVolumeGroupesCc: number[] = [];
     clientVolumeMailSending = false;
     clientVolumeMailFeedback: { type: 'success' | 'error'; text: string } | null = null;
     private static readonly CLIENT_VOLUME_MAIL_KEY = 'clientVolumeAlertRecipients';
-    private static readonly MAIL_RECIPIENTS_MAX = 20;
+    private static readonly MAIL_RECIPIENTS_MAX = 50;
 
     toggleClientVolumeMail(): void {
         this.clientVolumeMailOpen = !this.clientVolumeMailOpen;
@@ -11409,6 +11414,8 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 if (saved) {
                     this.clientVolumeMailTo = String(saved.to || '');
                     this.clientVolumeMailCc = String(saved.cc || '');
+                    this.clientVolumeGroupesTo = Array.isArray(saved.groupesTo) ? saved.groupesTo.filter(Number.isInteger) : [];
+                    this.clientVolumeGroupesCc = Array.isArray(saved.groupesCc) ? saved.groupesCc.filter(Number.isInteger) : [];
                 }
             } catch {
                 // stockage indisponible : saisie manuelle
@@ -11424,7 +11431,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         const re = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
         const to = this.parseMailRecipients(this.clientVolumeMailTo);
         const cc = this.parseMailRecipients(this.clientVolumeMailCc);
-        return to.length > 0
+        return (to.length > 0 || this.clientVolumeGroupesTo.length > 0)
             && to.length + cc.length <= FileUploadComponent.MAIL_RECIPIENTS_MAX
             && [...to, ...cc].every(e => re.test(e));
     }
@@ -11437,8 +11444,8 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         this.clientVolumeMailSending = true;
         this.clientVolumeMailFeedback = null;
         this.reconciliationService.sendClientVolumeAlert({
-            to: this.parseMailRecipients(this.clientVolumeMailTo),
-            cc: this.parseMailRecipients(this.clientVolumeMailCc),
+            to: GroupesMailingService.joindre(this.parseMailRecipients(this.clientVolumeMailTo), this.clientVolumeGroupesTo),
+            cc: GroupesMailingService.joindre(this.parseMailRecipients(this.clientVolumeMailCc), this.clientVolumeGroupesCc),
             source: this.clientVolumeTarget,
             serviceFilter: this.clientVolumeServiceFilter || undefined,
             phoneColumn: this.clientVolumePhoneColumn,
@@ -11473,7 +11480,9 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 try {
                     localStorage.setItem(FileUploadComponent.CLIENT_VOLUME_MAIL_KEY, JSON.stringify({
                         to: this.clientVolumeMailTo,
-                        cc: this.clientVolumeMailCc
+                        cc: this.clientVolumeMailCc,
+                        groupesTo: this.clientVolumeGroupesTo,
+                        groupesCc: this.clientVolumeGroupesCc
                     }));
                 } catch {
                     // stockage indisponible : sans conséquence

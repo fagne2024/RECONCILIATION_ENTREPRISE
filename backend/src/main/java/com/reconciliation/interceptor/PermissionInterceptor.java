@@ -181,7 +181,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
         // (donnees deja cloisonnees par tenant) ; l'ecriture reste soumise au
         // module "Modèles" via le controle de permissions ci-dessous.
         if ("GET".equalsIgnoreCase(method)
-                && (isCalculationRulesPath(path) || isModelNormalisationPath(path))
+                && (isCalculationRulesPath(path) || isModelNormalisationPath(path) || isGroupesMailingLecturePath(path))
                 && isAuthenticatedRequest()
                 && !isSuperAdminRequest()
                 && TenantContext.isSet()) {
@@ -320,6 +320,15 @@ public class PermissionInterceptor implements HandlerInterceptor {
         return path.equals(CALCULATION_RULES_PATH)
             || path.startsWith(CALCULATION_RULES_PATH + "/")
             || path.startsWith(CALCULATION_RULES_PATH + "?");
+    }
+
+    /**
+     * Groupes de diffusion en lecture (/api/groupes-mailing) : proposés en À / Cc partout où
+     * un utilisateur envoie un e-mail (ticket, rapport, contrôle interne, relances). Lecture
+     * ouverte à tout utilisateur de l'entreprise ; la gestion reste sous /api/configuration (ADMIN).
+     */
+    private boolean isGroupesMailingLecturePath(String path) {
+        return path.equals("/api/groupes-mailing") || path.startsWith("/api/groupes-mailing?");
     }
 
     private boolean isModelNormalisationPath(String path) {
