@@ -59,6 +59,62 @@ function formatJsDate(d: Date): string {
 }
 
 /**
+ * Date compacte sur 14 chiffres AAAAMMJJHHMMSS (ex. 20261212185926 = 12/12/2026 18:59:26).
+ * Accepte un nombre, un « .0 » final et le format texte Excel ="…". Renvoie les parties si la
+ * date est réelle (année 1900–2099, jour existant, heure valide), sinon null.
+ */
+function parseCompactDateTime14(val: unknown): [number, number, number, number, number, number] | null {
+    if (val === undefined || val === null || val === '') return null;
+    if (typeof val !== 'string' && typeof val !== 'number') return null;
+    let str = String(val).trim();
+    const texteExcel = /^="(.*)"$/.exec(str);
+    if (texteExcel) str = texteExcel[1].trim();
+    if (str.endsWith('.0')) str = str.slice(0, -2);
+    const m = /^((?:19|20)\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(str);
+    if (!m) return null;
+    const [y, mo, d, h, mi, s] = m.slice(1).map(Number);
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(y, mo, 0).getDate()) return null;
+    if (h > 23 || mi > 59 || s > 59) return null;
+    return [y, mo, d, h, mi, s];
+}
+
+/** La valeur est une date compacte AAAAMMJJHHMMSS valide (ex. 20261212185926). */
+export function isCompactDateTimeValue(val: unknown): boolean {
+    return parseCompactDateTime14(val) !== null;
+}
+
+/** Nom de colonne évoquant une date/heure, au sens large (détection des dates compactes). */
+const COMPACT_DATE_COLUMN_HINT = /date|heure|time|horodat|stamp|cr[eé]{2}|creat|updat|modifi|(^|_)(dt|ts)($|_)/i;
+
+/**
+ * Colonnes à convertir automatiquement au chargement : nom évoquant une date ET au moins 90 %
+ * des valeurs non vides (échantillon) au format AAAAMMJJHHMMSS. Le nom est exigé pour ne jamais
+ * toucher un identifiant de 14 chiffres (référence, n° de transaction).
+ */
+export function detectCompactDateTimeColumns(
+    columns: string[],
+    getValue: (index: number, column: string) => unknown,
+    rowCount: number,
+    sampleSize = 200
+): string[] {
+    const result: string[] = [];
+    const step = Math.max(1, Math.floor(rowCount / sampleSize));
+    for (const column of columns) {
+        if (!column || !(isDateColumnName(column) || COMPACT_DATE_COLUMN_HINT.test(column))) continue;
+        let filled = 0;
+        let compact = 0;
+        for (let i = 0; i < rowCount && filled < sampleSize; i += step) {
+            const v = getValue(i, column);
+            if (v === undefined || v === null || String(v).trim() === '') continue;
+            filled++;
+            if (isCompactDateTimeValue(v)) compact++;
+        }
+        if (filled > 0 && compact / filled >= 0.9) result.push(column);
+    }
+    return result;
+}
+
+/**
  * Formate une valeur de cellule date (texte, Date, ou numéro de série Excel).
  */
 export function formatSpreadsheetDateValue(val: unknown): string {
@@ -74,6 +130,13 @@ export function formatSpreadsheetDateValue(val: unknown): string {
     // Déjà au format français DD/MM/YYYY [HH:MM[:SS]]
     if (/^\d{1,2}\/\d{1,2}\/\d{4}(\s+\d{1,2}:\d{2}(:\d{2})?)?$/.test(str)) {
         return str;
+    }
+
+    // Date compacte AAAAMMJJHHMMSS (ex. 20261212185926) : avant le numéro de série Excel.
+    const compact = parseCompactDateTime14(val);
+    if (compact) {
+        const [y, mo, d, h, mi, s] = compact;
+        return formatJsDate(new Date(y, mo - 1, d, h, mi, s));
     }
 
     if (isExcelSerialDateValue(val)) {
@@ -169,6 +232,9 @@ export function formatOutputDateTime(val: unknown): unknown {
         return isoFromParts(val.getFullYear(), val.getMonth() + 1, val.getDate(),
             val.getHours(), val.getMinutes(), val.getSeconds()) ?? val;
     }
+    // Date compacte AAAAMMJJHHMMSS (ex. 20261212185926 → 2026-12-12 18:59:26), texte ou nombre.
+    const compact = parseCompactDateTime14(val);
+    if (compact) return isoFromParts(...compact) ?? val;
     if (typeof val === 'number' && !isExcelSerialDateValue(val)) return val;
     const str = String(val).trim();
     let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(str);

@@ -46,6 +46,8 @@ import {
     formatSpreadsheetCellValue,
     formatSpreadsheetDateValue,
     formatOutputDateTime,
+    detectCompactDateTimeColumns,
+    isCompactDateTimeValue,
     isDateColumnName,
     isExcelSerialDateValue
 } from '../../utils/date-format.util';
@@ -159,6 +161,12 @@ const UPLOAD_SESSION_FIELDS = [
 ] as const;
 
 type FilterStateSnapshot = Record<string, unknown>;
+
+/** Service saisi pour les lignes sans service du fichier traité (colonne finale + valeur). */
+interface ServiceSaisi {
+    colonne: string;
+    valeur: string;
+}
 
 /** Nombre maximal d'étapes mémorisées (chaque étape ne garde que des références aux données). */
 const MAX_FILTER_STEP_HISTORY = 30;
@@ -2185,21 +2193,20 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     /**
      * Traitement automatique : si le fichier final a une colonne service (ex. « Service ») vide
      * sur des lignes, prévient l'utilisateur et lui permet de saisir le service à y écrire.
-     * « Annuler » ou une saisie vide laisse les lignes telles quelles.
+     * Renvoie la colonne et le service saisi ; null si rien à demander, « Annuler » ou saisie vide
+     * (les lignes restent alors telles quelles).
      */
     private async proposerServicePourLignesVides(
         rows: Record<string, string>[],
         projectionColumns: string[],
         model: AutoProcessingModel
-    ): Promise<Record<string, string>[]> {
+    ): Promise<ServiceSaisi | null> {
         if (!rows.length) {
-            return rows;
+            return null;
         }
-        const colonnes = projectionColumns.length ? projectionColumns : Object.keys(rows[0] ?? {});
-        const norm = (c: string) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-        const colonne = colonnes.find(c => norm(c) === 'service') || colonnes.find(c => /service/.test(norm(c)));
+        const colonne = this.trouverColonneService(projectionColumns.length ? projectionColumns : Object.keys(rows[0] ?? {}));
         if (!colonne) {
-            return rows;
+            return null;
         }
         let vides = 0;
         const valeurs = new Set<string>();
@@ -2212,7 +2219,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             }
         }
         if (!vides) {
-            return rows;
+            return null;
         }
         const saisie = await this.popupService.showAutocompleteInput(
             I18nService.t('FU.msg.serviceVideDemande', {
@@ -2226,10 +2233,52 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             ''
         );
         const service = (saisie || '').trim();
-        if (!service) {
-            return rows;
+        return service ? { colonne, valeur: service } : null;
+    }
+
+    /** Colonne service du fichier : « Service » d'abord, sinon la première dont le nom contient « service ». */
+    private trouverColonneService(colonnes: string[]): string | undefined {
+        const norm = (c: string) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+        return colonnes.find(c => norm(c) === 'service') || colonnes.find(c => /service/.test(norm(c)));
+    }
+
+    /**
+     * Service saisi par l'utilisateur, écrit sur les lignes LUES (avant pré-traitement et règles) :
+     * les paramètres du modèle qui dépendent du service (filtres, renommages de valeurs ou de
+     * colonnes, concaténations, calculs et règles conditionnés sur le service) s'appliquent alors
+     * à ces lignes comme à celles qui avaient déjà un service. Écrit dans la colonne finale et
+     * dans les colonnes sources renommées vers elle ; seules les cellules vides sont remplies.
+     */
+    private injecterServiceSaisi(
+        rows: Record<string, string>[],
+        saisi: ServiceSaisi,
+        model: AutoProcessingModel,
+        columnRules: ColumnProcessingRule[]
+    ): void {
+        if (!rows.length) {
+            return;
         }
-        return rows.map(row => String(row[colonne] ?? '').trim() ? row : { ...row, [colonne]: service });
+        const norm = (c: string) => (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+        const cible = norm(saisi.colonne);
+        const candidates = new Set<string>([saisi.colonne]);
+        for (const r of model.preProcessingConfig?.columnRenameRules ?? []) {
+            if (r.enabled !== false && r.sourceColumn && norm(r.targetColumn) === cible) candidates.add(r.sourceColumn);
+        }
+        for (const r of columnRules) {
+            if (r.sourceColumn && norm(r.targetColumn) === cible) candidates.add(r.sourceColumn);
+        }
+        const presentes = new Set<string>();
+        for (const row of rows.slice(0, 50)) {
+            for (const key of Object.keys(row)) presentes.add(key);
+        }
+        // Aucune colonne service lue : elle est créée avec le service saisi (toutes ses lignes étaient vides).
+        const colonnes = [...candidates].filter(c => presentes.has(c));
+        if (!colonnes.length) colonnes.push(saisi.colonne);
+        for (const row of rows) {
+            for (const col of colonnes) {
+                if (!String(row[col] ?? '').trim()) row[col] = saisi.valeur;
+            }
+        }
     }
 
     /** Traite plusieurs modèles en une fois (module /traitement) — même fichier(s) pour chaque modèle. */
@@ -2448,7 +2497,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     private async runAssistedFileTreatmentForModel(
         model: AutoProcessingModel,
         files: File[],
-        options?: { suppressWarnings?: boolean }
+        options?: { suppressWarnings?: boolean; serviceSaisi?: ServiceSaisi }
     ): Promise<{
         success: boolean;
         outputName?: string;
@@ -2557,6 +2606,11 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 )
             );
             console.error('[DIAG-TRAITEMENT] APRÈS ENRICHISSEMENT:', workingRows.length);
+        }
+
+        // Relance après saisie du service : il est écrit avant les paramètres du modèle.
+        if (options?.serviceSaisi) {
+            this.injecterServiceSaisi(workingRows, options.serviceSaisi, model, columnRules);
         }
 
         let preProcessingResultMessage = '';
@@ -2708,7 +2762,22 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         }
 
         // Colonne service du modèle vide : l'utilisateur est prévenu et peut saisir le service.
-        exportRows = await this.proposerServicePourLignesVides(exportRows, projectionColumns, model);
+        // Le traitement est alors relancé avec ce service écrit dès la lecture, pour que toutes les
+        // configurations du modèle basées sur le service s'appliquent avant le fichier final.
+        if (options?.serviceSaisi) {
+            const { colonne, valeur } = options.serviceSaisi;
+            exportRows = exportRows.map(row =>
+                row[colonne] !== undefined && !String(row[colonne] ?? '').trim() ? { ...row, [colonne]: valeur } : row
+            );
+        } else {
+            const saisi = await this.proposerServicePourLignesVides(exportRows, projectionColumns, model);
+            if (saisi) {
+                await this.updateTraitementProgress(
+                    I18nService.t('FU.msg.serviceSaisiRelance', { p0: saisi.valeur, p1: model.name })
+                );
+                return this.runAssistedFileTreatmentForModel(model, files, { ...options, serviceSaisi: saisi });
+            }
+        }
 
         // Montants en notation scientifique / à décimales nulles (« 1.0E7 », « 4000000.0 ») : réécrits
         // en notation simple avant le téléchargement et les résultats, pour tous les modèles.
@@ -4792,11 +4861,18 @@ export class FileUploadComponent implements OnInit, OnDestroy {
      * Modifie les lignes en place.
      */
     private normalizeJsDateValuesInRows(rows: Record<string, any>[]): void {
+        // Colonnes au format compact AAAAMMJJHHMMSS (ex. 20261212185926) détectées sur les valeurs,
+        // même quand leur nom n'est pas reconnu comme une date (ex. « Horodatage », « Created_TS »).
+        const compactColumns = new Set(detectCompactDateTimeColumns(
+            Object.keys(rows[0] ?? {}),
+            (i, col) => rows[i]?.[col],
+            rows.length
+        ));
         const dateColumns = new Map<string, boolean>();
         const isDateColumn = (key: string) => {
             let v = dateColumns.get(key);
             if (v === undefined) {
-                v = isDateColumnName(key);
+                v = isDateColumnName(key) || compactColumns.has(key);
                 dateColumns.set(key, v);
             }
             return v;
@@ -4806,6 +4882,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             for (const key of Object.keys(row)) {
                 const value = row[key];
                 if (value instanceof Date
+                    || (typeof value === 'number' && isDateColumn(key) && isCompactDateTimeValue(value))
                     || (typeof value === 'string' && (isDateColumn(key)
                         || (value.length >= 28 && FileUploadComponent.JS_DATE_STRING_RE.test(value.trim()))))) {
                     row[key] = formatOutputDateTime(value);
@@ -6598,14 +6675,15 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             } else if (typeof cell === 'number') {
                 if (isNaN(cell) || !isFinite(cell)) {
                     cleanedRow[cleanKey] = '';
-                } else if (isDateColumnName(cleanKey) && isExcelSerialDateValue(cell)) {
+                } else if (isDateColumnName(cleanKey) && (isExcelSerialDateValue(cell) || isCompactDateTimeValue(cell))) {
                     cleanedRow[cleanKey] = formatSpreadsheetDateValue(cell);
                 } else {
                     cleanedRow[cleanKey] = String(cell);
                 }
             } else {
                 const str = String(cell);
-                if (isDateColumnName(cleanKey) && isExcelSerialDateValue(str)) {
+                // Numéro de série Excel ou date compacte AAAAMMJJHHMMSS (ex. 20261212185926).
+                if (isDateColumnName(cleanKey) && (isExcelSerialDateValue(str) || isCompactDateTimeValue(str))) {
                     cleanedRow[cleanKey] = formatSpreadsheetDateValue(str);
                 } else {
                     cleanedRow[cleanKey] = fixCellEncoding(str);

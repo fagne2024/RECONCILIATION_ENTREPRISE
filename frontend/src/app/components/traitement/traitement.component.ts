@@ -117,7 +117,7 @@ import { firstValueFrom } from 'rxjs';
 import { PaysService, PAYS_TRAITEMENT_PAR_DEFAUT } from '../../services/pays.service';
 import { ENV_COLUMN_NAME, ENV_COLUMN_OPTIONS, PAYS_COLUMN_NAME } from '../../services/auto-processing.service';
 import { countryIsoCode } from '../../utils/country-codes.util';
-import { formatCompactDateTime } from '../../utils/date-format.util';
+import { detectCompactDateTimeColumns, formatCompactDateTime, isCompactDateTimeValue } from '../../utils/date-format.util';
 import { ModelCondition, rowMatchesModelConditions } from '../../utils/model-conditions.util';
 /** Renommage de valeurs dans /traitement (même forme que ModelColumnValueMapping des modèles). */
 interface TraitementValueRename {
@@ -933,6 +933,32 @@ End Sub`;
     return out;
   }
 
+  /**
+   * Au chargement : les colonnes de date au format compact AAAAMMJJHHMMSS (ex. 20261212185926)
+   * sont détectées et converties en « AAAA-MM-JJ HH:MM:SS » (même résultat que l'action
+   * « Date compacte » du formatage). Renvoie le message à ajouter au compte rendu du chargement.
+   */
+  private convertirDatesCompactesAuChargement(): string {
+    if (!this.allRows.length || !this.allColumns.length) {
+      return '';
+    }
+    const colonnes = detectCompactDateTimeColumns(
+      this.allColumns,
+      (i, col) => this.allRows.at(i)?.[col],
+      this.allRows.length
+    );
+    if (!colonnes.length) {
+      return '';
+    }
+    this.allRows.mutateEach(row => {
+      for (const col of colonnes) {
+        if (isCompactDateTimeValue(row[col])) row[col] = formatCompactDateTime(row[col]);
+      }
+    });
+    console.info(`[Dates compactes] colonnes converties au chargement : ${colonnes.join(', ')}`);
+    return ' ' + I18nService.t('TRT.msg.datesCompactesDetectees', { p0: colonnes.join(', ') });
+  }
+
   /** Écrit le pays et l'environnement choisis sur toutes les lignes chargées (navigateur). */
   private appliquerColonnePays(): void {
     const constantes = Object.entries(this.colonnesConstantesTraitement());
@@ -1191,6 +1217,7 @@ End Sub`;
       this.processingMessage = I18nService.t('TRT.msg.normalisationDesDonnees2', { p0: isLargeUpload ? I18nService.t('TRT.msg.mergeModeOptimized') : 'ultra-rapide' });
       await this.normalizeDataOptimized();
       this.appliquerColonnePays();
+      const messageDatesCompactes = this.convertirDatesCompactesAuChargement();
       
       // Finalisation
       this.updateProcessingPopup({ step: I18nService.t('TRT.msg.preparationDeLAffichage'), progress: 95, message: '' });
@@ -1214,7 +1241,7 @@ End Sub`;
       const totalProcessed = this.allRows.length;
       const processingTime = ((Date.now() - startTime) / 1000).toFixed(1);
       
-      this.showSuccess('upload', I18nService.t('TRT.msg.traitementTermineLignesTraiteesEnS', { p0: isLargeUpload ? I18nService.t('TRT.msg.optimise') : 'ultra-rapide', p1: totalProcessed.toLocaleString(), p2: processingTime }));
+      this.showSuccess('upload', I18nService.t('TRT.msg.traitementTermineLignesTraiteesEnS', { p0: isLargeUpload ? I18nService.t('TRT.msg.optimise') : 'ultra-rapide', p1: totalProcessed.toLocaleString(), p2: processingTime }) + messageDatesCompactes);
       const failedStats = this.failedFileStats;
       const status: ProcessingPopupState['status'] =
         totalProcessed === 0 ? 'error' : failedStats.length > 0 ? 'warning' : 'success';
@@ -7489,6 +7516,7 @@ End Sub`;
       await this.pushCsvBatchRows(batch);
       // Pays / environnement choisis avant l'aperçu : colonnes ajoutées au fichier final
       this.appliquerColonnePays();
+      const messageDatesCompactes = this.convertirDatesCompactesAuChargement();
       
       // Finaliser le traitement : le résultat reprend l'en-tête et les lignes de l'aperçu.
       // Les états d'affichage hérités (sélection de colonnes, réorganisation) sont réinitialisés,
@@ -7516,7 +7544,7 @@ End Sub`;
       
       const totalProcessed = this.allRows.length;
       
-      this.showSuccess('upload', I18nService.t('TRT.msg.fichierCsvTraiteAvecSuccesLignes', { p0: totalProcessed }));
+      this.showSuccess('upload', I18nService.t('TRT.msg.fichierCsvTraiteAvecSuccesLignes', { p0: totalProcessed }) + messageDatesCompactes);
       
       // Nettoyer les données temporaires
       this.csvContentToProcess = '';
