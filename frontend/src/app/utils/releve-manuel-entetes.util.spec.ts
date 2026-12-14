@@ -40,6 +40,19 @@ describe('trouverColonnesReleveManuel', () => {
     expect(trouverColonnesReleveManuel(rows)).toEqual({ ligneEntete: 2, montant: 2, service: 0, date: 1 });
   });
 
+  it('accepte SERVICE / Date / Montant seuls (fichier sans colonnes BO_)', () => {
+    const rows = [['ID PARTENAIRE', 'Telephone envoi', 'Montant', 'Date', 'Telephone recu', 'Statut transaction',
+      'Token GU', 'SERVICE', 'PAYS', 'ENV', 'CLE C0', 'CLE CI']];
+    expect(trouverColonnesReleveManuel(rows)).toEqual({ ligneEntete: 0, montant: 2, service: 7, date: 3 });
+  });
+
+  it('accepte Partenaire_service / Partenaire_date / Partenaire_montant, après BO_', () => {
+    expect(trouverColonnesReleveManuel([['Partenaire_montant', 'Partenaire_Service', 'Partenaire_date de transaction']]))
+      .toEqual({ ligneEntete: 0, montant: 0, service: 1, date: 2 });
+    expect(trouverColonnesReleveManuel([['Service', 'Partenaire_service', 'BO_service', 'B0_montant', 'Date']]))
+      .toEqual({ ligneEntete: 0, montant: 3, service: 2, date: 4 });
+  });
+
   it('renvoie -1 pour les colonnes absentes', () => {
     expect(trouverColonnesReleveManuel([['Date de création', 'Montant total']]))
       .toEqual({ ligneEntete: 0, montant: -1, service: -1, date: -1 });

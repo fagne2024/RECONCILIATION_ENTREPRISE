@@ -14472,7 +14472,7 @@ reportData: ReconciliationReportData[] = [];
 
     /**
      * Gère la sélection d'un fichier CSV ou XLS pour la section Trx annulé
-     * (mêmes colonnes BO_date / BO_montant / BO_service que Trx traité).
+     * (mêmes colonnes date / montant / service que Trx traité : BO_…, Partenaire_… ou simples).
      */
     async onReleveAnnuleFileSelected(event: Event): Promise<void> {
         const input = event.target as HTMLInputElement;
@@ -14621,7 +14621,7 @@ reportData: ReconciliationReportData[] = [];
             throw new Error(this.translateKey('RPT.releve.noActiveStatement'));
         }
 
-        // En-têtes exacts BO_date / BO_montant / BO_service (« BO_date de création » ignoré).
+        // Colonnes date / montant / service : BO_…, sinon Partenaire_…, sinon Date / Montant / Service.
         const colonnes = trouverColonnesReleveManuel(rows);
         const montantIndex = colonnes.montant;
         const serviceIndex = colonnes.service;

@@ -2,11 +2,14 @@
  * Repérage des colonnes des fichiers chargés dans le relevé de service
  * (Trx traité, Trx annulé, Trx remboursé).
  *
- * On cherche les colonnes BO_date, BO_montant et BO_service. Un en-tête qui commence par
- * ces noms est retenu (« BO_date de création » vaut BO_date, « BO_Montant TTC » vaut
- * BO_montant) ; l'en-tête exact est prioritaire s'il existe. Casse, espaces, « _ », « - »,
- * « . », accents et caractères invisibles sont ignorés. « Montant » seul n'est accepté
- * qu'en l'absence de colonne BO_montant.
+ * Pour chaque colonne (date, montant, service), on cherche dans l'ordre :
+ *   1. BO_date / BO_montant / BO_service (aussi « B0_ ») ;
+ *   2. Partenaire_date / Partenaire_montant / Partenaire_service (aussi « Partner_ ») ;
+ *   3. la colonne simple « Date » / « Montant » / « Service » (en-tête exact seulement).
+ * Pour les noms préfixés, un en-tête qui commence par le nom est retenu (« BO_date de
+ * création » vaut BO_date, « BO_Montant TTC » vaut BO_montant) ; l'en-tête exact est
+ * prioritaire s'il existe. Casse, espaces, « _ », « - », « . », accents et caractères
+ * invisibles sont ignorés.
  */
 
 export interface ColonnesReleveManuel {
@@ -35,13 +38,28 @@ function indexEntete(entetes: string[], cle: string): number {
   return exact !== -1 ? exact : entetes.findIndex(e => e.startsWith(cle));
 }
 
+/** Préfixes acceptés, par ordre de priorité : fichier BO, puis fichier partenaire. */
+const PREFIXES = ['bo', 'b0', 'partenaire', 'partner'];
+
+/**
+ * Index de la colonne `nom` (date, montant, service) : BO_nom, puis Partenaire_nom,
+ * puis « nom » seul (exact) ; -1 si aucune.
+ */
+function indexColonne(entetes: string[], nom: string): number {
+  for (const prefixe of PREFIXES) {
+    const i = indexEntete(entetes, prefixe + nom);
+    if (i !== -1) return i;
+  }
+  return entetes.indexOf(nom);
+}
+
 function estLigneEntete(entetes: string[]): boolean {
-  return entetes.some(e => e.startsWith('bodate') || e.startsWith('bomontant'));
+  return indexColonne(entetes, 'date') !== -1 || indexColonne(entetes, 'montant') !== -1;
 }
 
 /**
- * Cherche la ligne d'en-tête (la première qui contient BO_date… ou BO_montant…) et les
- * colonnes BO_date / BO_montant / BO_service. Index à -1 si une colonne est absente.
+ * Cherche la ligne d'en-tête (la première qui contient une colonne date ou montant) et les
+ * colonnes date / montant / service. Index à -1 si une colonne est absente.
  */
 export function trouverColonnesReleveManuel(rows: unknown[][]): ColonnesReleveManuel {
   const max = Math.min(rows.length, LIGNES_RECHERCHE_ENTETE);
@@ -53,12 +71,11 @@ export function trouverColonnesReleveManuel(rows: unknown[][]): ColonnesReleveMa
     }
   }
   const entetes = (Array.isArray(rows[ligneEntete]) ? rows[ligneEntete] : []).map(normaliserEnteteReleve);
-  const boMontant = indexEntete(entetes, 'bomontant');
   return {
     ligneEntete,
-    montant: boMontant !== -1 ? boMontant : entetes.indexOf('montant'),
-    service: indexEntete(entetes, 'boservice'),
-    date: indexEntete(entetes, 'bodate')
+    montant: indexColonne(entetes, 'montant'),
+    service: indexColonne(entetes, 'service'),
+    date: indexColonne(entetes, 'date')
   };
 }
 
