@@ -156,10 +156,14 @@ public class RapportBoPartenaireCalculService {
                 releveScope.putIfAbsent(key, new String[] {ymd, env, country});
             }
             double boN = 0, boV = 0, partN = 0, partV = 0, decN = 0, decV = 0;
+            // Détail des décalages (affichage Excel) : J-1 BO, J-1 P, J+1 BO, J+1 P (nombre, volume).
+            double[] detail = new double[8];
             for (Map.Entry<String, double[]> e : releves.entrySet()) {
                 String[] sc = releveScope.get(e.getKey());
                 double[] saisie = clients.isEmpty() ? saisiesReleve(saisies, service, sc[0], sc[1], sc[2]) : new double[6];
                 double[] dec = decalageNet(ecarts, sc[0], service, sc[2], sc[1]);
+                double[] d = decalageDetail(ecarts, sc[0], service, sc[2], sc[1]);
+                for (int i = 0; i < detail.length; i++) detail[i] += d[i];
                 // BO = Rapport + Trx traité − Trx annulé ;
                 // Partenaire = BO + J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire + Trx remboursé.
                 double bN = e.getValue()[0] + saisie[0] - saisie[4];
@@ -180,6 +184,17 @@ public class RapportBoPartenaireCalculService {
             ligne.setPartenaireVolume(partV);
             ligne.setEcartNombre(boN - partN + decN);
             ligne.setEcartVolume(boV - partV + decV);
+            ligne.setTraitement(dominantTraitement(serviceLines));
+            ligne.setDecalageJm1BoNombre(detail[0]);
+            ligne.setDecalageJm1BoVolume(detail[1]);
+            ligne.setDecalageJm1PartenaireNombre(detail[2]);
+            ligne.setDecalageJm1PartenaireVolume(detail[3]);
+            ligne.setDecalageJp1BoNombre(detail[4]);
+            ligne.setDecalageJp1BoVolume(detail[5]);
+            ligne.setDecalageJp1PartenaireNombre(detail[6]);
+            ligne.setDecalageJp1PartenaireVolume(detail[7]);
+            // Même règle que l'écran : volume BO nul → 0 si le partenaire l'est aussi, sinon non calculable.
+            ligne.setTauxVolume(boV != 0 ? ligne.getEcartVolume() / boV * 100 : (partV != 0 ? null : 0.0));
             lignes.add(ligne);
             total.setBoNombre(total.getBoNombre() + boN);
             total.setBoVolume(total.getBoVolume() + boV);
@@ -321,6 +336,18 @@ public class RapportBoPartenaireCalculService {
             if (normalizeTypeDecalage(e.getTypeDecalage()) == null && estPlateformePartenaire(e)) out.add(e);
         }
         return out;
+    }
+
+    /**
+     * Décalages d'un relevé, pour l'affichage : [J-1 BO n, v, J-1 Partenaire n, v, J+1 BO n, v,
+     * J+1 Partenaire n, v]. Mêmes lignes que {@link #decalageNet}, qui reste la seule base des écarts.
+     */
+    static double[] decalageDetail(List<EcartBoSummaryEntity> ecarts, String date, String service, String country, String env) {
+        double[] boJm1 = somme(ecartsBoJm1(ecarts, date, service, country, env));
+        double[] pJm1 = somme(ecartsJm1(ecarts, date, service, country, env));
+        double[] boJp1 = somme(ecartsBoJp1(ecarts, date, service, country, env));
+        double[] pJp1 = somme(ecartsJp1(ecarts, date, service, country, env));
+        return new double[] {boJm1[0], boJm1[1], pJm1[0], pJm1[1], boJp1[0], boJp1[1], pJp1[0], pJp1[1]};
     }
 
     /** Décalage net d'un relevé [nombre, volume] : J+1 BO + J-1 BO − J+1 Partenaire − J-1 Partenaire. */

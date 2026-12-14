@@ -275,8 +275,8 @@ class RapportBoPartenaireMailServiceTest {
             .thenReturn(false);
         assertThatThrownBy(() -> service.envoyer(requete(), "agent"))
             .isInstanceOf(ControleInterneAccessDeniedException.class);
-        verify(emailService, never()).sendHtmlEmailWithAttachment(
-            anyList(), anyList(), any(), anyString(), anyString(), anyString(), anyList(), anyString(), any(), anyString());
+        verify(emailService, never()).sendHtmlEmailWithAttachments(
+            anyList(), anyList(), any(), anyString(), anyString(), anyString(), anyList(), anyList());
     }
 
     @Test
@@ -286,14 +286,21 @@ class RapportBoPartenaireMailServiceTest {
         when(users.findByUsername("agent")).thenReturn(Optional.empty());
         int n = service.envoyer(requete(), "agent");
         assertThat(n).isEqualTo(3);
-        verify(emailService).sendHtmlEmailWithAttachment(
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<EmailService.PieceJointe>> pj = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(emailService).sendHtmlEmailWithAttachments(
             eq(List.of("a@exemple.com", "b@exemple.com")),
             eq(List.of("c@exemple.com")),
             eq(null),
             eq("Rapport Bcc: pirate@exemple.com"),
             anyString(), anyString(),
             anyList(),
-            eq("RBP-SENEGAL-20261208-BET.pdf"),
-            any(), eq("application/pdf"));
+            pj.capture());
+        // PDF + Excel joints, sous le même nom de rapport.
+        assertThat(pj.getValue()).extracting(EmailService.PieceJointe::nom)
+            .containsExactly("RBP-SENEGAL-20261208-BET.pdf", "RBP-SENEGAL-20261208-BET.xlsx");
+        assertThat(pj.getValue()).extracting(EmailService.PieceJointe::contentType)
+            .containsExactly("application/pdf", RapportBoPartenaireExcel.MIME);
+        assertThat(pj.getValue()).allSatisfy(p -> assertThat(p.data()).isNotEmpty());
     }
 }

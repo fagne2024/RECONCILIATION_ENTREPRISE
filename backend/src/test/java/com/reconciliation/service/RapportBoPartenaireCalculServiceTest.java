@@ -110,6 +110,17 @@ class RapportBoPartenaireCalculServiceTest {
         assertThat(cashin.getEcartNombre()).isEqualTo(0);
         // Traitement le moins avancé du service
         assertThat(cashin.getStatut()).isEqualTo("En cours de traitement");
+        // Détail des décalages (Excel « présentation ») : mêmes lignes que le décalage net, écart inchangé.
+        assertThat(cashin.getDecalageJp1BoNombre()).isEqualTo(4);
+        assertThat(cashin.getDecalageJp1BoVolume()).isEqualTo(350);
+        assertThat(cashin.getDecalageJm1BoNombre()).isEqualTo(2);
+        assertThat(cashin.getDecalageJm1BoVolume()).isEqualTo(20);
+        assertThat(cashin.getDecalageJm1PartenaireNombre()).isEqualTo(5);
+        assertThat(cashin.getDecalageJm1PartenaireVolume()).isEqualTo(500);
+        assertThat(cashin.getDecalageJp1PartenaireNombre()).isEqualTo(7);
+        assertThat(cashin.getDecalageJp1PartenaireVolume()).isEqualTo(700);
+        assertThat(cashin.getTraitement()).isNotBlank();
+        assertThat(cashin.getTauxVolume()).isEqualTo(cashin.getEcartVolume() / cashin.getBoVolume() * 100);
         assertThat(ligneService(r, "CASHOUT").getStatut()).isEqualTo("Validé & clôturé");
         assertThat(r.getTotal().getBoNombre()).isEqualTo(24);
         assertThat(r.getPays()).isEqualTo("Sénégal");

@@ -6869,6 +6869,8 @@
       "controlInterneTitle": "Internal check — monthly aggregation",
       "refresh": "Refresh",
       "exportExcelTitle": "Export the displayed report to Excel",
+      "exportExcelPresentation": "Excel (presentation)",
+      "exportExcelPresentationTitle": "Download the formatted report (Report, Summary, Info; totals as formulas) — same file as the email attachment",
       "exportPdfTitle": "Export the displayed report to PDF",
       "exporting": "Export…",
       "exportExcel": "Export Excel",
@@ -6974,6 +6976,7 @@
     "export": {
       "downloaded": "The file {{file}} has been downloaded.",
       "errorExcel": "An error occurred during the Excel export.",
+      "errorExcelPresentation": "The Excel report could not be generated: {{message}}",
       "errorPdf": "An error occurred during the PDF export."
     },
     "ui": {

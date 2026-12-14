@@ -6869,6 +6869,8 @@
       "controlInterneTitle": "Contrôle interne — agrégation mensuelle",
       "refresh": "Actualiser",
       "exportExcelTitle": "Exporter le rapport affiché en Excel",
+      "exportExcelPresentation": "Excel (présentation)",
+      "exportExcelPresentationTitle": "Télécharger le rapport mis en forme (Rapport, Synthèse, Infos ; totaux en formules) — même fichier que la pièce jointe du mail",
       "exportPdfTitle": "Exporter le rapport affiché en PDF",
       "exporting": "Export…",
       "exportExcel": "Exporter Excel",
@@ -6974,6 +6976,7 @@
     "export": {
       "downloaded": "Le fichier {{file}} a été téléchargé.",
       "errorExcel": "Une erreur est survenue lors de l’export Excel.",
+      "errorExcelPresentation": "Le rapport Excel n'a pas pu être généré : {{message}}",
       "errorPdf": "Une erreur est survenue lors de l’export PDF."
     },
     "ui": {

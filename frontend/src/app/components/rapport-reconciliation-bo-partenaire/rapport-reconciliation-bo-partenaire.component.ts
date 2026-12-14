@@ -188,6 +188,8 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
   clientSearchCtrl = new FormControl<string>('', { nonNullable: true });
 
   commentaire = '';
+  /** Téléchargement en cours de l'Excel « présentation » (généré par le serveur). */
+  excelPresentationEnCours = false;
 
   utilisateurLigneRapport = '';
 
@@ -385,7 +387,17 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
           partenaireNombre: r.partenaireNombre,
           partenaireVolume: r.partenaireVolume,
           ecartNombre: r.ecartNombre,
-          ecartVolume: r.ecartVolume
+          ecartVolume: r.ecartVolume,
+          traitement: this.displayTraitementLabel(r.traitement),
+          decalageJm1BoNombre: r.decalageJm1BoNombre,
+          decalageJm1BoVolume: r.decalageJm1BoVolume,
+          decalageJm1PartenaireNombre: r.decalageJm1Nombre,
+          decalageJm1PartenaireVolume: r.decalageJm1Volume,
+          decalageJp1BoNombre: r.decalageJp1BoNombre,
+          decalageJp1BoVolume: r.decalageJp1BoVolume,
+          decalageJp1PartenaireNombre: r.decalageJp1Nombre,
+          decalageJp1PartenaireVolume: r.decalageJp1Volume,
+          tauxVolume: r.tauxVolume
         });
       }
     }
@@ -563,6 +575,35 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     });
   }
 
+  /** Excel au format « présentation », généré par le serveur (même fichier que la pièce jointe du mail). */
+  telechargerExcelPresentation(): void {
+    if (this.excelPresentationEnCours || !this.canExportExcel) {
+      return;
+    }
+    this.excelPresentationEnCours = true;
+    this.cdr.markForCheck();
+    this.rapportMailService.excel(this.construirePayloadEnvoi([], [])).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${this.buildExportBaseName()}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.excelPresentationEnCours = false;
+        this.cdr.markForCheck();
+      },
+      error: async (err) => {
+        this.excelPresentationEnCours = false;
+        this.cdr.markForCheck();
+        const message = await this.messageErreurHttpAsync(err);
+        await this.popupService.showError(this.t('RBP.export.errorExcelPresentation', { message }));
+      }
+    });
+  }
+
   async envoyerRapport(): Promise<void> {
     if (this.envoiEnCours) {
       return;
@@ -642,6 +683,10 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
         ecartNombre: this.totalEcartNombreAjuste,
         ecartVolume: this.totalEcartVolumeAjuste
       },
+      correspondancesBo: this.totalMatchesBo,
+      ecartsBoEnTete: this.ecartHeaderLabel(this.ecartBoOnlyCount),
+      ecartsPartenaireEnTete: this.ecartHeaderLabel(this.ecartPartnerOnlyCount),
+      commentaire: this.commentaire || '',
       pointsVigilance: this.envoiForm.pointsVigilance,
       actionsConvenues: this.envoiForm.actionsConvenues,
       prochaineReconciliation: this.envoiForm.prochaineReconciliation

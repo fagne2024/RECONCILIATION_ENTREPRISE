@@ -39,6 +39,16 @@
       <button
         type="button"
         class="nav-btn secondary"
+        (click)="telechargerExcelPresentation()"
+        [disabled]="!canExportExcel || excelPresentationEnCours"
+        title="{{ 'RBP.nav.exportExcelPresentationTitle' | translate }}"
+      >
+        <i class="fas" [ngClass]="excelPresentationEnCours ? 'fa-spinner fa-spin' : 'fa-file-excel'"></i>
+        {{ (excelPresentationEnCours ? 'RBP.nav.exporting' : 'RBP.nav.exportExcelPresentation') | translate }}
+      </button>
+      <button
+        type="button"
+        class="nav-btn secondary"
         (click)="exportToPdf()"
         [disabled]="!canExportPdf || isExportingPdf"
         title="{{ 'RBP.nav.exportPdfTitle' | translate }}"

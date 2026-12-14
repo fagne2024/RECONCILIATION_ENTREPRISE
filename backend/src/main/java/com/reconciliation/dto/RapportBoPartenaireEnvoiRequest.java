@@ -36,6 +36,13 @@ public class RapportBoPartenaireEnvoiRequest {
     private List<LigneClient> lignesClients = new ArrayList<>();
     private Ligne total;
 
+    /** Transactions correspondantes BO (moteur de réconciliation) ; null = non fournie. */
+    private Double correspondancesBo;
+    /** Écarts BO / Partenaire de l'en-tête (libellé tel qu'affiché) ; vide = « Non renseigné » dans l'Excel. */
+    private String ecartsBoEnTete;
+    private String ecartsPartenaireEnTete;
+    /** Commentaire saisi sur le rapport (onglet « Infos » de l'Excel). */
+    private String commentaire;
     private String pointsVigilance;
     private String actionsConvenues;
     private String prochaineReconciliation;
@@ -85,5 +92,18 @@ public class RapportBoPartenaireEnvoiRequest {
         private double partenaireVolume;
         private double ecartNombre;
         private double ecartVolume;
+        /** Traitement (libellé brut du moteur, ex. « Terminé ») : colonne C de l'Excel. */
+        private String traitement;
+        /** Décalages J-1 / J+1, côté BO et côté Partenaire (colonnes I à P de l'Excel). */
+        private double decalageJm1BoNombre;
+        private double decalageJm1BoVolume;
+        private double decalageJm1PartenaireNombre;
+        private double decalageJm1PartenaireVolume;
+        private double decalageJp1BoNombre;
+        private double decalageJp1BoVolume;
+        private double decalageJp1PartenaireNombre;
+        private double decalageJp1PartenaireVolume;
+        /** Taux volume (%) calculé par le moteur ; null = non calculable (volume BO nul). */
+        private Double tauxVolume;
     }
 }

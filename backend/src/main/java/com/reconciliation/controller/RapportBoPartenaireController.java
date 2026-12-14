@@ -2,6 +2,7 @@ package com.reconciliation.controller;
 
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest;
 import com.reconciliation.exception.ControleInterneAccessDeniedException;
+import com.reconciliation.service.RapportBoPartenaireExcel;
 import com.reconciliation.service.RapportBoPartenaireMailService;
 import com.reconciliation.util.RequestContextUtil;
 import org.springframework.http.ContentDisposition;
@@ -56,6 +57,23 @@ public class RapportBoPartenaireController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    /** Rapport au format Excel « présentation » (Rapport, Synthèse, Infos ; totaux en formules). */
+    @PostMapping("/excel")
+    public ResponseEntity<?> excel(@RequestBody RapportBoPartenaireEnvoiRequest body) {
+        try {
+            byte[] xlsx = service.excel(body, RequestContextUtil.getUsernameFromRequest());
+            return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(RapportBoPartenaireExcel.MIME))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                    .filename(service.nomFichierExcel(body), StandardCharsets.UTF_8).build().toString())
+                .body(xlsx);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (IllegalStateException | java.io.UncheckedIOException ex) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("message", ex.getMessage()));
         }
     }

@@ -348,6 +348,7 @@ public final class NavigationSubmenuRegistry {
         actions.add(fallbackAction("consulter", "GET", "/api/result8rec"));
         actions.add(fallbackAction("consulter", "POST", "/api/rapport-bo-partenaire/apercu"));
         actions.add(fallbackAction("consulter", "POST", "/api/rapport-bo-partenaire/pdf"));
+        actions.add(fallbackAction("consulter", "POST", "/api/rapport-bo-partenaire/excel"));
         actions.add(fallbackAction("envoyer_rapport", "POST", "/api/rapport-bo-partenaire/envoyer"));
         return actions;
     }

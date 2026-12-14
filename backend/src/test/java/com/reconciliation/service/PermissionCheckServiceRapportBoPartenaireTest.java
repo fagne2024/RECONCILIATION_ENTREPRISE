@@ -75,6 +75,7 @@ class PermissionCheckServiceRapportBoPartenaireTest {
         profil("consulter");
         assertThat(permissionCheckService.hasPermissionForApiPath("agent.rapport", "/api/rapport-bo-partenaire/apercu", "POST")).isTrue();
         assertThat(permissionCheckService.hasPermissionForApiPath("agent.rapport", "/api/rapport-bo-partenaire/pdf", "POST")).isTrue();
+        assertThat(permissionCheckService.hasPermissionForApiPath("agent.rapport", "/api/rapport-bo-partenaire/excel", "POST")).isTrue();
         assertThat(permissionCheckService.hasPermissionForApiPath("agent.rapport", "/api/rapport-bo-partenaire/envoyer", "POST")).isFalse();
     }
 

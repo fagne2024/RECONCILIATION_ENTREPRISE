@@ -138,7 +138,17 @@ public class RapportBoPartenaireMailService {
         return reference(req) + ".pdf";
     }
 
-    /** Envoie le rapport : corps HTML + PDF joint. Retourne le nombre de destinataires (À + Cc). */
+    /** Rapport au format Excel « présentation » (Rapport, Synthèse, Infos), téléchargé depuis l'écran. */
+    public byte[] excel(RapportBoPartenaireEnvoiRequest req, String username) {
+        validerContenu(req);
+        return RapportBoPartenaireExcel.generer(req, username);
+    }
+
+    public String nomFichierExcel(RapportBoPartenaireEnvoiRequest req) {
+        return reference(req) + ".xlsx";
+    }
+
+    /** Envoie le rapport : corps HTML + PDF et Excel joints. Retourne le nombre de destinataires (À + Cc). */
     public int envoyer(RapportBoPartenaireEnvoiRequest req, String username) {
         if (!permissionCheckService.hasSubmenuActionPermission(username, MODULE_ACCES, ACTION_ENVOYER)) {
             throw new ControleInterneAccessDeniedException(
@@ -176,6 +186,7 @@ public class RapportBoPartenaireMailService {
         List<PartenaireRapport> partenaires = partenaires(req);
         String html = construireHtml(req, emetteur, true, logoEntreprise, partenaires);
         byte[] pdf = rendrePdf(construireHtml(req, emetteur, false, logoEntreprise, partenaires));
+        byte[] excel = RapportBoPartenaireExcel.generer(req, emetteur);
         List<EmailService.ImageIntegree> images = new ArrayList<>();
         Image logoApp = logoApplication();
         if (logoApp != null) {
@@ -191,8 +202,11 @@ public class RapportBoPartenaireMailService {
                 n++;
             }
         }
-        emailService.sendHtmlEmailWithAttachment(
-            a, cc, replyTo, objet, html, texteBrut(req), images, nomFichierPdf(req), pdf, "application/pdf");
+        // Pièces jointes : le PDF du rapport et le même rapport au format Excel.
+        emailService.sendHtmlEmailWithAttachments(
+            a, cc, replyTo, objet, html, texteBrut(req), images, List.of(
+                new EmailService.PieceJointe(nomFichierPdf(req), pdf, "application/pdf"),
+                new EmailService.PieceJointe(nomFichierExcel(req), excel, RapportBoPartenaireExcel.MIME)));
         log.info("Rapport BO vs Partenaire envoyé par {} ({}) : À={} Cc={}", emetteur, reference(req), a, cc);
         return a.size() + cc.size();
     }

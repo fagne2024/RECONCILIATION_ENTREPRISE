@@ -12,6 +12,17 @@ export interface RapportBoPartenaireLigne {
   partenaireVolume: number;
   ecartNombre: number;
   ecartVolume: number;
+  /** Colonnes de l'Excel « présentation » (facultatives : absentes = 0 / vide). */
+  traitement?: string;
+  decalageJm1BoNombre?: number;
+  decalageJm1BoVolume?: number;
+  decalageJm1PartenaireNombre?: number;
+  decalageJm1PartenaireVolume?: number;
+  decalageJp1BoNombre?: number;
+  decalageJp1BoVolume?: number;
+  decalageJp1PartenaireNombre?: number;
+  decalageJp1PartenaireVolume?: number;
+  tauxVolume?: number | null;
 }
 
 /**
@@ -51,6 +62,11 @@ export interface RapportBoPartenaireEnvoi {
   /** Détail par opérateur de jeu (clients), section 3 du rapport. */
   lignesClients: RapportBoPartenaireLigneClient[];
   total: RapportBoPartenaireLigne;
+  /** Transactions correspondantes BO, écarts de l'en-tête et commentaire (Excel « présentation »). */
+  correspondancesBo?: number | null;
+  ecartsBoEnTete?: string;
+  ecartsPartenaireEnTete?: string;
+  commentaire?: string;
   pointsVigilance: string;
   actionsConvenues: string;
   prochaineReconciliation: string;
@@ -69,6 +85,11 @@ export class RapportBoPartenaireMailService {
 
   pdf(payload: RapportBoPartenaireEnvoi): Observable<Blob> {
     return this.http.post(`${this.baseUrl}/pdf`, payload, { responseType: 'blob' });
+  }
+
+  /** Rapport Excel « présentation » (onglets Rapport, Synthèse, Infos ; totaux en formules). */
+  excel(payload: RapportBoPartenaireEnvoi): Observable<Blob> {
+    return this.http.post(`${this.baseUrl}/excel`, payload, { responseType: 'blob' });
   }
 
   envoyer(payload: RapportBoPartenaireEnvoi): Observable<{ message: string; destinataires: number }> {

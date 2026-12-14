@@ -119,6 +119,9 @@ public class EmailService {
     /** Image affichée dans le corps HTML via {@code <img src="cid:contentId">} (logos). */
     public record ImageIntegree(String contentId, byte[] data, String contentType) {}
 
+    /** Pièce jointe d'un e-mail (ex. rapport PDF, rapport Excel). */
+    public record PieceJointe(String nom, byte[] data, String contentType) {}
+
     /**
      * E-mail HTML (avec version texte), images intégrées et une pièce jointe, à plusieurs
      * destinataires avec copie (ex. rapport BO vs Partenaire + PDF). Lève une exception si
@@ -135,6 +138,24 @@ public class EmailService {
         String attachmentName,
         byte[] attachment,
         String attachmentContentType
+    ) {
+        sendHtmlEmailWithAttachments(to, cc, replyTo, subject, html, plainText, inlineImages,
+            List.of(new PieceJointe(attachmentName, attachment, attachmentContentType)));
+    }
+
+    /**
+     * Comme {@link #sendHtmlEmailWithAttachment}, avec plusieurs pièces jointes (ex. rapport BO vs
+     * Partenaire : PDF + Excel). Les pièces vides sont ignorées.
+     */
+    public void sendHtmlEmailWithAttachments(
+        List<String> to,
+        List<String> cc,
+        String replyTo,
+        String subject,
+        String html,
+        String plainText,
+        List<ImageIntegree> inlineImages,
+        List<PieceJointe> piecesJointes
     ) {
         if (fromEmail == null || fromEmail.trim().isEmpty()) {
             String recipients = String.join(", ", to) + (cc.isEmpty() ? "" : " | Cc : " + String.join(", ", cc));
@@ -164,11 +185,15 @@ public class EmailService {
                         image.contentType());
                 }
             }
-            if (attachment != null && attachment.length > 0) {
-                helper.addAttachment(
-                    attachmentName,
-                    new org.springframework.core.io.ByteArrayResource(attachment),
-                    attachmentContentType);
+            if (piecesJointes != null) {
+                for (PieceJointe pj : piecesJointes) {
+                    if (pj != null && pj.data() != null && pj.data().length > 0) {
+                        helper.addAttachment(
+                            pj.nom(),
+                            new org.springframework.core.io.ByteArrayResource(pj.data()),
+                            pj.contentType());
+                    }
+                }
             }
             mailSender.send(message);
         } catch (jakarta.mail.MessagingException e) {
