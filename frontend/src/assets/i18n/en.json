@@ -10198,7 +10198,9 @@
     "groupCc": "Cc",
     "groupAdd": "Add",
     "groupsHint": "Group members are read when the e-mail is sent.",
-    "groupsLabel": "Groups: {{p0}}"
+    "groupsLabel": "Groups: {{p0}}",
+    "recipientsTitle": "📧 E-mail recipients",
+    "currentUserIncluded": "Separate addresses with \";\" or \",\". The logged-in user is already included."
   },
   "BQDL": {
     "exporter": "Export",

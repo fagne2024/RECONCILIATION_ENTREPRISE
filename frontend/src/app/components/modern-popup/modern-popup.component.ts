@@ -25,6 +25,14 @@ export interface EmailComposeOptions {
   groupesCc?: number[];
   /** Seulement les destinataires (À + groupes) : ni copie, ni objet, ni message. */
   recipientsOnly?: boolean;
+  /** Destinataires et copie seulement (objet et message rédigés par le serveur). */
+  hideMessage?: boolean;
+  /** Envoi possible sans destinataire (ex. l'utilisateur connecté est déjà inclus). */
+  allowEmptyTo?: boolean;
+  /** Aide affichée sous les champs d'adresses. */
+  hint?: string;
+  /** Libellé du bouton d'annulation (défaut : « Plus tard »). */
+  cancelLabel?: string;
 }
 
 export interface EmailComposeResult {
@@ -333,6 +341,7 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
             </div>
             <label class="popup-field" data-only="full"><span data-l="subject"></span><input type="text" class="popup-input" data-f="subject" maxlength="200" /></label>
             <label class="popup-field" data-only="full"><span data-l="body"></span><textarea class="popup-input popup-textarea" data-f="body" rows="12"></textarea></label>
+            <p class="popup-hint" hidden></p>
             <p class="popup-error" role="alert" hidden></p>
           </div>
           <div class="popup-actions">
@@ -349,7 +358,12 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
       q<HTMLElement>('[data-l="cc"]').textContent = I18nService.t('MAIL.cc');
       q<HTMLElement>('[data-l="subject"]').textContent = I18nService.t('MAIL.subject');
       q<HTMLElement>('[data-l="body"]').textContent = I18nService.t('MAIL.body');
-      q<HTMLElement>('.popup-btn-cancel').textContent = I18nService.t('MAIL.later');
+      q<HTMLElement>('.popup-btn-cancel').textContent = options.cancelLabel || I18nService.t('MAIL.later');
+      if (options.hint) {
+        const hintEl = q<HTMLElement>('.popup-hint');
+        hintEl.textContent = options.hint;
+        hintEl.hidden = false;
+      }
       q<HTMLElement>('.popup-btn-confirm').textContent = I18nService.t('MAIL.send');
       const toInput = q<HTMLInputElement>('[data-f="to"]');
       const ccInput = q<HTMLInputElement>('[data-f="cc"]');
@@ -365,7 +379,10 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
       const recipientsOnly = !!options.recipientsOnly;
       if (recipientsOnly) {
         overlay.querySelectorAll<HTMLElement>('[data-only="full"]').forEach(el => (el.hidden = true));
+      } else if (options.hideMessage) {
+        [subjectInput, bodyInput].forEach(el => { (el.closest('.popup-field') as HTMLElement).hidden = true; });
       }
+      const sansMessage = recipientsOnly || !!options.hideMessage;
 
       // Groupes de diffusion : bascules À / Cc (texte posé via textContent).
       const groupes = options.groupes || [];
@@ -435,9 +452,9 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
         const cc = recipientsOnly ? [] : parse(ccInput.value);
         const invalid = [...to, ...cc].filter(m => !valid(m));
         let error = '';
-        if (!to.length && !groupesTo.size) error = I18nService.t('MAIL.errNoRecipient');
+        if (!to.length && !groupesTo.size && !options.allowEmptyTo) error = I18nService.t('MAIL.errNoRecipient');
         else if (invalid.length) error = I18nService.t('MAIL.errInvalid', { p0: invalid.join(', ') });
-        else if (!recipientsOnly && !bodyInput.value.trim()) error = I18nService.t('MAIL.errEmptyBody');
+        else if (!sansMessage && !bodyInput.value.trim()) error = I18nService.t('MAIL.errEmptyBody');
         if (error) {
           errorEl.textContent = error;
           errorEl.hidden = false;
@@ -453,7 +470,7 @@ export class ModernPopupComponent implements OnInit, OnDestroy {
       });
       q<HTMLElement>('.popup-btn-cancel').addEventListener('click', () => close(null));
       q<HTMLElement>('.popup-close').addEventListener('click', () => close(null));
-      setTimeout(() => (toInput.value && !recipientsOnly ? bodyInput : toInput).focus(), 0);
+      setTimeout(() => (toInput.value && !sansMessage ? bodyInput : toInput).focus(), 0);
     });
   }
 

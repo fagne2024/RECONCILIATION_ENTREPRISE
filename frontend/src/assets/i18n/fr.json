@@ -10198,7 +10198,9 @@
     "groupCc": "Cc",
     "groupAdd": "Ajouter",
     "groupsHint": "Les membres d'un groupe sont lus au moment de l'envoi.",
-    "groupsLabel": "Groupes : {{p0}}"
+    "groupsLabel": "Groupes : {{p0}}",
+    "recipientsTitle": "📧 Destinataires de l'email",
+    "currentUserIncluded": "Séparez les adresses par « ; » ou « , ». L'utilisateur connecté est déjà inclus."
   },
   "BQDL": {
     "exporter": "Exporter",

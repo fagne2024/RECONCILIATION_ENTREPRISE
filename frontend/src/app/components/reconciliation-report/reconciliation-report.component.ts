@@ -79,6 +79,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
 import { TicketEmailService } from '../../services/ticket-email.service';
+import { GroupesMailingService } from '../../services/groupes-mailing.service';
 import { parseDay } from '../../utils/daily-summary.util';
 
 /** Ligne renvoyée par GET /api/result8rec/{id}/audit-history */
@@ -4139,8 +4140,11 @@ reportData: ReconciliationReportData[] = [];
                 const niveauLabel = emailConfig.niveauLabel;
                 const metrics = this.computeAllOkEmailMetrics(scopeRows);
 
-                destinataires = destinataires.filter(email => !!email && email.includes('@'));
-                copie = copie.filter(email => !!email && email.includes('@'));
+                // Adresses et groupes de diffusion (« groupe:<id> », développés par le serveur)
+                const estDestinataire = (e: string) => !!e && (e.includes('@') || GroupesMailingService.idGroupe(e) != null);
+                destinataires = destinataires.filter(estDestinataire);
+                copie = copie.filter(estDestinataire);
+                await this.groupesMailingService.lister();
 
                 if (destinataires.length === 0 && copie.length === 0) {
                     if (!this.allOkEmailNoRecipientWarned.has(scopeKey)) {
@@ -4162,7 +4166,7 @@ reportData: ReconciliationReportData[] = [];
                             country: countryLabel,
                             env: this.normalizeReleveEnvKey(changed.env) || '—',
                             level: niveauLabel,
-                            recipients: [...destinataires, ...copie].join(', '),
+                            recipients: this.groupesMailingService.libelle([...destinataires, ...copie]),
                             transactions: metrics.totalTransactions,
                             matches: metrics.matches,
                             matchRate: metrics.matchRate.toFixed(1),
@@ -4652,7 +4656,8 @@ reportData: ReconciliationReportData[] = [];
         private translate: TranslateService,
         private niveauxValidationConfig: NiveauxValidationConfigService,
         private profilService: ProfilService,
-        private ticketEmailService: TicketEmailService
+        private ticketEmailService: TicketEmailService,
+        private groupesMailingService: GroupesMailingService
     ) {
         // Initialiser filteredReportData pour éviter les erreurs
         this.filteredReportData = [];
@@ -15347,86 +15352,22 @@ reportData: ReconciliationReportData[] = [];
         }
     }
 
+    /**
+     * Destinataires additionnels de l'e-mail de validation / rejet du relevé (l'utilisateur
+     * connecté est déjà inclus) : adresses en À / Cc et groupes de diffusion (« groupe:<id> »).
+     * null si l'utilisateur annule.
+     */
     private async showEmailRecipientsDialog(): Promise<{ destinataires: string[], copie: string[] } | null> {
-        return new Promise((resolve) => {
-            // Créer un modal simple pour saisir les destinataires
-            const overlay = document.createElement('div');
-            overlay.className = 'email-recipients-overlay';
-            overlay.style.cssText = `
-                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-                background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
-                z-index: 10000; animation: fadeIn 0.2s;
-            `;
-            
-            const modal = document.createElement('div');
-            modal.className = 'email-recipients-modal';
-            modal.style.cssText = `
-                background: var(--color-surface); border-radius: 12px; padding: 24px; width: 90%; max-width: 500px;
-                box-shadow: 0 20px 60px rgba(0,0,0,0.3); animation: slideIn 0.3s;
-            `;
-            
-            modal.innerHTML = `
-                <style>
-                    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-                    @keyframes slideIn { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
-                    .email-recipients-modal h3 { margin: 0 0 16px; color: var(--color-text-primary); }
-                    .email-field { margin-bottom: 16px; }
-                    .email-field label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 13px; color: var(--color-text-secondary); }
-                    .email-field input, .email-field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 14px; box-sizing: border-box; }
-                    .email-field textarea { min-height: 60px; resize: vertical; }
-                    .email-field small { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 12px; }
-                    .email-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
-                    .btn { padding: 10px 20px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
-                    .btn-primary { background: var(--color-primary); color: white; }
-                    .btn-secondary { background: var(--color-surface-sunken); color: var(--color-text-primary); }
-                </style>
-                <h3>📧 Destinataires de l'email</h3>
-                <div class="email-field">
-                    <label>Destinataires (TO)</label>
-                    <input type="text" id="email-to" placeholder="email1@domain.com, email2@domain.com" />
-                    <small>Séparez par des virgules. L'utilisateur connecté est déjà inclus.</small>
-                </div>
-                <div class="email-field">
-                    <label>Copie (CC)</label>
-                    <textarea id="email-cc" placeholder="email1@domain.com, email2@domain.com"></textarea>
-                    <small>Séparez par des virgules.</small>
-                </div>
-                <div class="email-actions">
-                    <button class="btn btn-secondary" id="btn-cancel">Annuler</button>
-                    <button class="btn btn-primary" id="btn-send">Envoyer</button>
-                </div>
-            `;
-            
-            overlay.appendChild(modal);
-            document.body.appendChild(overlay);
-            
-            const cleanup = () => {
-                document.body.removeChild(overlay);
-            };
-            
-            modal.querySelector('#btn-cancel')!.addEventListener('click', () => {
-                cleanup();
-                resolve(null);
-            });
-            
-            modal.querySelector('#btn-send')!.addEventListener('click', () => {
-                const toInput = modal.querySelector('#email-to') as HTMLInputElement;
-                const ccInput = modal.querySelector('#email-cc') as HTMLTextAreaElement;
-                
-                const destinataires = toInput.value.split(',').map(e => e.trim()).filter(e => e && e.includes('@'));
-                const copie = ccInput.value.split(',').map(e => e.trim()).filter(e => e && e.includes('@'));
-                
-                cleanup();
-                resolve({ destinataires, copie });
-            });
-            
-            overlay.addEventListener('click', (e) => {
-                if (e.target === overlay) {
-                    cleanup();
-                    resolve(null);
-                }
-            });
+        const groupes = await this.groupesMailingService.lister();
+        const saisie = await this.popupService.showEmailCompose({
+            title: this.translateKey('MAIL.recipientsTitle'),
+            hint: this.translateKey('MAIL.currentUserIncluded'),
+            groupes,
+            hideMessage: true,
+            allowEmptyTo: true,
+            cancelLabel: this.translateKey('COMMON.actions.cancel')
         });
+        return saisie ? { destinataires: saisie.to, copie: saisie.cc } : null;
     }
 
     async validateReleveWithEmail(): Promise<void> {
