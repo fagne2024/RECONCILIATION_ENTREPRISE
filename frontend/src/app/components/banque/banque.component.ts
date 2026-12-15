@@ -2099,6 +2099,9 @@ export class BanqueComponent implements OnInit {
     try {
       const ops: OperationBancaireDisplay[] = Array.from(this.getReleveToOpIndex().values());
       (this.reconGroups || []).filter(g => g.statut === 'COMPLET').forEach(g => ops.push(g.op));
+      // Opérations liées (transfert entre comptes) : même commentaire, même pays, montants opposés
+      const commentees = (this.operations || []).filter(o => BanqueComponent.isCommentaireCorrespondance(o.commentaire));
+      this.apparierOperationsContrepartie(commentees, o => o.commentaire || '').forEach(([a, b]) => ops.push(a, b));
       this.promouvoirOperationsRapprochees(ops);
     } catch (e) { try { console.warn('[RECON] synchronisation des niveaux impossible', e); } catch {} }
   }
@@ -2522,6 +2525,8 @@ export class BanqueComponent implements OnInit {
     const liees = this.apparierOperationsContrepartie(Array.from(opOk), commentaireOp);
     const dejaLiees = new Set<OperationBancaireDisplay>();
     liees.forEach(([a, b]) => { dejaLiees.add(a); dejaLiees.add(b); });
+    // Deux opérations liées : statut réconciliation OK (« Niveau Group »)
+    this.promouvoirOperationsRapprochees(Array.from(dejaLiees));
     const commentPairs: ReconResultPair[] = [
       ...liees.map(([op, opLiee]) => ({
         key: `contrepartie-${op.source || ''}-${op.id}-${opLiee.source || ''}-${opLiee.id}`,
@@ -3388,7 +3393,11 @@ export class BanqueComponent implements OnInit {
           const valeur = updated.commentaire || commentaire;
           [this.operations, this.filteredOperations, this.pagedOperations].forEach(list =>
             (list || []).filter(o => o.id === id && o.source !== 'generale').forEach(o => { o.commentaire = valeur; }));
+          const source = this.commentReportOp;
+          const contrepartie = (this.operations || []).find(o => o.id === id && o.source !== 'generale');
           this.refreshCommentCorrespondances();
+          // Les deux opérations liées passent à OK (« Niveau Group »)
+          this.promouvoirOperationsRapprochees([source, contrepartie]);
           this.commentReportSaving = false;
           this.closeCommentReportPopup();
           this.popupService.showSuccess(I18nService.t('BQ.cpLiees'));

@@ -65,12 +65,17 @@ describe('BanqueComponent - opérations de contrepartie', () => {
     const compense = op(2, -29_000_000);
     comp.operations = [appro, compense];
     const update = jest.fn().mockReturnValue(of({ commentaire: 'Transfert du V' }));
-    comp.operationBancaireService = { updateOperationBancaire: update };
+    const reconStatus = jest.fn().mockReturnValue(of({}));
+    comp.operationBancaireService = { updateOperationBancaire: update, updateReconStatus: reconStatus };
     comp.popupService = { showSuccess: jest.fn(), showError: jest.fn(), showWarning: jest.fn() };
     comp.openContrepartiePopup(appro, 'Transfert du V');
     comp.confirmCommentReport();
     expect(update).toHaveBeenCalledWith(2, { commentaire: 'Transfert du V' });
     expect(compense.commentaire).toBe('Transfert du V');
+    // Les deux opérations liées passent en « Niveau Group » : statut réconciliation OK
+    expect(reconStatus.mock.calls).toEqual([[1, 'OK'], [2, 'OK']]);
+    expect(comp.getOperationNiveauStatus(appro)).toBe('OK');
+    expect(comp.getOperationNiveauStatus(compense)).toBe('OK');
     expect(comp.showCommentReportPopup).toBe(false);
   });
 
@@ -79,6 +84,8 @@ describe('BanqueComponent - opérations de contrepartie', () => {
     const compense = op(2, -29_000_000, { commentaire: ' transfert  du v ' });
     const seule = op(3, 5_000, { commentaire: 'OK_REGUL_COMMENT' });
     comp.operations = [appro, compense, seule];
+    const reconStatus = jest.fn().mockReturnValue(of({}));
+    comp.operationBancaireService = { updateReconStatus: reconStatus };
     comp.reconBaseLists = {
       leftOnly: [compense, appro, seule], rightOnly: [], diffs: [{ left: compense }, { left: appro }, { left: seule }],
       matchedOps: [], matchedRevs: [], pairs: []
@@ -93,5 +100,20 @@ describe('BanqueComponent - opérations de contrepartie', () => {
     expect(liee.opLiee).toBe(compense);
     expect(liee.ecart).toBe(0);
     expect(lignes.find((p: any) => !p.opLiee).op).toBe(seule);
+    expect(reconStatus.mock.calls.map((c: any[]) => c[0]).sort()).toEqual([1, 2]);
+  });
+
+  it('au chargement : les opérations déjà liées par leur commentaire passent à OK', () => {
+    const appro = op(1, 29_000_000, { commentaire: 'Transfert du V' });
+    const compense = op(2, -29_000_000, { commentaire: 'Transfert du V' });
+    const terminee = op(3, 7_000, { commentaire: 'X', traitement: 'Terminé' });
+    comp.operations = [appro, compense, terminee, op(4, -7_000, { commentaire: 'X' })];
+    comp.releveAllRows = [{ id: 99, credit: 1, debit: 0, dateValeur: '2026-01-01', banque: 'AUTRE' }];
+    const reconStatus = jest.fn().mockReturnValue(of({}));
+    comp.operationBancaireService = { updateReconStatus: reconStatus };
+    comp.synchroniserNiveauxRapprochement();
+    expect(reconStatus.mock.calls.map((c: any[]) => c[0]).sort()).toEqual([1, 2, 4]);
+    expect(appro.traitement).toBe('Niveau Group');
+    expect(terminee.traitement).toBe('Terminé');
   });
 });
