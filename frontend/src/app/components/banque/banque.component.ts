@@ -5,7 +5,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { firstValueFrom, forkJoin, from, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, map as rxMap, mergeMap } from 'rxjs/operators';
 import { finalize } from 'rxjs/operators';
 import { OperationBancaire, OperationBancaireAudit } from '../../models/operation-bancaire.model';
 import { OperationBancaireService, OperationCheckResult, OperationCheckRow, OperationCheckSuiviRow } from '../../services/operation-bancaire.service';
@@ -1796,37 +1796,88 @@ export class BanqueComponent implements OnInit {
   // Désactivé: la modification doit se faire uniquement dans Correspondances
   toggleReleveReconStatus(row: ReleveBancaireRow) { return; }
 
-  private opByBaseKeyCache: { ref: any; len: number; map: Map<string, OperationBancaireDisplay> } | null = null;
+  private releveToOpCache: { ops: any; opsLen: number; revs: any; revsLen: number; map: Map<number, OperationBancaireDisplay> } | null = null;
 
-  /** Index (clé de base → opération) pour retrouver l'opération qui correspond à une ligne de relevé. */
-  private getOpByBaseKey(): Map<string, OperationBancaireDisplay> {
+  /**
+   * Index (id de relevé → opération) calculé sur toutes les opérations et tous les relevés, avec les
+   * règles de la réconciliation : référence retrouvée dans le libellé, puis clé date + montant + banque
+   * + sens (indexée, donc une opération ne correspond qu'à une seule ligne de relevé).
+   */
+  private getReleveToOpIndex(): Map<number, OperationBancaireDisplay> {
     const ops = this.operations || [];
-    if (this.opByBaseKeyCache && this.opByBaseKeyCache.ref === ops && this.opByBaseKeyCache.len === ops.length) {
-      return this.opByBaseKeyCache.map;
+    const revs = this.releveAllRows || [];
+    const c = this.releveToOpCache;
+    if (c && c.ops === ops && c.opsLen === ops.length && c.revs === revs && c.revsLen === revs.length) {
+      return c.map;
     }
-    const map = new Map<string, OperationBancaireDisplay>();
-    ops.forEach(op => {
-      try {
-        const k = this.buildBaseReconKeyForOperation(op);
-        if (k && !map.has(k)) map.set(k, op);
-      } catch {}
-    });
-    this.opByBaseKeyCache = { ref: ops, len: ops.length, map };
+    const map = new Map<number, OperationBancaireDisplay>();
+    try {
+      const opsWithKey = this.buildKeysWithIndexes(ops, (op) => ({
+        date: this.normalizeDateToYmd(op.dateOperation),
+        montantAbs: Math.abs(op.montant || 0),
+        banque: this.getOperationBanque(op).toUpperCase(),
+        sens: this.determineOperationSens(op as OperationBancaireDisplay)
+      }));
+      const opIndex = new Map<any, number>();
+      opsWithKey.forEach((o, i) => opIndex.set(o, i));
+
+      // Étape 1 : référence de l'opération retrouvée dans le libellé du relevé
+      const refMatches = this.matchOperationsByReference(opsWithKey as any, revs);
+      const reservedKeys = new Set<string>();
+      const refMatchedReleves = new Set<ReleveBancaireRow>();
+      refMatches.forEach((row, op) => {
+        reservedKeys.add(op.key);
+        refMatchedReleves.add(row);
+        const i = opIndex.get(op);
+        if (row.id != null && i !== undefined) map.set(row.id, ops[i]);
+      });
+
+      // Étape 2 : clé date + montant + banque + sens pour les relevés restants
+      const opByKey = new Map<string, OperationBancaireDisplay>();
+      opsWithKey.forEach((o, i) => opByKey.set(o.key, ops[i]));
+      const revRemaining = revs.filter(r => !refMatchedReleves.has(r));
+      this.buildKeysWithIndexes(revRemaining, (r) => {
+        const dateToUse = r.dateValeur ? r.dateValeur : r.dateComptable;
+        const debit = r.debit || 0;
+        return {
+          date: this.normalizeDateToYmd(dateToUse as any),
+          montantAbs: debit > 0 ? Math.abs(debit) : Math.abs(r.credit || (r.montant || 0)),
+          banque: ((r.banque || '').trim() || '').toUpperCase(),
+          sens: (debit > 0 ? 'debit' : 'credit') as 'debit' | 'credit'
+        };
+      }, reservedKeys).forEach(r => {
+        const op = opByKey.get(r.key);
+        if (op && r.id != null && !map.has(r.id)) map.set(r.id, op);
+      });
+    } catch (e) {
+      try { console.warn('[RECON] index relevé → opération impossible', e); } catch {}
+    }
+    this.releveToOpCache = { ops, opsLen: ops.length, revs, revsLen: revs.length, map };
     return map;
+  }
+
+  /** Opération rapprochée d'une ligne de relevé (rattachement manuel complet, sinon règles de réconciliation). */
+  private findMatchedOperationForReleve(row: ReleveBancaireRow): OperationBancaireDisplay | undefined {
+    if (!row || row.id == null) return undefined;
+    const group = (this.reconGroups || []).find(g => g.statut === 'COMPLET' && g.releves.some(r => r.id === row.id));
+    if (group) {
+      return (this.operations || []).find(o => o.id === group.op.id && o.source === group.op.source) || group.op;
+    }
+    return this.getReleveToOpIndex().get(row.id);
   }
 
   /**
    * Statut réconciliation affiché sur le relevé : pour une ligne rapprochée d'une opération,
-   * il prend la même valeur que l'opération (En cours / OK / Validé). Sinon OK/KO habituel.
+   * il prend la même valeur que l'opération (En cours / OK / Clôturé). Sinon OK/KO habituel.
    */
   getReleveNiveauStatus(row: ReleveBancaireRow): 'En cours' | 'OK' | 'Clôturé' | 'KO' {
     const base = this.getReleveReconStatus(row);
     try {
-      const map = this.getOpByBaseKey();
-      const op = map.get(this.buildBaseReconKeyForReleve(row)) || map.get(this.buildBaseReconKeyForReleveUsingDateComptable(row));
+      const op = this.findMatchedOperationForReleve(row);
       if (op) {
         const niveau = this.getOperationNiveauStatus(op);
-        if (base === 'OK' || niveau !== 'En cours') return niveau;
+        // OK définitif posé sur la correspondance alors que l'opération n'a pas encore changé de niveau
+        return base === 'OK' && niveau === 'En cours' ? 'OK' : niveau;
       }
     } catch {}
     return base;
@@ -2009,10 +2060,48 @@ export class BanqueComponent implements OnInit {
     });
   }
 
+  /** Opérations bancaires dont le passage en « Niveau Group » est en cours d'enregistrement. */
+  private promotionsEnCours = new Set<number>();
+
+  /**
+   * Une opération rapprochée d'une ligne de relevé passe de « Niveau reconciliation » à « Niveau Group »
+   * (règle serveur de PUT /recon-status?status=OK, qui ne touche jamais une ligne « Terminé »).
+   * Seules les opérations bancaires sont concernées : les opérations générales ont leur propre table.
+   */
+  private promouvoirOperationsRapprochees(ops: Array<OperationBancaireDisplay | undefined | null>) {
+    const cibles = new Map<number, OperationBancaireDisplay>();
+    ops.forEach(op => {
+      if (!op || op.id == null || op.source === 'generale') return;
+      if (op.traitement === 'Niveau Group' || op.traitement === 'Terminé') return;
+      if (this.promotionsEnCours.has(op.id)) return;
+      cibles.set(op.id, op);
+    });
+    if (!cibles.size) return;
+    cibles.forEach((_, id) => this.promotionsEnCours.add(id));
+    from(Array.from(cibles.values())).pipe(
+      mergeMap(op => this.operationBancaireService.updateReconStatus(op.id as number, 'OK').pipe(
+        rxMap(() => { this.appliquerNiveauLocal(op, 'OK'); return true; }),
+        catchError(err => { try { console.warn('[RECON] passage en Niveau Group impossible', { id: op.id, err }); } catch {} return of(false); }),
+        finalize(() => this.promotionsEnCours.delete(op.id as number))
+      ), 4)
+    ).subscribe();
+  }
+
+  /** Opérations rapprochées d'un relevé sur l'ensemble des données chargées (index + rattachements complets). */
+  private synchroniserNiveauxRapprochement() {
+    if (!this.operations?.length || !this.releveAllRows?.length) return;
+    try {
+      const ops: OperationBancaireDisplay[] = Array.from(this.getReleveToOpIndex().values());
+      (this.reconGroups || []).filter(g => g.statut === 'COMPLET').forEach(g => ops.push(g.op));
+      this.promouvoirOperationsRapprochees(ops);
+    } catch (e) { try { console.warn('[RECON] synchronisation des niveaux impossible', e); } catch {} }
+  }
+
   /** Reflète localement la règle serveur : OK => Niveau Group ; KO => retour Niveau reconciliation (sauf Terminé). */
   private appliquerNiveauLocal(op: any, status: 'OK' | 'KO') {
     if (op.traitement === 'Terminé') return;
-    const cibles = [op, this.operations.find(o => o.id === op.id), this.filteredOperations.find(o => o.id === op.id)].filter(Boolean) as any[];
+    const memeOp = (o: OperationBancaireDisplay) => o.id === op.id && (o.source || 'bancaire') === (op.source || 'bancaire');
+    const cibles = [op, this.operations.find(memeOp), this.filteredOperations.find(memeOp)].filter(Boolean) as any[];
     if (status === 'OK') {
       cibles.forEach(o => { o.traitement = 'Niveau Group'; });
     } else if (op.traitement === 'Niveau Group') {
@@ -2024,7 +2113,8 @@ export class BanqueComponent implements OnInit {
   private updateEntityStatusesForKey(key: string, status: 'OK' | 'KO') {
     try {
       const opAny: any = (this as any).keyToOp && (this as any).keyToOp[key];
-      if (opAny && opAny.id !== undefined) {
+      // Les opérations générales ont leur propre table : leur id ne désigne pas une opération bancaire
+      if (opAny && opAny.id !== undefined && opAny.source !== 'generale') {
         this.operationBancaireService.updateReconStatus(opAny.id, status).subscribe({
           next: () => this.appliquerNiveauLocal(opAny, status),
           error: () => {}
@@ -5178,6 +5268,7 @@ export class BanqueComponent implements OnInit {
         this.relevePage = 1;
         this.totalReleveLignes = this.releveAllRows.length;
         this.updateTotalSuspensKO();
+        this.synchroniserNiveauxRapprochement();
         this.refreshReconIfVisible();
       },
       error: (err) => {
@@ -5658,6 +5749,7 @@ export class BanqueComponent implements OnInit {
             }
             this.updatePagedOperations();
             this.updateTotalSuspensKO();
+            this.synchroniserNiveauxRapprochement();
             this.refreshReconIfVisible();
             console.log('Opérations bancaires chargées:', this.operations.length, '(bancaire:', opsBancaires.length, ', generale:', opsGenerales.length + ')');
             onLoaded?.();
@@ -6543,6 +6635,11 @@ export class BanqueComponent implements OnInit {
     bothKeys.forEach(k => { (this as any).keyToOp[k] = opMap.get(k)!.op; (this as any).keyToRev[k] = revMap.get(k)!.row; });
     // Appliquer statuts OK aux tableaux d'affichage (synchronisation)
     this.applyOkStatusesToOpAndRev();
+    // Correspondance trouvée (clé, référence ou rattachement complet) : l'opération passe en « Niveau Group »
+    this.promouvoirOperationsRapprochees([
+      ...bothKeys.map(k => opMap.get(k)!.op),
+      ...(this.reconGroups || []).filter(g => g.statut === 'COMPLET').map(g => g.op)
+    ]);
     // Paires correspondantes pour affichage synthétique
     this.matchedPairs = pairs.filter(p => bothKeys.includes(p.key)).map(p => ({ date: p.date, montant: p.montant, banque: p.banque, sensIndex: p.sensIndex }));
     try {

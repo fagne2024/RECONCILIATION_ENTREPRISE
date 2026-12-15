@@ -20,7 +20,7 @@ describe('BanqueComponent - filtres de date et sélection multiple', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [{ provide: SuiviCompenseOpService, useValue: {} }, { provide: BanqueDossierLieService, useValue: { dossierOf: () => null } }] });
     comp = TestBed.inject(EnvironmentInjector)
-      .runInContext(() => new BanqueComponent(stub, stub, stub, stub, stub, stub, stub, stub, stub, stub, stub, stub));
+      .runInContext(() => new BanqueComponent(stub, stub, stub, stub, stub, stub, stub, stub, stub, stub, stub, stub, stub));
   });
 
   const op = (id: number, dateOperation: Date) => ({ id, dateOperation, montant: 1, pays: 'SN', statut: 'En attente' });
