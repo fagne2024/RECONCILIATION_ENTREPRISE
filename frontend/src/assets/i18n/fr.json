@@ -5530,7 +5530,7 @@
     "Fichier": "Fichier",
     "FichierAvecColonneN°De": "Fichier 2 : avec colonne \"N° de compte\"",
     "FichierCodePDAStationNumero": "Fichier 1 : Code PDA, Station, Numéro SIM",
-    "FichierColonnesAReporter": "Fichier 2 : colonnes à reporter",
+    "FichierColonnesAReporter": "Fichier(s) 2 : colonnes à reporter",
     "FichierCSVXLSXLSX": "Fichier (CSV, XLS, XLSX)",
     "FichierEn-tetesAConserver": "Fichier 1 : en-têtes à conserver",
     "FichierExcelSource": "Fichier Excel source",
@@ -6016,7 +6016,7 @@
     "msg.fusionReussieLignesCreeesAvecCorresponda": "Fusion réussie : {{p0}} lignes créées ({{p1}} avec correspondance, {{p2}} sans correspondance)",
     "msg.fichierExporte": "Fichier exporté : {{p0}}",
     "msg.fichier1ChargeLignesEnTetes": "Fichier 1 chargé : {{p0}} lignes, {{p1}} en-têtes. Cochez les en-têtes à conserver.",
-    "msg.fichier2ChargeLignesColonnesAssociez": "Fichier 2 chargé : {{p0}} lignes, {{p1}} colonnes. Associez chaque colonne à un en-tête retenu.",
+    "msg.fichier2ChargeLignesColonnesAssociez": "Fichier(s) 2 chargé(s) : {{p0}} lignes, {{p1}} colonnes. Associez chaque colonne à un en-tête retenu.",
     "msg.aucuneDonneeAExporterVeuillezD": "Aucune donnée à exporter. Veuillez d'abord compiler.",
     "msg.fileSystemAccessApiNonSupporte": "File System Access API non supporté. Utilisez le bouton \"Sélectionner un dossier\" classique.",
     "msg.erreurLorsDeLaSelectionDu": "Erreur lors de la sélection du dossier: {{p0}}",
@@ -6182,7 +6182,17 @@
         "transform": "Transformer",
         "export": "Exporter"
       }
-    }
+    },
+    "compileHeaders": {
+      "choisirFichiers": "Choisir un ou plusieurs fichiers",
+      "choisirDossier": "Choisir un dossier",
+      "aideFichiers2": "Un fichier, plusieurs fichiers ou un dossier (sous-dossiers compris) : les fichiers CSV, XLS et XLSX sont empilés avant la compilation. Les autres fichiers sont ignorés.",
+      "fichiers": "fichier(s)"
+    },
+    "msg.compileHeadersDossierVide": "Le dossier ne contient aucun fichier CSV, XLS ou XLSX.",
+    "msg.compileHeadersLecture": "Lecture de {{p0}}…",
+    "msg.compileHeadersNbFichiers": "{{p0}} fichier(s) chargé(s).",
+    "msg.compileHeadersFichiersIgnores": "{{p0}} fichier(s) ignoré(s) : {{p1}}"
   },
   "RES": {
     "results": "Résultats",

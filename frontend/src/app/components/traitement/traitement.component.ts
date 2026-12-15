@@ -581,7 +581,7 @@ End Sub`;
 
   // --- COMPILATION EN-TÊTES DIFFÉRENTS (2 fichiers avec des en-têtes différents) ---
   compileHeadersFile1: File | null = null; // Fichier 1 : fournit les en-têtes à conserver
-  compileHeadersFile2: File | null = null; // Fichier 2 : fournit les données à reporter
+  compileHeadersFiles2: Array<{ file: File; path: string; rows: number }> = []; // Fichier(s) 2 : un fichier, plusieurs fichiers ou un dossier
   compileHeadersData1: any[] = []; // Données du premier fichier
   compileHeadersData2: any[] = []; // Données du deuxième fichier
   compileHeadersCols1: string[] = []; // En-têtes du premier fichier
@@ -4367,21 +4367,110 @@ End Sub`;
     }
   }
 
+  /** Fichier(s) 2 choisis un par un (un seul ou plusieurs) : ajoutés à la liste déjà chargée. */
   async onCompileHeadersFile2Selected(event: Event) {
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.compileHeadersFile2 = input.files[0];
-      this.compileHeadersProgress = `Fichier 2 sélectionné : ${this.compileHeadersFile2.name}`;
-      this.successMsg.compileHeaders = '';
-      this.errorMsg.compileHeaders = '';
-      try {
-        await this.loadCompileHeadersFile2();
-        this.showSuccess('compileHeaders', I18nService.t('TRT.msg.fichier2ChargeLignesColonnesAssociez', { p0: this.compileHeadersData2.length, p1: this.compileHeadersCols2.length }));
-      } catch (error) {
-        const message = error instanceof Error ? error.message : this.t('RES.dlg.loadFile2Error');
-        this.showError('compileHeaders', message);
+    const files = Array.from(input.files || []);
+    input.value = '';
+    await this.ajouterCompileHeadersFiles2(files.map(f => ({ file: f, path: f.name })), false);
+  }
+
+  /** Dossier choisi (sous-dossiers compris) : tous ses fichiers CSV/XLS/XLSX sont ajoutés. */
+  async onCompileHeadersFolder2Selected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files || []);
+    input.value = '';
+    await this.ajouterCompileHeadersFiles2(
+      files.map(f => ({ file: f, path: (f as any).webkitRelativePath || f.name })), true);
+  }
+
+  private static estFichierCompilable(nom: string): boolean {
+    return /\.(csv|xls|xlsx)$/i.test(nom) && !/^~\$/.test(nom);
+  }
+
+  /**
+   * Ajoute des fichiers à compiler. Les fichiers d'un dossier qui ne sont pas CSV/XLS/XLSX ou qui
+   * sont vides sont ignorés (signalés) ; un fichier déjà présent (même chemin et même taille) n'est pas repris.
+   */
+  private async ajouterCompileHeadersFiles2(entrees: Array<{ file: File; path: string }>, depuisDossier: boolean) {
+    if (!entrees.length) return;
+    this.successMsg.compileHeaders = '';
+    this.errorMsg.compileHeaders = '';
+    const ignores: string[] = [];
+    const candidats = entrees.filter(e => {
+      if (TraitementComponent.estFichierCompilable(e.file.name)) return true;
+      ignores.push(e.path);
+      return false;
+    }).sort((a, b) => a.path.localeCompare(b.path));
+    if (!candidats.length) {
+      this.showError('compileHeaders', depuisDossier
+        ? this.t('TRT.msg.compileHeadersDossierVide')
+        : this.t('TRT.msg.unsupportedFileFormat'));
+      return;
+    }
+    this.compileHeadersIsProcessing = true;
+    let ajoutes = 0;
+    try {
+      for (const e of candidats) {
+        if (this.compileHeadersFiles2.some(x => x.path === e.path && x.file.size === e.file.size)) continue;
+        this.compileHeadersProgress = this.t('TRT.msg.compileHeadersLecture', { p0: e.path });
+        try {
+          const rows = await this.readCompileHeadersFile(e.file);
+          this.compileHeadersFiles2.push({ file: e.file, path: e.path, rows: rows.length });
+          for (const row of rows) this.compileHeadersData2.push(row); // pas de spread : gros fichiers
+          ajoutes++;
+        } catch (err) {
+          ignores.push(`${e.path} (${err instanceof Error ? err.message : err})`);
+        }
+      }
+      this.recalculerCompileHeadersCols2();
+      this.compileHeadersProgress = '';
+      if (ajoutes) {
+        this.showSuccess('compileHeaders', I18nService.t('TRT.msg.fichier2ChargeLignesColonnesAssociez',
+          { p0: this.compileHeadersData2.length, p1: this.compileHeadersCols2.length })
+          + ' ' + this.t('TRT.msg.compileHeadersNbFichiers', { p0: this.compileHeadersFiles2.length }));
+      }
+      if (ignores.length) {
+        this.showError('compileHeaders', this.t('TRT.msg.compileHeadersFichiersIgnores', { p0: ignores.length, p1: ignores.slice(0, 10).join(', ') + (ignores.length > 10 ? '…' : '') }));
+      }
+    } finally {
+      this.compileHeadersIsProcessing = false;
+    }
+  }
+
+  /** Retire un fichier 2 de la liste et relit les autres. */
+  async removeCompileHeadersFile2(index: number) {
+    const restants = this.compileHeadersFiles2.filter((_, i) => i !== index);
+    this.compileHeadersFiles2 = [];
+    this.compileHeadersData2 = [];
+    this.compileHeadersResult = [];
+    this.compileHeadersResultColumns = [];
+    this.successMsg.compileHeaders = '';
+    this.errorMsg.compileHeaders = '';
+    if (restants.length) {
+      await this.ajouterCompileHeadersFiles2(restants.map(r => ({ file: r.file, path: r.path })), false);
+    } else {
+      this.recalculerCompileHeadersCols2();
+    }
+  }
+
+  /** Colonnes des fichiers 2 : union dans l'ordre d'apparition ; les associations déjà faites sont conservées. */
+  private recalculerCompileHeadersCols2() {
+    const cols: string[] = [];
+    const vues = new Set<string>();
+    for (const row of this.compileHeadersData2) {
+      for (const k of Object.keys(row)) {
+        if (!vues.has(k)) { vues.add(k); cols.push(k); }
       }
     }
+    this.compileHeadersCols2 = cols;
+    const precedent = this.compileHeadersMapping;
+    this.compileHeadersMapping = {};
+    cols.forEach(col => {
+      this.compileHeadersMapping[col] = col in precedent
+        ? precedent[col]
+        : (this.compileHeadersRetained.length > 0 ? this.findCompileHeadersRetainedFor(col) : '');
+    });
   }
 
   private async readCompileHeadersFile(file: File): Promise<any[]> {
@@ -4427,18 +4516,6 @@ End Sub`;
     if (!this.compileHeadersFile1) return;
     this.compileHeadersData1 = await this.readCompileHeadersFile(this.compileHeadersFile1);
     this.compileHeadersCols1 = Object.keys(this.compileHeadersData1[0] || {});
-  }
-
-  async loadCompileHeadersFile2() {
-    if (!this.compileHeadersFile2) return;
-    this.compileHeadersData2 = await this.readCompileHeadersFile(this.compileHeadersFile2);
-    this.compileHeadersCols2 = Object.keys(this.compileHeadersData2[0] || {});
-    this.compileHeadersMapping = {};
-    if (this.compileHeadersRetained.length > 0) {
-      this.compileHeadersCols2.forEach(col => {
-        this.compileHeadersMapping[col] = this.findCompileHeadersRetainedFor(col);
-      });
-    }
   }
 
   private normalizeCompileHeadersName(name: string): string {
@@ -4567,7 +4644,7 @@ End Sub`;
       });
 
       this.compileHeadersResult = [...file1Rows, ...file2Rows];
-      this.compileHeadersProgress = `Compilation terminée : ${file1Rows.length} ligne(s) du fichier 1 + ${file2Rows.length} ligne(s) du fichier 2 = ${this.compileHeadersResult.length} ligne(s).`;
+      this.compileHeadersProgress = `Compilation terminée : ${file1Rows.length} ligne(s) du fichier 1 + ${file2Rows.length} ligne(s) du fichier 2 (${this.compileHeadersFiles2.length} fichier(s)) = ${this.compileHeadersResult.length} ligne(s).`;
       this.chargerResultatDansTraitement(this.compileHeadersResult, this.compileHeadersResultColumns);
       this.compileHeadersProgress += ' ' + this.t('TRT.msg.resultLoadedInTraitement');
       this.showSuccess('compileHeaders', this.compileHeadersProgress);
@@ -4604,7 +4681,7 @@ End Sub`;
 
   resetCompileHeadersSelection() {
     this.compileHeadersFile1 = null;
-    this.compileHeadersFile2 = null;
+    this.compileHeadersFiles2 = [];
     this.compileHeadersData1 = [];
     this.compileHeadersData2 = [];
     this.compileHeadersCols1 = [];
@@ -4619,8 +4696,10 @@ End Sub`;
 
     const input1 = document.getElementById('compileHeadersFile1Input') as HTMLInputElement | null;
     const input2 = document.getElementById('compileHeadersFile2Input') as HTMLInputElement | null;
+    const dossier2 = document.getElementById('compileHeadersFolder2Input') as HTMLInputElement | null;
     if (input1) input1.value = '';
     if (input2) input2.value = '';
+    if (dossier2) dossier2.value = '';
   }
 
   // --- FUSION MULTI-FICHIERS CSV AVEC EXTRACTION DATE/ID DU NOM ---

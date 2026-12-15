@@ -657,15 +657,46 @@
             <i class="fas fa-file-upload"></i>{{ 'TRT.FichierColonnesAReporter' | translate }}</label>
           <div class="file-picker">
             <input type="file"
+                   #compileHeadersFile2Picker
                    id="compileHeadersFile2Input"
                    accept=".csv,.xls,.xlsx"
+                   multiple
+                   hidden
                    (change)="onCompileHeadersFile2Selected($event)"
                    [disabled]="compileHeadersIsProcessing">
+            <input type="file"
+                   #compileHeadersFolder2Picker
+                   id="compileHeadersFolder2Input"
+                   webkitdirectory
+                   directory
+                   multiple
+                   hidden
+                   (change)="onCompileHeadersFolder2Selected($event)"
+                   [disabled]="compileHeadersIsProcessing">
+            <button type="button"
+                    class="ds-btn ds-btn--secondary"
+                    (click)="compileHeadersFile2Picker.click()"
+                    [disabled]="compileHeadersIsProcessing">
+              <i class="fas fa-file-alt" aria-hidden="true"></i> {{ 'TRT.compileHeaders.choisirFichiers' | translate }}
+            </button>
+            <button type="button"
+                    class="ds-btn ds-btn--secondary"
+                    (click)="compileHeadersFolder2Picker.click()"
+                    [disabled]="compileHeadersIsProcessing">
+              <i class="fas fa-folder-open" aria-hidden="true"></i> {{ 'TRT.compileHeaders.choisirDossier' | translate }}
+            </button>
           </div>
-          <div class="file-meta" *ngIf="compileHeadersFile2">
-            <strong>{{ compileHeadersFile2.name }}</strong>
-            <small>{{ (compileHeadersFile2.size / (1024 * 1024)) | number:'1.0-2' }} MB</small>
+          <small class="helper-text">{{ 'TRT.compileHeaders.aideFichiers2' | translate }}</small>
+          <div class="file-meta" *ngIf="compileHeadersFiles2.length > 0">
+            <div class="file-list-compact" *ngFor="let f of compileHeadersFiles2; let i = index">
+              <strong>{{ f.path }}</strong>
+              <small>{{ (f.file.size / (1024 * 1024)) | number:'1.0-2' }} MB · {{ f.rows }} {{ 'TRT.Rows' | translate }}</small>
+              <button type="button" class="ds-btn ds-btn--secondary btn btn-xs btn-outline-danger"
+                      (click)="removeCompileHeadersFile2(i)" [disabled]="compileHeadersIsProcessing"
+                      title="{{ 'TRT.Supprimer' | translate }}" [attr.aria-label]="'TRT.Supprimer' | translate"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
             <div *ngIf="compileHeadersData2.length > 0" class="file-info">
+              <span class="info-badge">{{ compileHeadersFiles2.length }} {{ 'TRT.compileHeaders.fichiers' | translate }}</span>
               <span class="info-badge">{{ compileHeadersData2.length }} {{ 'TRT.Rows' | translate }}</span>
               <span class="info-badge">{{ compileHeadersCols2.length }} {{ 'TRT.Columns' | translate }}</span>
             </div>

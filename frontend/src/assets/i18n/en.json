@@ -5530,7 +5530,7 @@
     "Fichier": "File",
     "FichierAvecColonneN°De": "File 2: with \"N° de compte\" column",
     "FichierCodePDAStationNumero": "File 1: PDA code, Station, SIM number",
-    "FichierColonnesAReporter": "File 2: columns to map",
+    "FichierColonnesAReporter": "File(s) 2: columns to map",
     "FichierCSVXLSXLSX": "File (CSV, XLS, XLSX)",
     "FichierEn-tetesAConserver": "File 1: headers to keep",
     "FichierExcelSource": "Source Excel file",
@@ -6016,7 +6016,7 @@
     "msg.fusionReussieLignesCreeesAvecCorresponda": "Merge successful: {{p0}} rows created ({{p1}} with match, {{p2}} without match)",
     "msg.fichierExporte": "File exported: {{p0}}",
     "msg.fichier1ChargeLignesEnTetes": "File 1 loaded: {{p0}} rows, {{p1}} headers. Check the headers to keep.",
-    "msg.fichier2ChargeLignesColonnesAssociez": "File 2 loaded: {{p0}} rows, {{p1}} columns. Map each column to a kept header.",
+    "msg.fichier2ChargeLignesColonnesAssociez": "File(s) 2 loaded: {{p0}} rows, {{p1}} columns. Map each column to a kept header.",
     "msg.aucuneDonneeAExporterVeuillezD": "No data to export. Please compile first.",
     "msg.fileSystemAccessApiNonSupporte": "File System Access API not supported. Use the standard \"Select a folder\" button.",
     "msg.erreurLorsDeLaSelectionDu": "Error while selecting the folder: {{p0}}",
@@ -6182,7 +6182,17 @@
         "transform": "Transform",
         "export": "Export"
       }
-    }
+    },
+    "compileHeaders": {
+      "choisirFichiers": "Choose one or more files",
+      "choisirDossier": "Choose a folder",
+      "aideFichiers2": "One file, several files or a folder (subfolders included): CSV, XLS and XLSX files are stacked before compiling. Other files are ignored.",
+      "fichiers": "file(s)"
+    },
+    "msg.compileHeadersDossierVide": "The folder contains no CSV, XLS or XLSX file.",
+    "msg.compileHeadersLecture": "Reading {{p0}}…",
+    "msg.compileHeadersNbFichiers": "{{p0}} file(s) loaded.",
+    "msg.compileHeadersFichiersIgnores": "{{p0}} file(s) ignored: {{p1}}"
   },
   "RES": {
     "results": "Results",
