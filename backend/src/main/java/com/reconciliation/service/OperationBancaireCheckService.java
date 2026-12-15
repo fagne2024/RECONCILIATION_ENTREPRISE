@@ -25,7 +25,10 @@ import java.util.*;
  *       Compensation client (COMPENSATION_CLIENT) : l'agence de l'opération est souvent absente ou
  *       différente du code agence du suivi ; une opération restée sans correspondance sur date + agence
  *       + montant est rapprochée sur date + montant seuls, et l'agence du suivi est récupérée en plus
- *       de la banque, de la référence et de l'ID GLPI.</li>
+ *       de la banque, de la référence et de l'ID GLPI.
+ *       Opération « code GU » (agence CODEGU, ex. compense fournisseur) : le suivi porte CASH-IN et/ou
+ *       CASH-OUT dans sa colonne agence / service ; une telle opération restée sans correspondance est
+ *       rapprochée sur date + montant avec ces lignes (montant opposé préféré, même pays si connu).</li>
  *   <li>Autres types (approvisionnement, appro-distributeur…) : simple contrôle de
  *       correspondance avec le relevé bancaire (date et montant), sans validation.</li>
  * </ul>
@@ -240,8 +243,12 @@ public class OperationBancaireCheckService {
 
         Map<String, Deque<SuiviCompenseOpEntity>> suivis = new HashMap<>();
         Map<String, Deque<SuiviCompenseOpEntity>> suivisSansAgence = new HashMap<>();
+        Map<String, Deque<SuiviCompenseOpEntity>> suivisCash = new HashMap<>();
         for (SuiviCompenseOpEntity s : suivisPeriode) {
             if (s.getReference() != null && validatedRefs.contains(s.getReference())) continue;
+            if (estCashInOut(SuiviCompenseOpImportService.agenceOuService(s))) {
+                suivisCash.computeIfAbsent(amountKey(s.getDateOperation(), s.getMontant()), k -> new ArrayDeque<>()).add(s);
+            }
             // Compense distributeur : code agence ; compense fournisseur : service (colonnes exclusives).
             suivis.computeIfAbsent(key(s.getDateOperation(), SuiviCompenseOpImportService.agenceOuService(s), s.getMontant()),
                     k -> new ArrayDeque<>()).add(s);
@@ -265,6 +272,18 @@ public class OperationBancaireCheckService {
                     || op.getDateOperation() == null || op.getMontant() == null) continue;
             SuiviCompenseOpEntity s = takeUnmatched(
                     suivisSansAgence.get(amountKey(op.getDateOperation().toLocalDate(), op.getMontant())), matchedOps);
+            if (s != null) {
+                matchedOps.put(s, op.getId());
+                matchParOp.put(op, s);
+            }
+        }
+        // 3e passe (opérations « code GU ») : date + montant avec les lignes de suivi CASH-IN / CASH-OUT.
+        for (OperationBancaireEntity op : ops) {
+            if (matchParOp.containsKey(op) || !estCodeGu(op.getAgence())
+                    || op.getDateOperation() == null || op.getMontant() == null) continue;
+            SuiviCompenseOpEntity s = takeCashInOut(
+                    suivisCash.get(amountKey(op.getDateOperation().toLocalDate(), op.getMontant())),
+                    matchedOps, op.getMontant(), paysParOperation.get(op.getId()), paysParSuivi);
             if (s != null) {
                 matchedOps.put(s, op.getId());
                 matchParOp.put(op, s);
@@ -346,6 +365,47 @@ public class OperationBancaireCheckService {
             if (!matched.containsKey(s)) return s;
         }
         return null;
+    }
+
+    /** Agence « code GU » (CODEGU, Code GU, CODE_GU…). */
+    static boolean estCodeGu(String agence) {
+        return compact(agence).contains("CODEGU");
+    }
+
+    /** Libellé agence / service du suivi contenant CASH-IN et/ou CASH-OUT (CASH IN, Cash_out…). */
+    static boolean estCashInOut(String agenceOuService) {
+        // Mot entier : « CASHING » ou « CASHOUTS » ne comptent pas.
+        return CASH_IN_OUT.matcher(normalize(agenceOuService)).find();
+    }
+
+    private static final java.util.regex.Pattern CASH_IN_OUT =
+            java.util.regex.Pattern.compile("(?<![A-Z0-9])CASH[\\s_\\-]*(IN|OUT)(?![A-Z0-9])");
+
+    private static String compact(String s) {
+        return normalize(s).replaceAll("[^A-Z0-9]", "");
+    }
+
+    /**
+     * Ligne CASH-IN / CASH-OUT pas encore rapprochée, de même pays que l'opération quand les deux sont
+     * connus ; la ligne de montant opposé (+X ↔ −X) est préférée, à défaut le même montant absolu.
+     */
+    private static SuiviCompenseOpEntity takeCashInOut(Deque<SuiviCompenseOpEntity> candidates,
+                                                       Map<SuiviCompenseOpEntity, Long> matched, Double montantOp,
+                                                       String paysOp, Map<SuiviCompenseOpEntity, String> paysParSuivi) {
+        if (candidates == null) return null;
+        SuiviCompenseOpEntity memeSigne = null;
+        for (SuiviCompenseOpEntity s : candidates) {
+            if (matched.containsKey(s)) continue;
+            String paysSuivi = paysParSuivi.get(s);
+            if (paysOp != null && paysSuivi != null && !paysOp.equals(paysSuivi)) continue;
+            if (Math.signum(s.getMontant()) == -Math.signum(montantOp)) {
+                candidates.remove(s);
+                return s;
+            }
+            if (memeSigne == null) memeSigne = s;
+        }
+        if (memeSigne != null) candidates.remove(memeSigne);
+        return memeSigne;
     }
 
     private static ReleveBancaireEntity takeUnused(Deque<ReleveBancaireEntity> candidates, Set<Long> used) {
