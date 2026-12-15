@@ -68,7 +68,9 @@ class OperationBancaireCheckServiceCodeGuTest {
         assertTrue(OperationBancaireCheckService.estCashInOut("CASH-IN"));
         assertTrue(OperationBancaireCheckService.estCashInOut("MTN cash out"));
         assertTrue(OperationBancaireCheckService.estCashInOut("Cash_in / Cash_out"));
-        assertFalse(OperationBancaireCheckService.estCashInOut("CASHING"));
+        assertTrue(OperationBancaireCheckService.estCashInOut("CASHINMTNCM,CASHOUTMTNCM1"));
+        assertTrue(OperationBancaireCheckService.estCashInOut("CASHOUTMTNCM1"));
+        assertFalse(OperationBancaireCheckService.estCashInOut("MTN CM PAIEMENT MARCHAND"));
         assertTrue(OperationBancaireCheckService.estCashInOut("MTN_CASH_IN"));
         assertFalse(OperationBancaireCheckService.estCashInOut(null));
     }
@@ -77,7 +79,7 @@ class OperationBancaireCheckServiceCodeGuTest {
     void codeGuRapprocheDuSuiviCashInAvecLeMontantOppose() {
         init(List.of(op(1, "CODEGU", 29_000_000)),
                 List.of(suivi(10, "CASH-OUT", 29_000_000, "REF-MEME-SIGNE"),
-                        suivi(11, "CASH-IN", -29_000_000, "MTNHT-091126AP1")));
+                        suivi(11, "CASHINMTNCM,CASHOUTMTNCM1", -29_000_000, "MTNHT-091126AP1")));
 
         OperationBancaireCheckService.CheckResult r = service.check("COMPENSE_FOURNISSEUR");
 

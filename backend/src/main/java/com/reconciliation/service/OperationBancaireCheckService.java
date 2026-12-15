@@ -26,8 +26,8 @@ import java.util.*;
  *       différente du code agence du suivi ; une opération restée sans correspondance sur date + agence
  *       + montant est rapprochée sur date + montant seuls, et l'agence du suivi est récupérée en plus
  *       de la banque, de la référence et de l'ID GLPI.
- *       Opération « code GU » (agence CODEGU, ex. compense fournisseur) : le suivi porte CASH-IN et/ou
- *       CASH-OUT dans sa colonne agence / service ; une telle opération restée sans correspondance est
+ *       Opération « code GU » (agence CODEGU, ex. compense fournisseur) : le suivi porte CASHIN et/ou
+ *       CASHOUT dans sa colonne agence / service (ex. « CASHINMTNCM,CASHOUTMTNCM1 ») ; une telle opération restée sans correspondance est
  *       rapprochée sur date + montant avec ces lignes (montant opposé préféré, même pays si connu).</li>
  *   <li>Autres types (approvisionnement, appro-distributeur…) : simple contrôle de
  *       correspondance avec le relevé bancaire (date et montant), sans validation.</li>
@@ -374,12 +374,10 @@ public class OperationBancaireCheckService {
 
     /** Libellé agence / service du suivi contenant CASH-IN et/ou CASH-OUT (CASH IN, Cash_out…). */
     static boolean estCashInOut(String agenceOuService) {
-        // Mot entier : « CASHING » ou « CASHOUTS » ne comptent pas.
-        return CASH_IN_OUT.matcher(normalize(agenceOuService)).find();
+        // Libellé collé possible : « CASHINMTNCM,CASHOUTMTNCM1 » ; séparateurs et casse ignorés.
+        String c = compact(agenceOuService);
+        return c.contains("CASHIN") || c.contains("CASHOUT");
     }
-
-    private static final java.util.regex.Pattern CASH_IN_OUT =
-            java.util.regex.Pattern.compile("(?<![A-Z0-9])CASH[\\s_\\-]*(IN|OUT)(?![A-Z0-9])");
 
     private static String compact(String s) {
         return normalize(s).replaceAll("[^A-Z0-9]", "");
