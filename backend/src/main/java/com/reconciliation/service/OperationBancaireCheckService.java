@@ -28,7 +28,8 @@ import java.util.*;
  *       de la banque, de la référence et de l'ID GLPI.
  *       Opération « code GU » (agence CODEGU, ex. compense fournisseur) : le suivi porte CASHIN et/ou
  *       CASHOUT dans sa colonne agence / service (ex. « CASHINMTNCM,CASHOUTMTNCM1 ») ; une telle opération restée sans correspondance est
- *       rapprochée sur date + montant avec ces lignes (montant opposé préféré, même pays si connu).</li>
+ *       rapprochée sur le montant avec ces lignes, quelle que soit leur date (montant opposé préféré, puis
+ *       date la plus proche ; même pays si connu).</li>
  *   <li>Autres types (approvisionnement, appro-distributeur…) : simple contrôle de
  *       correspondance avec le relevé bancaire (date et montant), sans validation.</li>
  * </ul>
@@ -226,9 +227,11 @@ public class OperationBancaireCheckService {
         // Lignes de suivi de la période (même plage que les opérations) et des pays visibles, triées par date
         List<SuiviCompenseOpEntity> suivisPeriode = new ArrayList<>();
         Map<SuiviCompenseOpEntity, String> paysParSuivi = new IdentityHashMap<>();
+        // Lignes CASH-IN / CASH-OUT de toutes dates : la compense d'une opération « code GU » peut être
+        // datée bien avant l'opération (ex. suivi du 09/11, opération du 14/12).
+        Map<String, List<SuiviCompenseOpEntity>> suivisCash = new HashMap<>();
         for (SuiviCompenseOpEntity s : suiviRepository.findAll()) {
             if (s.getDateOperation() == null || s.getMontant() == null) continue;
-            if (!inRange(s.getDateOperation(), dateDebut, dateFin)) continue;
             String pays = codePays(s.getPays(), codeParNom);
             if (pays == null) {
                 String agence = SuiviCompenseOpImportService.agenceOuService(s);
@@ -236,6 +239,11 @@ public class OperationBancaireCheckService {
             }
             if (!visible(pays, allowed)) continue;
             paysParSuivi.put(s, pays);
+            if (estCashInOut(SuiviCompenseOpImportService.agenceOuService(s))
+                    && (s.getReference() == null || !validatedRefs.contains(s.getReference()))) {
+                suivisCash.computeIfAbsent(amount(s.getMontant()), k -> new ArrayList<>()).add(s);
+            }
+            if (!inRange(s.getDateOperation(), dateDebut, dateFin)) continue;
             suivisPeriode.add(s);
         }
         suivisPeriode.sort(Comparator.comparing(SuiviCompenseOpEntity::getDateOperation)
@@ -243,12 +251,8 @@ public class OperationBancaireCheckService {
 
         Map<String, Deque<SuiviCompenseOpEntity>> suivis = new HashMap<>();
         Map<String, Deque<SuiviCompenseOpEntity>> suivisSansAgence = new HashMap<>();
-        Map<String, Deque<SuiviCompenseOpEntity>> suivisCash = new HashMap<>();
         for (SuiviCompenseOpEntity s : suivisPeriode) {
             if (s.getReference() != null && validatedRefs.contains(s.getReference())) continue;
-            if (estCashInOut(SuiviCompenseOpImportService.agenceOuService(s))) {
-                suivisCash.computeIfAbsent(amountKey(s.getDateOperation(), s.getMontant()), k -> new ArrayDeque<>()).add(s);
-            }
             // Compense distributeur : code agence ; compense fournisseur : service (colonnes exclusives).
             suivis.computeIfAbsent(key(s.getDateOperation(), SuiviCompenseOpImportService.agenceOuService(s), s.getMontant()),
                     k -> new ArrayDeque<>()).add(s);
@@ -277,13 +281,12 @@ public class OperationBancaireCheckService {
                 matchParOp.put(op, s);
             }
         }
-        // 3e passe (opérations « code GU ») : date + montant avec les lignes de suivi CASH-IN / CASH-OUT.
+        // 3e passe (opérations « code GU ») : montant avec les lignes de suivi CASH-IN / CASH-OUT, toutes dates.
         for (OperationBancaireEntity op : ops) {
             if (matchParOp.containsKey(op) || !estCodeGu(op.getAgence())
                     || op.getDateOperation() == null || op.getMontant() == null) continue;
-            SuiviCompenseOpEntity s = takeCashInOut(
-                    suivisCash.get(amountKey(op.getDateOperation().toLocalDate(), op.getMontant())),
-                    matchedOps, op.getMontant(), paysParOperation.get(op.getId()), paysParSuivi);
+            SuiviCompenseOpEntity s = takeCashInOut(suivisCash.get(amount(op.getMontant())), matchedOps,
+                    op.getMontant(), op.getDateOperation().toLocalDate(), paysParOperation.get(op.getId()), paysParSuivi);
             if (s != null) {
                 matchedOps.put(s, op.getId());
                 matchParOp.put(op, s);
@@ -384,26 +387,27 @@ public class OperationBancaireCheckService {
     }
 
     /**
-     * Ligne CASH-IN / CASH-OUT pas encore rapprochée, de même pays que l'opération quand les deux sont
-     * connus ; la ligne de montant opposé (+X ↔ −X) est préférée, à défaut le même montant absolu.
+     * Ligne CASH-IN / CASH-OUT pas encore rapprochée, de même montant absolu et de même pays que
+     * l'opération quand les deux sont connus. Priorité au montant opposé (+X ↔ −X), puis à la date la
+     * plus proche de celle de l'opération (à écart égal, la ligne antérieure).
      */
-    private static SuiviCompenseOpEntity takeCashInOut(Deque<SuiviCompenseOpEntity> candidates,
+    private static SuiviCompenseOpEntity takeCashInOut(List<SuiviCompenseOpEntity> candidates,
                                                        Map<SuiviCompenseOpEntity, Long> matched, Double montantOp,
-                                                       String paysOp, Map<SuiviCompenseOpEntity, String> paysParSuivi) {
+                                                       LocalDate dateOp, String paysOp,
+                                                       Map<SuiviCompenseOpEntity, String> paysParSuivi) {
         if (candidates == null) return null;
-        SuiviCompenseOpEntity memeSigne = null;
+        SuiviCompenseOpEntity best = null;
+        long bestScore = Long.MAX_VALUE;
         for (SuiviCompenseOpEntity s : candidates) {
             if (matched.containsKey(s)) continue;
             String paysSuivi = paysParSuivi.get(s);
             if (paysOp != null && paysSuivi != null && !paysOp.equals(paysSuivi)) continue;
-            if (Math.signum(s.getMontant()) == -Math.signum(montantOp)) {
-                candidates.remove(s);
-                return s;
-            }
-            if (memeSigne == null) memeSigne = s;
+            long jours = java.time.temporal.ChronoUnit.DAYS.between(s.getDateOperation(), dateOp);
+            long score = (Math.signum(s.getMontant()) == -Math.signum(montantOp) ? 0 : 1_000_000L)
+                    + Math.abs(jours) * 2 + (jours < 0 ? 1 : 0);
+            if (score < bestScore) { best = s; bestScore = score; }
         }
-        if (memeSigne != null) candidates.remove(memeSigne);
-        return memeSigne;
+        return best;
     }
 
     private static ReleveBancaireEntity takeUnused(Deque<ReleveBancaireEntity> candidates, Set<Long> used) {

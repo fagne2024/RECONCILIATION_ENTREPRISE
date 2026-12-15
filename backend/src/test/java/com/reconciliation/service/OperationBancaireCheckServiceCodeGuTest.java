@@ -122,4 +122,45 @@ class OperationBancaireCheckServiceCodeGuTest {
         assertEquals(1, r.matched());
         assertEquals(1, r.gaps());
     }
+
+    private static SuiviCompenseOpEntity suiviLe(long id, String service, double montant, String ref, LocalDate date) {
+        SuiviCompenseOpEntity s = suivi(id, service, montant, ref);
+        s.setDateOperation(date);
+        return s;
+    }
+
+    @Test
+    void casReelSuiviDateAvantLOperation() {
+        // Opération CODEGU du 14/12 à −29 000 000 ; suivi CASHINMTNCM,CASHOUTMTNCM1 du 09/11 à +29 000 000
+        init(List.of(op(1, "CODEGU", -29_000_000)),
+                List.of(suiviLe(10, "CASHINMTNCM,CASHOUTMTNCM1", 29_000_000, "MTNHT-091126AP1", LocalDate.of(2026, 11, 9))));
+
+        OperationBancaireCheckService.CheckResult r = service.check("COMPENSE_FOURNISSEUR");
+
+        assertEquals(1, r.matched());
+        assertEquals("MTNHT-091126AP1", r.rows().get(0).reference());
+        assertEquals("GLPI-10", r.rows().get(0).idGlpi());
+        assertEquals("MATCH", r.suiviRows().get(0).status());
+        assertEquals(1L, r.suiviRows().get(0).operationId());
+    }
+
+    @Test
+    void entreDeuxLignesLaDatePlusProcheEstRetenue() {
+        init(List.of(op(1, "CODEGU", -29_000_000)),
+                List.of(suiviLe(10, "CASHINMTNCM", 29_000_000, "ANCIENNE", LocalDate.of(2026, 9, 1)),
+                        suiviLe(11, "CASHOUTMTNCM1", 29_000_000, "PROCHE", LocalDate.of(2026, 11, 9))));
+
+        assertEquals("PROCHE", service.check("COMPENSE_FOURNISSEUR").rows().get(0).reference());
+    }
+
+    @Test
+    void ligneHorsPeriodeRetenuePourLeCodeGu() {
+        init(List.of(op(1, "CODEGU", -29_000_000)),
+                List.of(suiviLe(10, "CASHINMTNCM", 29_000_000, "NOV", LocalDate.of(2026, 11, 9))));
+
+        OperationBancaireCheckService.CheckResult r = service.check("COMPENSE_FOURNISSEUR",
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+
+        assertEquals("NOV", r.rows().get(0).reference());
+    }
 }
