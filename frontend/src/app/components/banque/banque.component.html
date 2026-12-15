@@ -2023,8 +2023,8 @@
                 </ng-template>
                 <td class="rr-link">
                   <span *ngIf="p.matchBy==='COMMENTAIRE'; else rrBadgeLien" class="rr-badge rr-badge--comment"
-                        [title]="'BQ.RapprocheParCommentaire' | translate">
-                    <i class="fas fa-comment"></i> {{ 'BQ.ViaCommentaire' | translate }}
+                        [title]="(p.opLiee ? 'BQ.cpBadgeAide' : 'BQ.RapprocheParCommentaire') | translate">
+                    <i class="fas" [ngClass]="p.opLiee ? 'fa-exchange-alt' : 'fa-comment'"></i> {{ (p.opLiee ? 'BQ.cpBadge' : 'BQ.ViaCommentaire') | translate }}
                   </span>
                   <ng-template #rrBadgeLien>
                   <span class="rr-badge rr-badge--clickable" [class.rr-badge--ref]="p.matchBy==='REFERENCE'" [class.rr-badge--key]="p.matchBy==='CLE'"
@@ -2064,7 +2064,13 @@
                   </td>
                 </ng-container>
                 <ng-template #rrRevVide>
-                  <td class="rr-rev rr-none" colspan="5">{{ 'BQ.ReconResultNoReleve' | translate }}</td>
+                  <td class="rr-rev" colspan="5" *ngIf="p.opLiee as ol; else rrRevAucun">
+                    <div><strong>{{ 'BQ.cpOperationLiee' | translate }}</strong> · {{ ol.dateOperation | date:'dd/MM/yyyy' }} · {{ ol.typeOperation }}</div>
+                    <div class="rr-sub">{{ ol.reference || '—' }} · {{ ol.bo || '—' }} · <strong>{{ ol.montant | number:'1.0-2':'fr' }}</strong></div>
+                  </td>
+                  <ng-template #rrRevAucun>
+                    <td class="rr-rev rr-none" colspan="5">{{ 'BQ.ReconResultNoReleve' | translate }}</td>
+                  </ng-template>
                 </ng-template>
               </tr>
               <tr *ngIf="!filteredReconResultPairs.length">
@@ -2101,7 +2107,7 @@
   <div class="modern-popup-overlay" *ngIf="showCommentReportPopup && (commentReportOp || commentReportReleve)" (click)="closeCommentReportPopup()">
     <div class="modern-popup detail-popup" (click)="$event.stopPropagation()">
       <div class="popup-header">
-        <h2><i class="fas fa-comment-dots"></i> {{ (commentReportMode === 'op' ? 'BQ.crTitre' : 'BQ.crTitreOp') | translate }}</h2>
+        <h2><i class="fas fa-comment-dots"></i> {{ (commentReportMode === 'op' ? 'BQ.crTitre' : commentReportMode === 'contrepartie' ? 'BQ.cpTitre' : 'BQ.crTitreOp') | translate }}</h2>
         <button type="button" class="close-btn" (click)="closeCommentReportPopup()"><i class="fas fa-times"></i></button>
       </div>
       <div class="popup-content">
@@ -2116,6 +2122,7 @@
           {{ 'TBL.amount' | translate }} : <strong>{{ getReleveMontantAbs(commentReportReleve) | number:'1.0-0' }}</strong>
         </p>
         <p><strong>{{ 'TBL.comment' | translate }} :</strong> {{ commentReportText }}</p>
+        <p class="muted" *ngIf="commentReportMode === 'contrepartie' && commentReportOp">{{ 'BQ.cpAide' | translate: { p0: ((-(commentReportOp.montant || 0)) | number:'1.0-2':'fr') } }}</p>
         <input class="ds-input" type="text" [(ngModel)]="commentReportSearch" [ngModelOptions]="{standalone: true}" placeholder="{{ 'BQ.Recherche' | translate }}">
         <div class="empty-row" *ngIf="!commentReportTotalCandidates">{{ (commentReportMode === 'op' ? 'BQ.crAucun' : 'BQ.crAucunOp') | translate }}</div>
         <table class="ds-table operations-table" *ngIf="commentReportTotalCandidates && commentReportMode === 'op'">
@@ -2140,11 +2147,13 @@
             </tr>
           </tbody>
         </table>
-        <table class="ds-table operations-table" *ngIf="commentReportTotalCandidates && commentReportMode === 'releve'">
+        <table class="ds-table operations-table" *ngIf="commentReportTotalCandidates && commentReportMode !== 'op'">
           <thead>
             <tr>
               <th style="width:34px;"></th>
               <th>{{ 'BQ.crDateOperation' | translate }}</th>
+              <th *ngIf="commentReportMode === 'contrepartie'">{{ 'TBL.operationType' | translate }}</th>
+              <th *ngIf="commentReportMode === 'contrepartie'">{{ 'TBL.bank' | translate }}</th>
               <th>{{ 'TBL.reference' | translate }}</th>
               <th>{{ 'BQ.crAgence' | translate }}</th>
               <th class="right">{{ 'TBL.amount' | translate }}</th>
@@ -2155,6 +2164,8 @@
             <tr *ngFor="let o of filteredCommentReportOpCandidates; trackBy: trackById" [class.selected]="commentReportSelectedId === o.id">
               <td><input type="radio" name="commentReportRow" [checked]="commentReportSelectedId === o.id" (change)="commentReportSelectedId = o.id ?? null"></td>
               <td>{{ o.dateOperation ? (o.dateOperation | date:'dd/MM/yyyy') : '-' }}</td>
+              <td *ngIf="commentReportMode === 'contrepartie'">{{ o.typeOperation || '-' }}</td>
+              <td *ngIf="commentReportMode === 'contrepartie'">{{ getOperationBanque(o) || '-' }}</td>
               <td class="libelle-cell" [title]="o.reference || ''">{{ o.reference || '-' }}</td>
               <td>{{ o.agence || '-' }}</td>
               <td class="right">{{ o.montant | number:'1.0-0' }}</td>
@@ -2167,6 +2178,9 @@
       <div class="popup-footer">
         <button type="button" class="ds-btn ds-btn--primary btn-primary" (click)="confirmCommentReport()" [disabled]="commentReportSelectedId === null || commentReportSaving">
           <i class="fas fa-check"></i> {{ 'BQ.crValider' | translate }}
+        </button>
+        <button type="button" class="ds-btn ds-btn--secondary btn-secondary" *ngIf="commentReportMode === 'contrepartie'" (click)="basculerReportVersReleve()">
+          <i class="fas fa-file-invoice-dollar"></i> {{ 'BQ.cpVersReleve' | translate }}
         </button>
         <button type="button" class="ds-btn ds-btn--secondary btn-secondary" (click)="closeCommentReportPopup()">{{ 'BQ.crIgnorer' | translate }}</button>
       </div>

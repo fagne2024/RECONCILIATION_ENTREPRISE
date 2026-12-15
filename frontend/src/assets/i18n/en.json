@@ -922,7 +922,15 @@
     "Voirlesokdéfinitifs": "View final OKs",
     "Voiropérationsducompte": "View account operations",
     "Vuedensembledes": "Overview of",
-    "Operations": "Operations"
+    "Operations": "Operations",
+    "cpTitre": "Link to the offsetting operation",
+    "cpAide": "Transfer between accounts: operations of the same country with the opposite amount ({{p0}}). The chosen operation gets the same comment; both operations are linked and move to the matches.",
+    "cpVersReleve": "Link to a statement line instead",
+    "cpLiees": "Both operations are linked and moved to the matches.",
+    "cpEchec": "Failed to link the offsetting operation.",
+    "cpBadge": "Linked operations",
+    "cpBadgeAide": "Transfer between accounts: same comment, same country and opposite amounts",
+    "cpOperationLiee": "Linked operation"
   },
   "CMB": {
     "Cettesectionserabientôtenrichieaveclesfonctionnalitésdesuivicomptable": "This section will soon be enriched with accounting tracking features.",

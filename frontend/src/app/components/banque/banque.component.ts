@@ -87,6 +87,11 @@ interface ReconResultPair {
   matchBy: 'REFERENCE' | 'CLE' | 'COMMENTAIRE';
   /** Commentaire qui rapproche la ligne (lignes COMMENTAIRE). */
   commentaire?: string;
+  /**
+   * Opération de contrepartie (transfert entre comptes) : même commentaire, même pays, montant opposé.
+   * Affichée à la place du relevé ; la ligne reste comptée « par commentaire ».
+   */
+  opLiee?: OperationBancaireDisplay;
   /** Montant opération (absolu) − montant relevé ; 0 si identiques. */
   ecart: number;
 }
@@ -1405,6 +1410,7 @@ export class BanqueComponent implements OnInit {
     (this.reconResultPairs || []).filter(p => this.selectedResultPairKeys.has(p.key)).forEach(p => {
       const opId = p.op && p.op.source !== 'generale' ? (p.op.id as number) : null;
       if (opId != null) res.push({ typeLigne: 'OPERATION', op: p.op as any, pairOpId: opId });
+      if (p.opLiee?.id != null && p.opLiee.source !== 'generale') res.push({ typeLigne: 'OPERATION', op: p.opLiee as any });
       if (p.rev?.id != null) res.push({ typeLigne: 'RELEVE', rev: p.rev, pairOpId: opId });
     });
     const opIds = new Set<number>([...this.selectedOpIds, ...this.selectedMainOpIds]);
@@ -2434,6 +2440,50 @@ export class BanqueComponent implements OnInit {
     return !!texte && !/^SUSPENS_/i.test(texte);
   }
 
+  /** Pays comparable de deux opérations (libellé affiché, sans accents ni casse). */
+  private memePays(a: OperationBancaireDisplay, b: OperationBancaireDisplay): boolean {
+    return this.normalizeReconText(this.getPaysDisplay(a)) === this.normalizeReconText(this.getPaysDisplay(b));
+  }
+
+  private static montantsOpposes(a: number | null | undefined, b: number | null | undefined): boolean {
+    const x = a || 0;
+    const y = b || 0;
+    return x !== 0 && Math.sign(x) === -Math.sign(y) && Math.abs(x + y) < 0.01;
+  }
+
+  /**
+   * Opérations liées entre elles (transfert entre comptes) : même commentaire (hors casse et espaces),
+   * même pays et montants opposés (+X / −X). Chaque opération n'est liée qu'une fois ; à défaut
+   * d'unicité, la contrepartie de même date est préférée. Renvoie [montant positif, montant négatif].
+   */
+  private apparierOperationsContrepartie(
+    ops: OperationBancaireDisplay[],
+    commentaireDe: (op: OperationBancaireDisplay) => string
+  ): Array<[OperationBancaireDisplay, OperationBancaireDisplay]> {
+    const norm = (c: string) => c.trim().replace(/\s+/g, ' ').toUpperCase();
+    const groupes = new Map<string, OperationBancaireDisplay[]>();
+    ops.forEach(op => {
+      if (op.source === 'generale' || !(op.montant || 0)) return;
+      const c = norm(commentaireDe(op));
+      if (!c) return;
+      const k = `${c}|${Math.abs(op.montant || 0).toFixed(2)}`;
+      (groupes.get(k) || groupes.set(k, []).get(k)!).push(op);
+    });
+    const res: Array<[OperationBancaireDisplay, OperationBancaireDisplay]> = [];
+    groupes.forEach(liste => {
+      const negatives = liste.filter(o => (o.montant || 0) < 0);
+      liste.filter(o => (o.montant || 0) > 0).forEach(pos => {
+        const candidats = negatives.filter(n => this.memePays(pos, n) && BanqueComponent.montantsOpposes(pos.montant, n.montant));
+        if (!candidats.length) return;
+        const datePos = this.normalizeDateToYmd(pos.dateOperation);
+        const choisi = candidats.find(n => this.normalizeDateToYmd(n.dateOperation) === datePos) || candidats[0];
+        negatives.splice(negatives.indexOf(choisi), 1);
+        res.push([pos, choisi]);
+      });
+    });
+    return res;
+  }
+
   /**
    * Une opération ou une ligne de relevé sans vis-à-vis dont le commentaire commence par OK_
    * passe dans les correspondances (et sort des suspens). Les lignes déjà appariées y restent.
@@ -2466,13 +2516,26 @@ export class BanqueComponent implements OnInit {
     this.matchedOperations = [...base.matchedOps, ...opOk];
     this.matchedReleves = [...base.matchedRevs, ...revOk];
 
-    // Vue « Résultat » : les lignes rapprochées par commentaire y figurent aussi, seules de leur côté
+    // Vue « Résultat » : les lignes rapprochées par commentaire y figurent aussi, seules de leur côté ;
+    // deux opérations liées (même commentaire, même pays, montants opposés) forment une seule ligne.
+    const commentaireOp = (op: OperationBancaireDisplay) => opComments.get(`${op.source || ''}|${op.id}`) ?? op.commentaire ?? '';
+    const liees = this.apparierOperationsContrepartie(Array.from(opOk), commentaireOp);
+    const dejaLiees = new Set<OperationBancaireDisplay>();
+    liees.forEach(([a, b]) => { dejaLiees.add(a); dejaLiees.add(b); });
     const commentPairs: ReconResultPair[] = [
-      ...Array.from(opOk).map(op => ({
+      ...liees.map(([op, opLiee]) => ({
+        key: `contrepartie-${op.source || ''}-${op.id}-${opLiee.source || ''}-${opLiee.id}`,
+        op,
+        opLiee,
+        matchBy: 'COMMENTAIRE' as const,
+        commentaire: commentaireOp(op),
+        ecart: Math.abs(Math.abs(op.montant || 0) - Math.abs(opLiee.montant || 0)) < 0.01 ? 0 : Math.abs(op.montant || 0) - Math.abs(opLiee.montant || 0)
+      })),
+      ...Array.from(opOk).filter(op => !dejaLiees.has(op)).map(op => ({
         key: `commentaire-op-${op.source || ''}-${op.id}`,
         op,
         matchBy: 'COMMENTAIRE' as const,
-        commentaire: opComments.get(`${op.source || ''}|${op.id}`) ?? op.commentaire ?? '',
+        commentaire: commentaireOp(op),
         ecart: 0
       })),
       ...Array.from(revOk).map(rev => ({
@@ -3129,8 +3192,11 @@ export class BanqueComponent implements OnInit {
         if (fop) fop.commentaire = valeur;
         this.cancelEditComment();
         this.refreshCommentCorrespondances();
-        // Reporter le commentaire sur une ligne de relevé de la même banque
-        this.openCommentReportPopup(operation, valeur);
+        // Transfert entre comptes : proposer d'abord l'opération de montant opposé ; sinon,
+        // reporter le commentaire sur une ligne de relevé de la même banque
+        if (!this.openContrepartiePopup(operation, valeur)) {
+          this.openCommentReportPopup(operation, valeur);
+        }
       },
       error: (err) => {
         console.error('Erreur lors de la mise à jour du commentaire', err);
@@ -3148,8 +3214,11 @@ export class BanqueComponent implements OnInit {
   commentReportSelectedId: number | null = null;
   commentReportSaving = false;
   private commentReportCandidates: ReleveBancaireRow[] = [];
-  /** Sens du report : 'op' = opération vers relevé, 'releve' = relevé vers opération. */
-  commentReportMode: 'op' | 'releve' = 'op';
+  /**
+   * Sens du report : 'op' = opération vers relevé, 'releve' = relevé vers opération,
+   * 'contrepartie' = opération vers l'opération de montant opposé (transfert entre comptes).
+   */
+  commentReportMode: 'op' | 'releve' | 'contrepartie' = 'op';
   commentReportReleve: ReleveBancaireRow | null = null;
   private commentReportOpCandidates: OperationBancaireDisplay[] = [];
 
@@ -3218,6 +3287,50 @@ export class BanqueComponent implements OnInit {
     this.showCommentReportPopup = true;
   }
 
+  /**
+   * Contreparties possibles d'une opération commentée : opérations bancaires du même pays, de montant
+   * opposé (+X ↔ −X). Même date puis même banque puis sans commentaire en tête.
+   * Ouvre le pop-up et renvoie true s'il y en a au moins une.
+   */
+  openContrepartiePopup(operation: OperationBancaireDisplay, commentaire: string): boolean {
+    if (!BanqueComponent.isCommentaireCorrespondance(commentaire) || operation.source === 'generale' || !(operation.montant || 0)) {
+      return false;
+    }
+    const date = this.normalizeDateToYmd(operation.dateOperation);
+    const banque = this.getOperationBanque(operation);
+    const score = (o: OperationBancaireDisplay) =>
+      (this.normalizeDateToYmd(o.dateOperation) === date ? 0 : 4)
+      + (this.banquesCorrespondent(this.getOperationBanque(o), banque) ? 0 : 2)
+      + ((o.commentaire || '').trim() ? 1 : 0);
+    const candidats = (this.operations || [])
+      .filter(o => o.id != null && o.source !== 'generale'
+        && !(o.id === operation.id && (o.source || '') === (operation.source || ''))
+        && BanqueComponent.montantsOpposes(operation.montant, o.montant)
+        && this.memePays(operation, o))
+      .sort((a, b) => score(a) - score(b));
+    if (!candidats.length) return false;
+    this.commentReportMode = 'contrepartie';
+    this.commentReportReleve = null;
+    this.commentReportCandidates = [];
+    this.commentReportOpCandidates = candidats;
+    this.commentReportOp = operation;
+    this.commentReportText = commentaire;
+    this.commentReportSearch = '';
+    // Une seule contrepartie à la même date : présélectionnée
+    const memeDate = candidats.filter(o => this.normalizeDateToYmd(o.dateOperation) === date);
+    this.commentReportSelectedId = memeDate.length === 1 ? (memeDate[0].id as number) : null;
+    this.showCommentReportPopup = true;
+    return true;
+  }
+
+  /** Depuis le pop-up de contrepartie : reporter plutôt le commentaire sur une ligne de relevé. */
+  basculerReportVersReleve(): void {
+    const op = this.commentReportOp;
+    const texte = this.commentReportText;
+    this.closeCommentReportPopup();
+    if (op) this.openCommentReportPopup(op, texte);
+  }
+
   closeCommentReportPopup(): void {
     this.showCommentReportPopup = false;
     this.commentReportOp = null;
@@ -3234,13 +3347,13 @@ export class BanqueComponent implements OnInit {
   }
 
   get commentReportTotalCandidates(): number {
-    return this.commentReportMode === 'releve' ? this.commentReportOpCandidates.length : this.commentReportCandidates.length;
+    return this.commentReportMode === 'op' ? this.commentReportCandidates.length : this.commentReportOpCandidates.length;
   }
 
   get commentReportShownCount(): number {
-    return this.commentReportMode === 'releve'
-      ? this.filteredCommentReportOpCandidates.length
-      : this.filteredCommentReportCandidates.length;
+    return this.commentReportMode === 'op'
+      ? this.filteredCommentReportCandidates.length
+      : this.filteredCommentReportOpCandidates.length;
   }
 
   get filteredCommentReportOpCandidates(): OperationBancaireDisplay[] {
@@ -3269,6 +3382,25 @@ export class BanqueComponent implements OnInit {
     }
     const commentaire = this.commentReportText;
     this.commentReportSaving = true;
+    if (this.commentReportMode === 'contrepartie') {
+      this.operationBancaireService.updateOperationBancaire(id, { commentaire }).subscribe({
+        next: (updated) => {
+          const valeur = updated.commentaire || commentaire;
+          [this.operations, this.filteredOperations, this.pagedOperations].forEach(list =>
+            (list || []).filter(o => o.id === id && o.source !== 'generale').forEach(o => { o.commentaire = valeur; }));
+          this.refreshCommentCorrespondances();
+          this.commentReportSaving = false;
+          this.closeCommentReportPopup();
+          this.popupService.showSuccess(I18nService.t('BQ.cpLiees'));
+        },
+        error: (err) => {
+          console.error("Erreur liaison de l'opération de contrepartie", err);
+          this.commentReportSaving = false;
+          this.popupService.showError(I18nService.t('BQ.cpEchec'));
+        }
+      });
+      return;
+    }
     if (this.commentReportMode === 'releve') {
       this.operationBancaireService.updateOperationBancaire(id, { commentaire }).subscribe({
         next: (updated) => {
@@ -6965,6 +7097,7 @@ export class BanqueComponent implements OnInit {
       if (!q) return true;
       const haystack = this.normalizeReconText([
         p.op?.reference, p.op?.agence, p.op?.typeOperation, p.op ? this.getOperationBanque(p.op) : '',
+        p.opLiee?.reference, p.opLiee?.agence, p.opLiee?.typeOperation,
         p.rev?.libelle, p.rev?.banque, p.rev?.numeroCompte, p.rev?.nomCompte, p.commentaire
       ].join(' '));
       return haystack.includes(q);
