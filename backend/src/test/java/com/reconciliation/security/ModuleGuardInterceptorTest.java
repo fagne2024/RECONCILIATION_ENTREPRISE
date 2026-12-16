@@ -4,7 +4,6 @@ import com.reconciliation.annotation.RequiresModule;
 import com.reconciliation.interceptor.PermissionInterceptor;
 import com.reconciliation.service.EntrepriseModuleService;
 import com.reconciliation.service.PermissionCheckService;
-import com.reconciliation.service.UserLogService;
 import com.reconciliation.tenant.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,17 +43,14 @@ class ModuleGuardInterceptorTest {
     private PermissionInterceptor interceptor;
     private PermissionCheckService permissionCheckService;
     private EntrepriseModuleService entrepriseModuleService;
-    private UserLogService userLogService;
 
     @BeforeEach
     void setUp() {
         interceptor = new PermissionInterceptor();
         permissionCheckService = mock(PermissionCheckService.class);
         entrepriseModuleService = mock(EntrepriseModuleService.class);
-        userLogService = mock(UserLogService.class);
         ReflectionTestUtils.setField(interceptor, "permissionCheckService", permissionCheckService);
         ReflectionTestUtils.setField(interceptor, "entrepriseModuleService", entrepriseModuleService);
-        ReflectionTestUtils.setField(interceptor, "userLogService", userLogService);
     }
 
     @AfterEach
