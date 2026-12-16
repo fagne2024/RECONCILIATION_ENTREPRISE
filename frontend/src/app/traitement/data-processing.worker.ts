@@ -3,11 +3,18 @@
 // Déclarations globales pour éviter les conflits
 import { normaliserZip64PourSheetJs } from '../utils/zip64-normalisation.util';
 
-declare const XLSX: any;
 declare const self: any;
 declare const postMessage: any;
 declare const addEventListener: any;
 declare const removeEventListener: any;
+
+// Révision du worker, incluse dans le fichier produit : la modifier change le nom (empreinte) du
+// fichier. À faire quand les en-têtes COEP / CSP du serveur changent : le navigateur garde ce
+// script en cache un an avec ses anciens en-têtes, et le refuserait (« Erreur dans le Web Worker »).
+self.revisionWorker = '2026-12-16';
+
+// Bibliothèque chargée à la demande par processExcelFile (aucune variable globale XLSX dans un worker).
+let XLSX: any;
 
 // Fonction de réparation des caractères spéciaux
 const characterMap: { [key: string]: string } = {
@@ -272,8 +279,7 @@ async function processCsvContent(csv: string, options: ProcessingOptions): Promi
  */
 async function processExcelFile(file: File, options: ProcessingOptions): Promise<void> {
   // Import dynamique de XLSX
-  const XLSXModule = await import('xlsx');
-  const XLSX = XLSXModule as any;
+  XLSX = await import('xlsx');
   
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -281,7 +287,7 @@ async function processExcelFile(file: File, options: ProcessingOptions): Promise
     reader.onload = async (e: any) => {
       try {
         const data = new Uint8Array(e.target.result);
-        await processExcelContent(data, XLSX, options);
+        await processExcelContent(data, options);
         resolve();
       } catch (error) {
         reject(error);
@@ -296,7 +302,7 @@ async function processExcelFile(file: File, options: ProcessingOptions): Promise
 /**
  * Traite le contenu Excel avec streaming
  */
-async function processExcelContent(data: Uint8Array, XLSX: any, options: ProcessingOptions): Promise<void> {
+async function processExcelContent(data: Uint8Array, options: ProcessingOptions): Promise<void> {
   const workbook = (XLSX as any).read(normaliserZip64PourSheetJs(data), { type: 'array', cellDates: true });
   const sheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[sheetName];

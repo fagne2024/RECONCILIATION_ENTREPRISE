@@ -7,6 +7,11 @@ import {
 } from '../utils/column-processing.util';
 import { ColumnProcessingRule } from '../models/column-processing-rule.model';
 
+// Révision du worker, incluse dans le fichier produit : la modifier change le nom (empreinte) du
+// fichier. À faire quand les en-têtes COEP / CSP du serveur changent : le navigateur garde ce
+// script en cache un an avec ses anciens en-têtes, et le refuserait (« Erreur dans le Web Worker »).
+(self as any).revisionWorker = '2026-12-16';
+
 interface ColumnRulesWorkerRequest {
   data: Record<string, string>[];
   rules: ColumnProcessingRule[];
