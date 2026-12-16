@@ -45,6 +45,16 @@ import { SharedModule } from '../../shared/shared.module';
 import { TranslateService } from '@ngx-translate/core';
 import { matchesOperationType, readOperationType, resolveTrxboOppartConfig, ResolvedTrxboOppartConfig } from '../../utils/trxbo-oppart-config.util';
 import { parseDay } from '../../utils/daily-summary.util';
+import {
+    filterBoByDay,
+    filterMatchesByDay,
+    filterPartnerByDay,
+    getResultDays,
+    isMultiDateResponse,
+    resolveResultDay,
+    resultDayFileSuffix
+} from '../../utils/result-day.util';
+import { ResultDayTabsComponent } from '../../shared/result-day-tabs/result-day-tabs.component';
 import { EcartsMontantPopupComponent } from '../ecarts-montant-popup/ecarts-montant-popup.component';
 import {
     BilanDecisionEcarts as BilanDecisionEcartsMontant,
@@ -71,7 +81,7 @@ interface PreviousStepTarget {
 @Component({
     selector: 'app-reconciliation-results',
     standalone: true,
-    imports: [SharedModule, EcartsMontantPopupComponent],
+    imports: [SharedModule, EcartsMontantPopupComponent, ResultDayTabsComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="results-page">
@@ -269,13 +279,8 @@ interface PreviousStepTarget {
 
                 <div class="results-container">
             <!-- Réconciliation sur plusieurs dates : un onglet par date, chacun = résultat complet du jour -->
-            <div class="result-day-tabs" *ngIf="resultDays.length">
-                <button type="button" class="result-day-tab" *ngFor="let day of resultDays"
-                    [class.active]="selectedResultDay === day" (click)="selectResultDay(day)">
-                    📅 {{ day ? (day | date:'dd/MM/yyyy') : ('RES.dailyNoDate' | translate) }}
-                </button>
-                <span class="result-day-loading" *ngIf="isLoadingMultiDateDetails">⏳ {{ 'RES.loadingDayDetails' | translate }}</span>
-            </div>
+            <app-result-day-tabs [days]="resultDays" [selectedDay]="selectedResultDay"
+                [loading]="isLoadingMultiDateDetails" (dayChange)="selectResultDay($event)"></app-result-day-tabs>
             <div class="summary-section">
                 <div class="summary-header">
                     <h3>📊 {{ 'RES.summaryTitle' | translate }}<span *ngIf="isMagicServiceView()"> — {{ selectedMagicPartnerFile || ('RES.partnerFallback' | translate) }} / {{ selectedMagicService }}</span></h3>
@@ -2125,34 +2130,6 @@ interface PreviousStepTarget {
             color: var(--color-text-primary);
         }
 
-        .result-day-tabs {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px;
-            margin: 0 0 16px;
-        }
-
-        .result-day-tab {
-            padding: 8px 16px;
-            border: 1px solid var(--color-border);
-            border-radius: 8px;
-            background: var(--color-surface);
-            color: var(--color-text-primary);
-            cursor: pointer;
-            font-weight: 500;
-        }
-
-        .result-day-tab.active {
-            background: var(--color-accent);
-            border-color: var(--color-accent);
-            color: var(--color-accent-contrast);
-        }
-
-        .result-day-loading {
-            color: var(--color-text-muted);
-        }
-
         .agency-summary-section {
             padding: 20px;
             background: var(--color-surface);
@@ -3020,6 +2997,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
     resultDays: string[] = [];
     selectedResultDay: string | null = null;
     isLoadingMultiDateDetails = false;
+    private multiDateDetailsPromise: Promise<void> | null = null;
     matchesPage = 1;
     boOnlyPage = 1;
     partnerOnlyPage = 1;
@@ -3253,7 +3231,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
             return this.filteredBoOnly;
         }
         if (this.response?.boOnly && this.response.boOnly.length > 0) {
-            return this.response.boOnly;
+            return this.filterBoByResultDay(this.response.boOnly);
         }
         return [];
     }
@@ -4017,7 +3995,7 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
             const sourceRecords: Record<string, string>[] =
                 this.selectedPartnerOnlyKeys.length > 0
                     ? (this.filteredPartnerOnly || []).filter(r => this.selectedPartnerOnlyKeys.includes(this.getPartnerOnlyKey(r)))
-                    : (this.response.partnerOnly || []);
+                    : this.filterPartnerByResultDay(this.response.partnerOnly || []);
 
             if (sourceRecords.length === 0) {
                 this.popupService.showWarning(this.t('RES.dlg.noRowSelectedToSave'));
@@ -6732,20 +6710,21 @@ export class ReconciliationResultsComponent implements OnInit, OnDestroy {
 
 private async promptFileName(): Promise<string | null> {
     const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    const daySuffix = resultDayFileSuffix(this.activeResultDay);
     let defaultFileName = 'export.csv';
     
     switch (this.activeTab) {
         case 'matches':
-            defaultFileName = `correspondances_${timestamp}.csv`;
+            defaultFileName = `correspondances${daySuffix}_${timestamp}.csv`;
             break;
         case 'boOnly':
-            defaultFileName = `ecart_bo_${timestamp}.csv`;
+            defaultFileName = `ecart_bo${daySuffix}_${timestamp}.csv`;
             break;
         case 'partnerOnly':
-            defaultFileName = `ecart_partenaire_${timestamp}.csv`;
+            defaultFileName = `ecart_partenaire${daySuffix}_${timestamp}.csv`;
             break;
         case 'agencySummary':
-            defaultFileName = `resume_par_agence_${timestamp}.csv`;
+            defaultFileName = `resume_par_agence${daySuffix}_${timestamp}.csv`;
             break;
     }
     
@@ -7362,7 +7341,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     }
 
     /**
-     * Prépare les données pour l'export selon l'onglet actif
+     * Prépare les données pour l'export selon l'onglet actif (plusieurs dates : jour affiché seul)
      */
     private async prepareDataForExport(): Promise<{ rows: any[], columns: string[] }> {
         let rows: any[] = [];
@@ -7370,7 +7349,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
 
         switch (this.activeTab) {
             case 'matches': {
-                const matches = await this.getUnfilteredMatchesForExport();
+                const matches = this.filterMatchesByResultDay(await this.getUnfilteredMatchesForExport());
                 const allBoKeys = new Set<string>();
                 const allPartnerKeys = new Set<string>();
                 matches.forEach(match => {
@@ -7390,14 +7369,14 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             }
 
             case 'boOnly': {
-                rows = await this.getUnfilteredBoOnlyForExport();
+                rows = this.filterBoByResultDay(await this.getUnfilteredBoOnlyForExport());
                 const allKeysBo = new Set<string>();
                 rows.forEach(record => Object.keys(record).forEach(k => allKeysBo.add(k)));
                 columns = Array.from(allKeysBo);
                 break;
             }
             case 'partnerOnly': {
-                rows = await this.getUnfilteredPartnerOnlyForExport();
+                rows = this.filterPartnerByResultDay(await this.getUnfilteredPartnerOnlyForExport());
                 const allKeysPartner = new Set<string>();
                 rows.forEach(record => Object.keys(record).forEach(k => allKeysPartner.add(k)));
                 columns = Array.from(allKeysPartner);
@@ -7406,7 +7385,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
 
             case 'agencySummary':
                 // Pour le résumé par agence, on utilise les données existantes
-                rows = this.response?.boOnly || [];
+                rows = this.filterBoByResultDay(this.response?.boOnly || []);
                 columns = rows.length > 0 ? Object.keys(rows[0]) : [];
                 break;
 
@@ -8627,8 +8606,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
 
     /** Réconciliation manuelle sur plusieurs dates (colonnes date choisies). */
     isMultiDateResult(): boolean {
-        return Boolean(this.response?.boDateColumn && this.response?.partnerDateColumn)
-            && !this.isMagicServiceView();
+        return isMultiDateResponse(this.response) && !this.isMagicServiceView();
     }
 
     /** Jours à partir du résultat par jour calculé sur toutes les lignes ; garde le jour déjà choisi. */
@@ -8638,11 +8616,8 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             this.selectedResultDay = null;
             return;
         }
-        this.resultDays = (this.response?.dailySummary || []).map(row => row.day || '');
-        const remembered = this.reconciliationSummaryService.selectedDay;
-        this.selectedResultDay = remembered !== null && this.resultDays.includes(remembered)
-            ? remembered
-            : (this.resultDays[0] ?? null);
+        this.resultDays = getResultDays(this.response);
+        this.selectedResultDay = resolveResultDay(this.resultDays, this.reconciliationSummaryService.selectedDay);
         this.reconciliationSummaryService.selectedDay = this.selectedResultDay;
         void this.ensureMultiDateDetailsLoaded();
     }
@@ -8651,8 +8626,17 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
      * Plusieurs dates : un résultat paginé (lignes chargées à la demande) est chargé en entier une
      * fois, pour que chaque onglet de date affiche ses propres lignes et compteurs.
      */
-    private async ensureMultiDateDetailsLoaded(): Promise<void> {
-        if (!this.response || this.isLoadingMultiDateDetails) {
+    private ensureMultiDateDetailsLoaded(): Promise<void> {
+        if (!this.multiDateDetailsPromise) {
+            this.multiDateDetailsPromise = this.loadMultiDateDetails().finally(() => {
+                this.multiDateDetailsPromise = null;
+            });
+        }
+        return this.multiDateDetailsPromise;
+    }
+
+    private async loadMultiDateDetails(): Promise<void> {
+        if (!this.response) {
             return;
         }
         const missing =
@@ -8682,6 +8666,10 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         }
         this.selectedResultDay = day;
         this.reconciliationSummaryService.selectedDay = day;
+        // Les lignes cochées appartiennent au jour quitté
+        this.selectedAgencySummaries = [];
+        this.selectedBoOnlyKeys = [];
+        this.selectedPartnerOnlyKeys = [];
         this.refreshForResultDay();
     }
 
@@ -8701,26 +8689,21 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         this.cdr.detectChanges();
     }
 
-    private dayOfRecord(record: Record<string, any> | undefined, column: string | undefined): string {
-        return (record && column && parseDay(record[column])) || '';
+    /** Jour à appliquer aux données (null = pas de cloisonnement par date). */
+    private get activeResultDay(): string | null {
+        return this.isMultiDateResult() ? this.selectedResultDay : null;
     }
 
     private filterMatchesByResultDay(matches: Match[]): Match[] {
-        const day = this.selectedResultDay;
-        if (day === null || !this.isMultiDateResult()) {
-            return matches;
-        }
-        const column = this.response?.boDateColumn;
-        // Correspondance comptée au jour BO (la ligne partenaire peut être d'un autre jour)
-        return matches.filter(m => this.dayOfRecord(m.boData, column) === day);
+        return filterMatchesByDay(matches, this.response, this.activeResultDay);
     }
 
-    private filterRecordsByResultDay<T extends Record<string, any>>(records: T[], column: string | undefined): T[] {
-        const day = this.selectedResultDay;
-        if (day === null || !this.isMultiDateResult()) {
-            return records;
-        }
-        return records.filter(r => this.dayOfRecord(r, column) === day);
+    private filterBoByResultDay(records: Record<string, string>[]): Record<string, string>[] {
+        return filterBoByDay(records, this.response, this.activeResultDay);
+    }
+
+    private filterPartnerByResultDay(records: Record<string, string>[]): Record<string, string>[] {
+        return filterPartnerByDay(records, this.response, this.activeResultDay);
     }
 
     /** Compteurs du jour choisi tant que les lignes ne sont pas chargées. */
@@ -8750,7 +8733,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     private getFilteredBoOnly(): Record<string, string>[] {
         const boOnly = this.response?.boOnly || [];
         const mismatches = this.response?.mismatches || [];
-        const allBoGaps = this.filterRecordsByResultDay([...boOnly, ...mismatches], this.response?.boDateColumn);
+        const allBoGaps = this.filterBoByResultDay([...boOnly, ...mismatches]);
         if (!this.shouldPartitionEcarts()) {
             return allBoGaps;
         }
@@ -8758,7 +8741,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
     }
 
     private getFilteredPartnerOnly(): Record<string, string>[] {
-        const partnerOnly = this.filterRecordsByResultDay(this.response?.partnerOnly || [], this.response?.partnerDateColumn);
+        const partnerOnly = this.filterPartnerByResultDay(this.response?.partnerOnly || []);
         if (!this.shouldPartitionEcarts()) {
             return partnerOnly;
         }
@@ -8988,7 +8971,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         }
     }
 
-    goToMatches() {
+    async goToMatches() {
         const buttonClickStartTime = performance.now();
         
         const setActiveTabStartTime = performance.now();
@@ -9004,6 +8987,15 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             this.reconciliationTabsService.setFilteredMatches(this.getFilteredMatches());
         }
         
+        // Plusieurs dates : /matches découpe les correspondances par jour, il lui faut toutes les lignes.
+        if (this.isMultiDateResult()) {
+            await this.ensureMultiDateDetailsLoaded();
+            const shared = this.appStateService.getCurrentReconciliationResults();
+            if (this.response && shared?.matches?.length !== this.response.matches?.length) {
+                this.appStateService.setReconciliationResults(this.response);
+            }
+        }
+
         const navigateStartTime = performance.now();
         // Navigation immédiate - les données se chargeront en arrière-plan si nécessaire
         this.router.navigate(['/matches']).then(() => {
@@ -9309,12 +9301,13 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         };
 
         // Regrouper les écarts BO
-        const ecartBo = (this.response.boOnly || []).map(record => 
+        const ecartBo = this.filterBoByResultDay(this.response.boOnly || []).map(record => 
             extractCommonData(record, 'BO')
         );
 
         // Regrouper les écarts Partenaire
-        const ecartPartenaire = (this.response.partnerOnly || []).map(record => 
+        const partnerRecords = this.filterPartnerByResultDay(this.response.partnerOnly || []);
+        const ecartPartenaire = partnerRecords.map(record => 
             extractCommonData(record, 'PARTENAIRE')
         );
 
@@ -9323,6 +9316,8 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         return {
             ecartBo,
             ecartPartenaire,
+            /** Lignes partenaire d'origine, dans le même ordre que ecartPartenaire. */
+            partnerRecords,
             totalEcartBo: ecartBo.length,
             totalEcartPartenaire: ecartPartenaire.length,
             totalEcart: ecartBo.length + ecartPartenaire.length,
@@ -9639,8 +9634,9 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
      */
     openColumnSelector(): void {
         // Vérifier s'il y a au moins des écarts BO ou Partenaire
-        const hasBoEcart = this.response?.boOnly && this.response.boOnly.length > 0;
-        const hasPartnerEcart = this.response?.partnerOnly && this.response.partnerOnly.length > 0;
+        const partnerRecords = this.filterPartnerByResultDay(this.response?.partnerOnly || []);
+        const hasBoEcart = this.filterBoByResultDay(this.response?.boOnly || []).length > 0;
+        const hasPartnerEcart = partnerRecords.length > 0;
         
         if (!hasBoEcart && !hasPartnerEcart) {
             this.popupService.showWarning(this.t('RES.dlg.reportNoEcartForExport'));
@@ -9652,7 +9648,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         const allColumns = new Set<string>();
         
         if (hasPartnerEcart) {
-            this.response.partnerOnly.forEach(record => {
+            partnerRecords.forEach(record => {
                 Object.keys(record).forEach(key => {
                     if (record[key] !== undefined && record[key] !== null && record[key] !== '') {
                         // Corriger le nom de colonne mal encodé
@@ -9791,7 +9787,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
                 // Ligne ECART PARTENAIRE (seulement si des colonnes sont sélectionnées)
                 if (i < report.ecartPartenaire.length && selectedPartnerColumns.length > 0) {
                     // Utiliser directement les données originales au lieu des données transformées
-                    const originalPartnerRecord = this.response?.partnerOnly?.[i];
+                    const originalPartnerRecord = report.partnerRecords[i];
                     
                     const row = selectedPartnerColumns.map(col => {
                         let value = '';
@@ -9994,7 +9990,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
                 // Données Partenaire
                 if (i < report.ecartPartenaire.length && selectedPartnerColumns.length > 0) {
                     // Utiliser directement les données originales au lieu des données transformées
-                    const originalPartnerRecord = this.response?.partnerOnly?.[i];
+                    const originalPartnerRecord = report.partnerRecords[i];
                     
                     selectedPartnerColumns.forEach((col, colIndex) => {
                         let value: any = '';
@@ -10035,7 +10031,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             const link = document.createElement('a');
             const url = URL.createObjectURL(blob);
             link.setAttribute('href', url);
-            link.setAttribute('download', `rapport_ecarts_${new Date().toISOString().split('T')[0]}.xlsx`);
+            link.setAttribute('download', `rapport_ecarts${resultDayFileSuffix(this.activeResultDay)}_${new Date().toISOString().split('T')[0]}.xlsx`);
             link.style.visibility = 'hidden';
             document.body.appendChild(link);
             link.click();
@@ -10054,7 +10050,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
             const link = document.createElement('a');
             const url = URL.createObjectURL(blob);
             link.setAttribute('href', url);
-            link.setAttribute('download', `rapport_ecarts_${new Date().toISOString().split('T')[0]}.csv`);
+            link.setAttribute('download', `rapport_ecarts${resultDayFileSuffix(this.activeResultDay)}_${new Date().toISOString().split('T')[0]}.csv`);
             link.style.visibility = 'hidden';
             document.body.appendChild(link);
             link.click();
@@ -10079,8 +10075,9 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
         }
 
         // Récupérer la date à partir de selectedDate ou date actuelle
-        if (this.selectedDate) {
-            const dateObj = new Date(this.selectedDate);
+        const reportDate = this.activeResultDay || this.selectedDate;
+        if (reportDate) {
+            const dateObj = new Date(reportDate);
             date = dateObj.toLocaleDateString('fr-FR', { 
                 day: '2-digit', 
                 month: 'short', 
@@ -10157,7 +10154,7 @@ private async downloadExcelFile(workbooks: ExcelJS.Workbook[], fileName: string)
 
             if (i < report.ecartPartenaire.length && selectedPartnerColumns.length > 0) {
                 // Utiliser directement les données originales au lieu des données transformées
-                const originalPartnerRecord = this.response?.partnerOnly?.[i];
+                const originalPartnerRecord = report.partnerRecords[i];
                 
                 const row = selectedPartnerColumns.map(col => {
                     let value = '';

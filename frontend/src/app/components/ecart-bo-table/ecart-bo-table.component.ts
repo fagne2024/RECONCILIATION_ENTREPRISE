@@ -25,6 +25,9 @@ import {
   partitionEcartRecords,
   resolveMagicPartitionContext
 } from '../../utils/magic-partition.util';
+import { ReconciliationSummaryService } from '../../services/reconciliation-summary.service';
+import { ResultDayTabsComponent } from '../../shared/result-day-tabs/result-day-tabs.component';
+import { filterBoByDay, getResultDays, resolveResultDay, resultDayFileSuffix } from '../../utils/result-day.util';
 import { SharedModule } from '../../shared/shared.module';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DsPaginationComponent } from '../../shared/ui';
@@ -32,13 +35,18 @@ import { DsPaginationComponent } from '../../shared/ui';
 @Component({
   selector: 'app-ecart-bo-table',
   standalone: true,
-  imports: [TranslateModule, SharedModule, DsPaginationComponent],
+  imports: [TranslateModule, SharedModule, DsPaginationComponent, ResultDayTabsComponent],
   templateUrl: './ecart-bo-table.component.html',
   styleUrls: ['./ecart-bo-table.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class EcartBoTableComponent implements OnInit, OnDestroy {
   response: ReconciliationResponse | null = null;
+  /** Plusieurs dates : jours disponibles et jour affiché (partagé avec la page des résultats). */
+  resultDays: string[] = [];
+  selectedResultDay: string | null = null;
+  /** Écarts de toutes les dates, avant cloisonnement par jour (null tant que non chargés). */
+  private allBoOnly: Record<string, string>[] | null = null;
   filteredBoOnly: Record<string, string>[] = [];
   displayedBoOnly: Record<string, string>[] = [];
   private subscription = new Subscription();
@@ -112,6 +120,7 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
     private trxSfService: TrxSfService,
     private impactOPService: ImpactOPService,
     private reconciliationTabsService: ReconciliationTabsService,
+    private reconciliationSummaryService: ReconciliationSummaryService,
     private reconciliationService: ReconciliationService,
     private ecartBoSummaryService: EcartBoSummaryService,
     private translate: TranslateService,
@@ -135,6 +144,7 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
       this.appStateService.getReconciliationResults().subscribe((response: ReconciliationResponse | null) => {
         if (response) {
           this.response = response;
+          this.syncResultDays();
           this.syncMagicContextFromAppState();
           void this.loadBoOnly();
         }
@@ -190,6 +200,42 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Plusieurs dates : reprend le jour affiché sur la page des résultats, sinon le premier. */
+  private syncResultDays(): void {
+    this.resultDays = getResultDays(this.response);
+    this.selectedResultDay = resolveResultDay(this.resultDays, this.reconciliationSummaryService.selectedDay);
+    this.reconciliationSummaryService.selectedDay = this.selectedResultDay;
+  }
+
+  selectResultDay(day: string): void {
+    this.selectedResultDay = day;
+    this.reconciliationSummaryService.selectedDay = day;
+    this.currentPage = 1;
+    this.selectedBoOnlyKeys = [];
+    // Chargement en cours : le jour choisi sera appliqué à son arrivée.
+    if (this.allBoOnly) {
+      void this.showSelectedDay(++this.loadBoOnlyGeneration);
+    }
+    this.cdr.markForCheck();
+  }
+
+  /** Affiche les écarts du jour choisi (tous les écarts hors « plusieurs dates »). */
+  private async showSelectedDay(generation: number): Promise<void> {
+    const records = filterBoByDay(this.allBoOnly || [], this.response, this.selectedResultDay);
+    this.reconciliationTabsService.setFilteredBoOnly(records);
+    this.isLoading = true;
+    try {
+      await this.loadBoOnlyProgressively(records, generation);
+    } finally {
+      if (generation === this.loadBoOnlyGeneration) {
+        this.isLoading = false;
+        this.loadProgress = 100;
+        this.cdr.markForCheck();
+        setTimeout(() => this.updateTableScrollState(), 100);
+      }
+    }
+  }
+
   private buildBoOnlyLoadSignature(): string {
     const sessionId =
       this.response?.progressSessionId ||
@@ -236,7 +282,7 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
         }
         this.reconciliationTabsService.setFilteredMismatches(ecarts.mismatches);
       }
-    } else if (boOnly.length === 0 && mismatches.length === 0) {
+    } else if (boOnly.length === 0 && mismatches.length === 0 && !this.resultDays.length) {
       const cached = this.reconciliationTabsService.getFilteredBoOnly();
       if (cached?.length) {
         boOnly = cached;
@@ -287,6 +333,7 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
 
   private async executeLoadBoOnly(signature: string): Promise<void> {
     const generation = ++this.loadBoOnlyGeneration;
+    this.allBoOnly = null;
     this.isLoading = true;
     this.loadProgress = 0;
     this.cdr.markForCheck();
@@ -297,8 +344,8 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
       if (generation !== this.loadBoOnlyGeneration) {
         return;
       }
-      this.reconciliationTabsService.setFilteredBoOnly(allData);
-      await this.loadBoOnlyProgressively(allData, generation);
+      this.allBoOnly = allData;
+      await this.showSelectedDay(generation);
       if (generation === this.loadBoOnlyGeneration) {
         this.lastProcessedSignature = signature;
       }
@@ -625,7 +672,7 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
     }
     const mismatches = this.response?.mismatches || [];
     const boOnly = this.response?.boOnly || [];
-    return [...mismatches, ...boOnly];
+    return filterBoByDay([...mismatches, ...boOnly], this.response, this.selectedResultDay);
   }
 
   getBoRecordsForAction(): Record<string, string>[] {
@@ -747,7 +794,7 @@ export class EcartBoTableComponent implements OnInit, OnDestroy {
         return row;
       });
 
-      const fileName = `ecart_bo_${new Date().toISOString().split('T')[0]}.xlsx`;
+      const fileName = `ecart_bo${resultDayFileSuffix(this.selectedResultDay)}_${new Date().toISOString().split('T')[0]}.xlsx`;
 
       if (this.exportSubscription) {
         this.exportSubscription.unsubscribe();

@@ -6440,6 +6440,7 @@
     "dailyBoGaps": "Écarts BO",
     "dailyPartnerGaps": "Écarts partenaire",
     "loadingDayDetails": "Chargement du détail par date…",
+    "loadingDayDetailsError": "Impossible de charger le détail par date. Rouvrez la page pour réessayer.",
     "dailyNoDate": "Sans date",
     "dailyTotal": "Total"
   },

@@ -6440,6 +6440,7 @@
     "dailyBoGaps": "BO gaps",
     "dailyPartnerGaps": "Partner gaps",
     "loadingDayDetails": "Loading details by date…",
+    "loadingDayDetailsError": "Unable to load the details by date. Reopen the page to try again.",
     "dailyNoDate": "No date",
     "dailyTotal": "Total"
   },

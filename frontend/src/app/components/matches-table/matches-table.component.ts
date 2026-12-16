@@ -14,6 +14,10 @@ import { SuiviTrxAnnulerRow, SuiviTrxAnnulerService } from '../../services/suivi
 import { fixGarbledCharacters } from '../../utils/encoding-fixer';
 import { RECONCILIATION_ENV_OPTIONS } from '../../constants/reconciliation-env-options';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { ReconciliationSummaryService } from '../../services/reconciliation-summary.service';
+import { ResultDayTabsComponent } from '../../shared/result-day-tabs/result-day-tabs.component';
+import { filterMatchesByDay, getResultDays, resolveResultDay, resultDayFileSuffix } from '../../utils/result-day.util';
+import { ReconciliationService } from '../../services/reconciliation.service';
 import { DsPaginationComponent } from '../../shared/ui';
 import {
     filterMatchBoDataByMagicPartition,
@@ -29,13 +33,18 @@ import { matchesOperationType, readOperationType, resolveTrxboOppartConfig, Reso
 @Component({
   selector: 'app-matches-table',
   standalone: true,
-  imports: [TranslateModule, CommonModule, FormsModule, ReactiveFormsModule, DsPaginationComponent],
+  imports: [TranslateModule, CommonModule, FormsModule, ReactiveFormsModule, DsPaginationComponent, ResultDayTabsComponent],
   templateUrl: './matches-table.component.html',
   styleUrls: ['./matches-table.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MatchesTableComponent implements OnInit, OnDestroy {
   response: ReconciliationResponse | null = null;
+  /** Plusieurs dates : jours disponibles et jour affiché (partagé avec la page des résultats). */
+  resultDays: string[] = [];
+  selectedResultDay: string | null = null;
+  private isLoadingMultiDateMatches = false;
+  private loadMatchesGeneration = 0;
   filteredMatches: Match[] = [];
   displayedMatches: Match[] = [];
   private subscription = new Subscription();
@@ -125,6 +134,8 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
   constructor(
     private appStateService: AppStateService,
     private reconciliationTabsService: ReconciliationTabsService,
+    private reconciliationSummaryService: ReconciliationSummaryService,
+    private reconciliationService: ReconciliationService,
     private router: Router,
     private cdr: ChangeDetectorRef,
     private exportOptimizationService: ExportOptimizationService,
@@ -153,11 +164,19 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
           this.response = null;
           this.filteredMatches = [];
           this.displayedMatches = [];
+          this.resultDays = [];
+          this.selectedResultDay = null;
           this.lastProcessedSignature = '';
           this.cdr.markForCheck();
           return;
         }
         this.response = response;
+        this.syncResultDays();
+        if (this.resultDays.length) {
+          // Le cache des onglets est déjà réduit à un jour : on repart de toutes les lignes.
+          void this.loadMultiDateMatches(response);
+          return;
+        }
         const matches = response.matches || [];
         const signature = `${response.totalMatches ?? 0}_${response.totalBoOnly ?? 0}_${response.totalPartnerOnly ?? 0}_${matches.length}_${magicScopeSignature(this.appStateService.getEffectiveMagicDisplayScope())}`;
         const cached = this.reconciliationTabsService.getFilteredMatches();
@@ -201,6 +220,48 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
     );
 
     document.addEventListener('click', this.handleDocumentClick.bind(this));
+  }
+
+  /** Plusieurs dates : reprend le jour affiché sur la page des résultats, sinon le premier. */
+  private syncResultDays(): void {
+    this.resultDays = getResultDays(this.response);
+    this.selectedResultDay = resolveResultDay(this.resultDays, this.reconciliationSummaryService.selectedDay);
+    this.reconciliationSummaryService.selectedDay = this.selectedResultDay;
+  }
+
+  selectResultDay(day: string): void {
+    this.selectedResultDay = day;
+    this.reconciliationSummaryService.selectedDay = day;
+    this.currentPage = 1;
+    // Chargement en cours : le jour choisi sera appliqué à son arrivée.
+    if (!this.isLoadingMultiDateMatches) {
+      void this.loadMatchesProgressively(this.response?.matches || []);
+    }
+    this.cdr.markForCheck();
+  }
+
+  /** Plusieurs dates : charge toutes les correspondances (résultat paginé) puis affiche le jour choisi. */
+  private async loadMultiDateMatches(response: ReconciliationResponse): Promise<void> {
+    let matches = response.matches || [];
+    const sessionId = response.progressSessionId || this.reconciliationService.getCurrentJobId();
+    if (matches.length === 0 && (response.totalMatches ?? 0) > 0 && sessionId) {
+      this.isLoadingMultiDateMatches = true;
+      this.isLoading = true;
+      this.cdr.markForCheck();
+      try {
+        matches = (await this.reconciliationService.loadAllDetailResults(sessionId)).matches;
+      } catch (error) {
+        console.error('[plusieurs dates] Chargement des correspondances impossible :', error);
+        this.popupService.showError(this.t('RES.loadingDayDetailsError'));
+      }
+      // Un autre résultat a été publié entre-temps
+      if (this.response !== response) {
+        return;
+      }
+      this.response = { ...response, matches };
+    }
+    this.isLoadingMultiDateMatches = false;
+    await this.loadMatchesProgressively(matches);
   }
 
   private syncMagicContextFromAppState(): void {
@@ -260,12 +321,14 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
   private static readonly YIELD_EVERY_N_CHUNKS = 2;
 
   private async loadMatchesProgressively(matches: Match[]): Promise<void> {
+    const generation = ++this.loadMatchesGeneration;
+    this.searchIndex.clear();
     this.isLoading = true;
     this.loadProgress = 0;
     this.cdr.markForCheck();
     
     try {
-      let filtered = this.scopeMatchesToMagic(matches);
+      let filtered = filterMatchesByDay(this.scopeMatchesToMagic(matches), this.response, this.selectedResultDay);
       if (this.isTRXBOOPPARTReconciliation(filtered)) {
         filtered = filtered.filter(match => {
           if (!match.partnerData) return false;
@@ -279,7 +342,7 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
       const total = filtered.length;
       if (total === 0) {
         this.filteredMatches = [];
-        this.displayedMatches = [];
+        this.applyFilters();
         return;
       }
 
@@ -288,6 +351,9 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
         this.applyFilters();
         this.cdr.markForCheck();
         requestAnimationFrame(() => {
+          if (generation !== this.loadMatchesGeneration) {
+            return;
+          }
           this.buildSearchIndex(this.filteredMatches);
           if (this.filteredMatches.length > 0) {
             this.initializeColumnsOptimized(this.filteredMatches);
@@ -301,6 +367,9 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
         this.loadProgress = 10;
         this.cdr.markForCheck();
         await new Promise<void>(r => setTimeout(r, 0));
+        if (generation !== this.loadMatchesGeneration) {
+          return;
+        }
 
         const chunkSize = MatchesTableComponent.CHUNK_SIZE;
         for (let i = sampleSize; i < total; i += chunkSize) {
@@ -311,6 +380,9 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
           const chunkIndex = (i - sampleSize) / chunkSize;
           if (chunkIndex > 0 && chunkIndex % MatchesTableComponent.YIELD_EVERY_N_CHUNKS === 0) {
             await new Promise<void>(r => setTimeout(r, 0));
+            if (generation !== this.loadMatchesGeneration) {
+              return;
+            }
           }
         }
         this.buildSearchIndex(this.filteredMatches);
@@ -320,13 +392,15 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
         this.applyFilters();
       }
     } finally {
-      this.isLoading = false;
-      this.loadProgress = 100;
-      if (this.response) {
-        this.lastProcessedSignature = `${this.response.totalMatches ?? 0}_${this.response.totalBoOnly ?? 0}_${this.response.totalPartnerOnly ?? 0}_${this.filteredMatches.length}`;
+      if (generation === this.loadMatchesGeneration) {
+        this.isLoading = false;
+        this.loadProgress = 100;
+        if (this.response) {
+          this.lastProcessedSignature = `${this.response.totalMatches ?? 0}_${this.response.totalBoOnly ?? 0}_${this.response.totalPartnerOnly ?? 0}_${this.filteredMatches.length}`;
+        }
+        this.cdr.markForCheck();
+        setTimeout(() => this.updateTableScrollState(), 100);
       }
-      this.cdr.markForCheck();
-      setTimeout(() => this.updateTableScrollState(), 100);
     }
   }
   
@@ -912,7 +986,7 @@ export class MatchesTableComponent implements OnInit, OnDestroy {
         }
       }
 
-      const fileName = `correspondances_${this.viewMode}_${new Date().toISOString().split('T')[0]}.xlsx`;
+      const fileName = `correspondances_${this.viewMode}${resultDayFileSuffix(this.selectedResultDay)}_${new Date().toISOString().split('T')[0]}.xlsx`;
       const isLargeDataset = rows.length > 5000;
 
       // S'abonner à la progression

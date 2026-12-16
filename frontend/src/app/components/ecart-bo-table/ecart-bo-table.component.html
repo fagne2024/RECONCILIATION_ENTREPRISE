@@ -48,6 +48,8 @@
   </div>
 
   <div class="main">
+  <app-result-day-tabs [days]="resultDays" [selectedDay]="selectedResultDay"
+    [loading]="isLoading" (dayChange)="selectResultDay($event)"></app-result-day-tabs>
   <div class="ecart-bo-table-container">
   <!-- Indicateur de chargement -->
   <div *ngIf="isLoading" class="loading-overlay">

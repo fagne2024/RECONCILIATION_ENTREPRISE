@@ -22,6 +22,9 @@ import {
   partitionEcartRecords,
   resolveMagicPartitionContext
 } from '../../utils/magic-partition.util';
+import { ReconciliationSummaryService } from '../../services/reconciliation-summary.service';
+import { ResultDayTabsComponent } from '../../shared/result-day-tabs/result-day-tabs.component';
+import { filterPartnerByDay, getResultDays, resolveResultDay, resultDayFileSuffix } from '../../utils/result-day.util';
 import { SharedModule } from '../../shared/shared.module';
 import { DsPaginationComponent } from '../../shared/ui';
 import { OppartService } from '../../services/oppart.service';
@@ -85,13 +88,18 @@ interface SuiviIdFieldOption {
 @Component({
   selector: 'app-ecart-partner-table',
   standalone: true,
-  imports: [TranslateModule, SharedModule, DsPaginationComponent],
+  imports: [TranslateModule, SharedModule, DsPaginationComponent, ResultDayTabsComponent],
   templateUrl: './ecart-partner-table.component.html',
   styleUrls: ['./ecart-partner-table.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class EcartPartnerTableComponent implements OnInit, OnDestroy {
   response: ReconciliationResponse | null = null;
+  /** Plusieurs dates : jours disponibles et jour affiché (partagé avec la page des résultats). */
+  resultDays: string[] = [];
+  selectedResultDay: string | null = null;
+  /** Écarts de toutes les dates, avant cloisonnement par jour (null tant que non chargés). */
+  private allPartnerOnly: Record<string, string>[] | null = null;
   filteredPartnerOnly: Record<string, string>[] = [];
   displayedPartnerOnly: Record<string, string>[] = [];
   private subscription = new Subscription();
@@ -265,6 +273,7 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
     private operationService: OperationService,
     private compteService: CompteService,
     private reconciliationTabsService: ReconciliationTabsService,
+    private reconciliationSummaryService: ReconciliationSummaryService,
     private reconciliationService: ReconciliationService,
     private oppartService: OppartService,
     private suiviTrxAnnulerService: SuiviTrxAnnulerService,
@@ -299,6 +308,7 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
       this.appStateService.getReconciliationResults().subscribe((response: ReconciliationResponse | null) => {
         if (response) {
           this.response = response;
+          this.syncResultDays();
           this.syncMagicContextFromAppState();
           void this.loadPartnerOnly();
         }
@@ -354,6 +364,42 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Plusieurs dates : reprend le jour affiché sur la page des résultats, sinon le premier. */
+  private syncResultDays(): void {
+    this.resultDays = getResultDays(this.response);
+    this.selectedResultDay = resolveResultDay(this.resultDays, this.reconciliationSummaryService.selectedDay);
+    this.reconciliationSummaryService.selectedDay = this.selectedResultDay;
+  }
+
+  selectResultDay(day: string): void {
+    this.selectedResultDay = day;
+    this.reconciliationSummaryService.selectedDay = day;
+    this.currentPage = 1;
+    this.selectedPartnerOnlyKeys = [];
+    // Chargement en cours : le jour choisi sera appliqué à son arrivée.
+    if (this.allPartnerOnly) {
+      void this.showSelectedDay(++this.loadPartnerOnlyGeneration);
+    }
+    this.cdr.markForCheck();
+  }
+
+  /** Affiche les écarts du jour choisi (tous les écarts hors « plusieurs dates »). */
+  private async showSelectedDay(generation: number): Promise<void> {
+    const records = filterPartnerByDay(this.allPartnerOnly || [], this.response, this.selectedResultDay);
+    this.reconciliationTabsService.setFilteredPartnerOnly(records);
+    this.isLoading = true;
+    try {
+      await this.loadPartnerOnlyProgressively(records, generation);
+    } finally {
+      if (generation === this.loadPartnerOnlyGeneration) {
+        this.isLoading = false;
+        this.loadProgress = 100;
+        this.cdr.markForCheck();
+        setTimeout(() => this.updateTableScrollState(), 100);
+      }
+    }
+  }
+
   private buildPartnerOnlyLoadSignature(): string {
     const sessionId =
       this.response?.progressSessionId ||
@@ -388,7 +434,7 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
           this.response = { ...this.response, partnerOnly };
         }
       }
-    } else if (partnerOnly.length === 0) {
+    } else if (partnerOnly.length === 0 && !this.resultDays.length) {
       const cached = this.reconciliationTabsService.getFilteredPartnerOnly();
       if (cached?.length) {
         partnerOnly = cached;
@@ -437,6 +483,7 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
 
   private async executeLoadPartnerOnly(signature: string): Promise<void> {
     const generation = ++this.loadPartnerOnlyGeneration;
+    this.allPartnerOnly = null;
     this.isLoading = true;
     this.loadProgress = 0;
     this.cdr.markForCheck();
@@ -447,8 +494,8 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
       if (generation !== this.loadPartnerOnlyGeneration) {
         return;
       }
-      this.reconciliationTabsService.setFilteredPartnerOnly(allData);
-      await this.loadPartnerOnlyProgressively(allData, generation);
+      this.allPartnerOnly = allData;
+      await this.showSelectedDay(generation);
       if (generation === this.loadPartnerOnlyGeneration) {
         this.lastProcessedSignature = signature;
       }
@@ -1254,7 +1301,7 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
       return this.filteredPartnerOnly;
     }
     if (this.response?.partnerOnly && this.response.partnerOnly.length > 0) {
-      return this.response.partnerOnly;
+      return filterPartnerByDay(this.response.partnerOnly, this.response, this.selectedResultDay);
     }
     return [];
   }
@@ -2199,7 +2246,7 @@ export class EcartPartnerTableComponent implements OnInit, OnDestroy {
         return row;
       });
 
-      const fileName = `ecart_partner_${new Date().toISOString().split('T')[0]}.xlsx`;
+      const fileName = `ecart_partner${resultDayFileSuffix(this.selectedResultDay)}_${new Date().toISOString().split('T')[0]}.xlsx`;
 
       if (this.exportSubscription) {
         this.exportSubscription.unsubscribe();
