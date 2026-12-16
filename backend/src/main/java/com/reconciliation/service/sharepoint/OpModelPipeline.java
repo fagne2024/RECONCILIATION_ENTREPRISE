@@ -524,9 +524,18 @@ public final class OpModelPipeline {
      * n'existe pas dans le fichier (ex. pas de statut transaction) est ignoré pour ce fichier.
      */
     public static List<Map<String, Object>> applyRowFilters(List<Map<String, Object>> rows, List<RowFilter> filters) {
+        return applyRowFilters(rows, filters, new ArrayList<>());
+    }
+
+    /** Comme ci-dessus ; les colonnes des filtres ignorés sont ajoutées à {@code ignoredColumns}. */
+    public static List<Map<String, Object>> applyRowFilters(List<Map<String, Object>> rows, List<RowFilter> filters,
+                                                            List<String> ignoredColumns) {
         List<Map<String, Object>> current = rows;
         for (RowFilter f : filters) {
-            if (!current.isEmpty() && resolveColumn(current.get(0), f.column()) == null) continue;
+            if (!current.isEmpty() && resolveColumn(current.get(0), f.column()) == null) {
+                ignoredColumns.add(f.column());
+                continue;
+            }
             List<Map<String, Object>> next = new ArrayList<>();
             for (Map<String, Object> row : current) {
                 if (matches(row, f)) next.add(row);

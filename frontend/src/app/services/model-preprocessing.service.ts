@@ -121,10 +121,16 @@ interface ResolvedColumnRenameRule {
 export interface PreProcessingUsage {
   used: Set<object>;
   formatColumns: Map<ModelFormatAction, Set<string>>;
+  /** Filtres de lignes non appliqués : leur colonne est absente du fichier. */
+  ignoredFilters: Set<ModelRowFilter>;
 }
 
 export function createPreProcessingUsage(): PreProcessingUsage {
-  return { used: new Set<object>(), formatColumns: new Map<ModelFormatAction, Set<string>>() };
+  return {
+    used: new Set<object>(),
+    formatColumns: new Map<ModelFormatAction, Set<string>>(),
+    ignoredFilters: new Set<ModelRowFilter>()
+  };
 }
 
 /** Valeurs ENV / PAYS du traitement en cours, lues par les conditions de « Renommer des valeurs ». */
@@ -1140,6 +1146,7 @@ export class ModelPreProcessingService {
       }
       // Colonne absente du fichier (ex. pas de statut transaction) : filtre ignoré pour ce fichier.
       if (this.isRowFilterColumnMissing(filtered, filter)) {
+        usage?.ignoredFilters.add(filter);
         continue;
       }
 
@@ -1240,6 +1247,7 @@ export class ModelPreProcessingService {
       }
       // Colonne absente du fichier (ex. pas de statut transaction) : filtre ignoré pour ce fichier.
       if (this.isRowFilterColumnMissing(filtered, filter)) {
+        usage?.ignoredFilters.add(filter);
         continue;
       }
 
@@ -2652,7 +2660,8 @@ export class ModelPreProcessingService {
 
   /**
    * Explique pourquoi les filtres de lignes ont tout supprimé : premier filtre actif qui
-   * ne laisse aucune ligne, avec la colonne absente ou les valeurs réellement présentes.
+   * ne laisse aucune ligne, avec les valeurs réellement présentes. Une colonne absente n'exclut
+   * rien : le filtre est ignoré et signalé par describeIgnoredRowFilters.
    * Les filtres sont rejoués dans l'ordre sur les lignes d'entrée du pré-traitement.
    */
   describeEmptyRowFilterResult(
@@ -2673,9 +2682,6 @@ export class ModelPreProcessingService {
         continue;
       }
       const expected = filter.selectedValues.join(', ');
-      if (!resolveColumnKeyInRow(remaining[0], filter.column)) {
-        return I18nService.t('FU.msg.filtreColonneAbsente', { p0: filter.column, p1: expected });
-      }
       const found = new Set<string>();
       for (const row of remaining) {
         const key = resolveColumnKeyInRow(row, filter.column);
@@ -2688,6 +2694,19 @@ export class ModelPreProcessingService {
       return I18nService.t('FU.msg.filtreAucuneValeur', { p0: filter.column, p1: expected, p2: foundText });
     }
     return '';
+  }
+
+  /**
+   * Avertissement pour les filtres de lignes ignorés (colonne absente du fichier) : des lignes
+   * normalement exclues peuvent être présentes dans le résultat. Vide si tous ont été appliqués.
+   */
+  describeIgnoredRowFilters(usage?: PreProcessingUsage | null): string {
+    return Array.from(usage?.ignoredFilters ?? [])
+      .map(filter => I18nService.t('FU.msg.filtreIgnoreColonneAbsente', {
+        p0: filter.column,
+        p1: filter.selectedValues.join(', ')
+      }))
+      .join('\n');
   }
 
   buildApplicationResult(

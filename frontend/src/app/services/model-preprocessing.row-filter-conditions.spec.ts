@@ -1,4 +1,4 @@
-import { ModelPreProcessingService } from './model-preprocessing.service';
+import { ModelPreProcessingService, createPreProcessingUsage } from './model-preprocessing.service';
 import { ModelRowFilter } from './auto-processing.service';
 
 /**
@@ -63,6 +63,22 @@ describe('ModelPreProcessingService — conditions par valeur des filtres de lig
     const pays: ModelRowFilter = { id: 'f2', column: 'PAYS', selectedValues: ['SN'], enabled: true };
     expect(service.applyRowFilters(sansStatut, [filter, pays]).map(r => r.ID)).toEqual(['1']);
     expect(service.applyRowFilters(sansStatut, [filter]).map(r => r.ID)).toEqual(['1', '2']);
+  });
+
+  it('filtre ignoré signalé aussi par le traitement par lots, et jamais quand la colonne existe', async () => {
+    const config = { rowFilters: [filter] } as any;
+    const gros = Array.from({ length: 8001 }, (_, i) => ({ ID: String(i) }));
+    const usage = createPreProcessingUsage();
+    const result = await service.applyPreProcessingAsync(gros, config, {
+      batchSize: 5000, yieldFn: async () => undefined, usage
+    });
+    expect(result.length).toBe(8001);
+    expect(usage.ignoredFilters.has(filter)).toBe(true);
+
+    const applique = createPreProcessingUsage();
+    service.applyRowFilters(rows, [filter], applique);
+    expect(applique.ignoredFilters.size).toBe(0);
+    expect(service.describeIgnoredRowFilters(applique)).toBe('');
   });
 
   it('colonne présente avec un autre nom de casse : le filtre s\'applique toujours', () => {

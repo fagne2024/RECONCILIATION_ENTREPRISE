@@ -1490,7 +1490,7 @@ public class SharepointOpGu1Service {
             });
             read = table.rows().size();
             table = OpModelPipeline.normalize(table, ctx.equivalences());
-            List<Map<String, Object>> rows = OpModelPipeline.applyRowFilters(table.rows(), ctx.filters());
+            List<Map<String, Object>> rows = filtrerLignes(table, ctx, file);
             kept = rows.size();
 
             Map<String, Object> pre = ctx.model().getPreProcessingConfig();
@@ -1540,6 +1540,18 @@ public class SharepointOpGu1Service {
         }
     }
 
+    /** Filtres du modèle ; un filtre ignoré (colonne absente du fichier) est signalé dans le journal. */
+    private List<Map<String, Object>> filtrerLignes(OpModelPipeline.Table table, Context ctx, GraphClient.DriveChild file) {
+        List<String> ignores = new ArrayList<>();
+        List<Map<String, Object>> rows = OpModelPipeline.applyRowFilters(table.rows(), ctx.filters(), ignores);
+        if (!ignores.isEmpty()) {
+            log.warn("Chargement SharePoint, fichier {} : filtre(s) de lignes non appliqué(s), colonne(s) absente(s) : {}. "
+                    + "Vérifier l'en-tête équivalent dans Configuration > Normalisation modèle.",
+                    file.name(), String.join(", ", ignores));
+        }
+        return rows;
+    }
+
     /**
      * Onglet « relevés » (ex. OPBANK › GA › Décembre › fichier) : le relevé est chargé dans les relevés
      * bancaires. Le numéro du compte porté par le nom du fichier complète le numéro, le nom du compte, la
@@ -1557,7 +1569,7 @@ public class SharepointOpGu1Service {
                         table = OpModelPipeline.readFirstSheet(classeur.classeur(), ctx.expected());
                     }
                     table = OpModelPipeline.normalize(table, ctx.equivalences());
-                    List<Map<String, Object>> rows = OpModelPipeline.applyRowFilters(table.rows(), ctx.filters());
+                    List<Map<String, Object>> rows = filtrerLignes(table, ctx, file);
                     String base = file.name().replaceAll("\\.[^.]+$", "");
                     return new BytesMultipartFile(base + "-releve.xlsx", OpModelPipeline.toXlsx(rows));
                 } finally {

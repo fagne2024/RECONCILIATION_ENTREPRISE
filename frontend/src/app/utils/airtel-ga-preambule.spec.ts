@@ -1,7 +1,7 @@
 import { TextDecoder as NodeTextDecoder } from 'util';
 import { readCsvFileUltraFast } from './fast-csv-reader.util';
 import { planColumnNormalization, applyColumnNormalizationPlanAsync } from './model-column-normalization.util';
-import { ModelPreProcessingService } from '../services/model-preprocessing.service';
+import { ModelPreProcessingService, createPreProcessingUsage } from '../services/model-preprocessing.service';
 
 // jsdom ne fournit ni TextDecoder ni Blob.text() (disponibles dans les navigateurs).
 if (typeof (globalThis as any).TextDecoder === 'undefined') {
@@ -69,12 +69,16 @@ describe('Airtel GA avec préambule (modèle AIRTELGA1)', () => {
     expect(service.applyRowFilters(rows, CONFIG.rowFilters).length).toBe(2);
   });
 
-  it('explique un résultat vide : colonne de filtre absente (équivalent manquant)', async () => {
+  it('colonne de filtre absente (équivalent manquant) : filtre ignoré et signalé, les autres appliqués', async () => {
     const sansService = EQUIVALENCES.filter(eq => eq.columnName !== 'SERVICE');
     const rows = await lireEtNormaliser(sansService);
-    expect(service.applyRowFilters(rows, CONFIG.rowFilters).length).toBe(0);
+    const usage = createPreProcessingUsage();
+    // « Transaction Failed » reste exclue par le filtre sur le statut.
+    expect(service.applyRowFilters(rows, CONFIG.rowFilters, usage).length).toBe(2);
+    expect(Array.from(usage.ignoredFilters)).toEqual([CONFIG.rowFilters[0]]);
     // Traductions non chargées sous Jest : I18nService.t renvoie la clé.
-    expect(service.describeEmptyRowFilterResult(rows, CONFIG)).toBe('FU.msg.filtreColonneAbsente');
+    expect(service.describeIgnoredRowFilters(usage)).toBe('FU.msg.filtreIgnoreColonneAbsente');
+    expect(service.describeEmptyRowFilterResult(rows, CONFIG)).toBe('');
   });
 
   it('explique un résultat vide : valeurs présentes différentes des valeurs attendues', async () => {

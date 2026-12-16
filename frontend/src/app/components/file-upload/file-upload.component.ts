@@ -2315,7 +2315,9 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 if (result.success && result.outputName) {
                     successes.push(
                         `${model.name} → ${result.outputName} (${result.lineCount?.toLocaleString('fr-FR') ?? 0} ligne(s))`
+                        + (result.ignoredFiltersMessage ? `\n${result.ignoredFiltersMessage}` : '')
                     );
+                    await this.avertirFiltresIgnoresSansPopupFinal(result.ignoredFiltersMessage);
                     this.embedTraitementResult.emit({
                         rows: result.exportRows || [],
                         outputName: result.outputName,
@@ -2373,6 +2375,16 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         }
     }
 
+    /**
+     * Écrans sans popup de fin (Banque) : les filtres ignorés sont signalés avant la transmission
+     * des lignes à l'écran hôte. Ailleurs, le message figure dans le popup de fin.
+     */
+    private async avertirFiltresIgnoresSansPopupFinal(message?: string): Promise<void> {
+        if (message && this.suppressEmbedSuccessPopup && !this.traitementViewDestroyed) {
+            await this.popupService.showWarning(message);
+        }
+    }
+
     private async applySingleModelTraitement(model: AutoProcessingModel, files: File[]): Promise<void> {
         this.traitementViewDestroyed = false;
         this.traitementProcessing = true;
@@ -2418,6 +2430,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     lignes: result.lineCount,
                     fichier: result.outputName
                 });
+                await this.avertirFiltresIgnoresSansPopupFinal(result.ignoredFiltersMessage);
                 this.embedTraitementResult.emit({
                     rows: result.exportRows || [],
                     outputName: result.outputName || '',
@@ -2504,6 +2517,8 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         lineCount?: number;
         duplicatesRemoved?: number;
         preProcessingResultMessage?: string;
+        /** Filtres du modèle non appliqués (colonne absente du fichier). */
+        ignoredFiltersMessage?: string;
         exportRows?: Record<string, string>[];
         warningMessage?: string;
         /** Aucune ligne lue : la prévisualisation est ouverte pour diagnostiquer. */
@@ -2614,6 +2629,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         }
 
         let preProcessingResultMessage = '';
+        let ignoredFiltersMessage = '';
         const effectivePreProcessingConfig = this.buildEffectivePreProcessingConfig(model);
         console.error(
             '[DIAG-TRAITEMENT] ROW-FILTERS MODELE APPLIQUES:',
@@ -2657,6 +2673,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 effectivePreProcessingConfig,
                 preProcessingUsage
             );
+            ignoredFiltersMessage = this.modelPreProcessingService.describeIgnoredRowFilters(preProcessingUsage);
 
             if (!workingRows.length) {
                 const reason = this.modelPreProcessingService.describeEmptyRowFilterResult(
@@ -2670,6 +2687,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     warningMessage: [
                         I18nService.t('FU.msg.aucuneLigneRestanteApresPreTraitement'),
                         reason,
+                        ignoredFiltersMessage,
                         I18nService.t('FU.preview.ouvertureAuto')
                     ]
                         .filter(Boolean)
@@ -2850,9 +2868,15 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             outputName,
             lineCount: finalExportRows.length,
             duplicatesRemoved: dedupResult.duplicatesRemoved,
-            preProcessingResultMessage: [normalizationMessage, ignoredColumnsMessage, preProcessingResultMessage]
+            preProcessingResultMessage: [
+                ignoredFiltersMessage,
+                normalizationMessage,
+                ignoredColumnsMessage,
+                preProcessingResultMessage
+            ]
                 .filter(Boolean)
                 .join('\n'),
+            ignoredFiltersMessage,
             exportRows: finalExportRows
         };
     }

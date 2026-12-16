@@ -212,10 +212,15 @@ class SharepointSyncLogicTest {
         OpModelPipeline.RowFilter statut = new OpModelPipeline.RowFilter("Statut transaction", List.of("SUCCESS"), List.of());
         List<Map<String, Object>> sansStatut = List.of(Map.of("ID", "1"), Map.of("ID", "2"));
         assertThat(OpModelPipeline.applyRowFilters(sansStatut, List.of(statut))).hasSize(2);
+        List<String> ignores = new java.util.ArrayList<>();
+        OpModelPipeline.applyRowFilters(sansStatut, List.of(statut), ignores);
+        assertThat(ignores).containsExactly("Statut transaction");
         List<Map<String, Object>> avecStatut = List.of(Map.of("ID", "1", "STATUT TRANSACTION", "SUCCESS"),
                 Map.of("ID", "2", "STATUT TRANSACTION", "FAILED"));
-        assertThat(OpModelPipeline.applyRowFilters(avecStatut, List.of(statut)))
+        ignores.clear();
+        assertThat(OpModelPipeline.applyRowFilters(avecStatut, List.of(statut), ignores))
                 .extracting(r -> r.get("ID")).containsExactly("1");
+        assertThat(ignores).isEmpty();
     }
 
     // ------------------------------------------------------------ Lecture de feuille
