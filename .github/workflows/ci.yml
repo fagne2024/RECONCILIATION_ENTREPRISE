@@ -19,3 +19,16 @@ jobs:
           cache: maven
       - name: Tests unitaires (hors MySQL local)
         run: mvn -B test -Dtest='!TenantIsolationPilotTest,!EnterpriseModuleManagementTest,!PlatformAccountServiceTest,!PlatformEntrepriseProvisioningTest,!PermissionGeneratorControleInterneTest,!PermissionGeneratorAllSubmenusTest'
+
+  frontend-serveur-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: En-têtes de sécurité du serveur frontend
+        run: npm run test:serveur

@@ -14,7 +14,8 @@
  *   PORT          port d'écoute (défaut 4200)
  *   DIST_DIR      dossier du build (défaut ./dist/csv-reconciliation)
  *   BACKEND_URL   backend cible du proxy /api (défaut https://localhost:8443)
- *   SSL_KEY / SSL_CERT  certificats ; absents => HTTP simple
+ *   SSL_KEY / SSL_CERT  clé et certificat ; absents => HTTP simple. SSL_CERT doit être la chaîne
+ *                 complète (…-chain.pem), sinon les clients stricts refusent le certificat.
  *   HOST          interface d'écoute (défaut 0.0.0.0)
  */
 'use strict';
@@ -24,6 +25,7 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const zlib = require('zlib');
+const crypto = require('crypto');
 
 const PORT = parseInt(process.env.PORT || '4200', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -92,6 +94,64 @@ function loadEntry(filePath) {
   return entry;
 }
 
+// --- En-têtes de sécurité (posés sur TOUTES les réponses : pages, fichiers, erreurs, /api) ---
+// Les en-têtes du backend gardent la priorité sur /api (writeHead remplace les valeurs de même nom).
+
+/** Empreinte CSP d'un contenu inline ; le navigateur normalise les fins de ligne avant de hacher. */
+function empreinteCsp(contenu) {
+  const normalise = contenu.replace(/\r\n?/g, '\n');
+  return `'sha256-${crypto.createHash('sha256').update(normalise, 'utf8').digest('base64')}'`;
+}
+
+/**
+ * CSP des pages. Les scripts inline de index.html sont autorisés par leur empreinte, calculée
+ * sur le build servi : ni 'unsafe-inline' ni 'unsafe-eval' pour les scripts.
+ * 'unsafe-inline' reste nécessaire pour les STYLES : Angular 14 / Material injectent des balises
+ * <style> à l'exécution et ne gèrent pas les nonces.
+ */
+function construireCsp(html, https) {
+  const scripts = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => empreinteCsp(m[1]));
+  // onload="this.media='all'" : ajouté par Angular (inlineCritical) aux builds antérieurs à sa désactivation.
+  const gestionnaires = [...html.matchAll(/\sonload="([^"]*)"/gi)].map((m) => empreinteCsp(m[1]));
+  const scriptSrc = [...new Set([
+    "'self'",
+    ...scripts,
+    ...(gestionnaires.length ? ["'unsafe-hashes'", ...gestionnaires] : []),
+    // Lecture des documents SOP / guides : versions figées uniquement, pas tout le CDN.
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/',
+    'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/'
+  ])];
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc.join(' ')}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
+    "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    "frame-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(https ? ['upgrade-insecure-requests'] : [])
+  ].join('; ');
+}
+
+const HTTPS_ACTIF = Boolean(SSL_KEY && SSL_CERT);
+const ENTETES_SECURITE = {
+  'Content-Security-Policy': construireCsp(loadEntry(path.join(DIST_DIR, 'index.html')).raw.toString('utf8'), HTTPS_ACTIF),
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'geolocation=(), microphone=(), camera=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  // HSTS n'a de sens qu'en HTTPS (ignoré par les navigateurs sinon).
+  ...(HTTPS_ACTIF ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {})
+};
+
 function serveStatic(req, res) {
   let urlPath;
   try {
@@ -125,8 +185,7 @@ function serveStatic(req, res) {
     'Content-Type': entry.type,
     'Cache-Control': entry.cacheControl,
     'ETag': entry.etag,
-    'Vary': 'Accept-Encoding',
-    'X-Content-Type-Options': 'nosniff'
+    'Vary': 'Accept-Encoding'
   };
   if (req.headers['if-none-match'] === entry.etag) {
     res.writeHead(304, headers); res.end(); return;
@@ -258,6 +317,7 @@ function scheduleProbe() {
 }
 
 function handler(req, res) {
+  for (const [nom, valeur] of Object.entries(ENTETES_SECURITE)) res.setHeader(nom, valeur);
   if (req.url === '/api' || req.url.startsWith('/api/') || req.url.startsWith('/api?')) {
     proxyApi(req, res);
   } else if (req.method === 'GET' || req.method === 'HEAD') {
@@ -267,7 +327,7 @@ function handler(req, res) {
   }
 }
 
-const server = SSL_KEY && SSL_CERT
+const server = HTTPS_ACTIF
   ? https.createServer({ key: fs.readFileSync(SSL_KEY), cert: fs.readFileSync(SSL_CERT) }, handler)
   : http.createServer(handler);
 // Uploads longs : pas de coupure côté Node (le timeout est géré sur la requête backend).
@@ -277,7 +337,7 @@ server.keepAliveTimeout = 65000;
 server.timeout = 0;
 
 server.listen(PORT, HOST, () => {
-  const scheme = SSL_KEY && SSL_CERT ? 'https' : 'http';
+  const scheme = HTTPS_ACTIF ? 'https' : 'http';
   console.log(`${horodatage()} [frontend] ${scheme}://${HOST}:${PORT}  dist=${DIST_DIR}  /api -> ${BACKEND.origin}`);
   probeBackend();
   // Préchauffage : compresse d'avance les fichiers du build pour que le premier

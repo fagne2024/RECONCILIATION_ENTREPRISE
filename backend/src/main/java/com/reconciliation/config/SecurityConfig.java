@@ -5,7 +5,6 @@ import com.reconciliation.filter.RateLimitingFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -19,6 +18,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.CrossOriginEmbedderPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.XXssProtectionHeaderWriter;
 
@@ -36,9 +38,6 @@ public class SecurityConfig {
 
     @Autowired
     private RateLimitingFilter rateLimitingFilter;
-
-    @Autowired
-    private Environment environment;
 
     /**
      * Configuration du PasswordEncoder avec BCrypt
@@ -131,6 +130,17 @@ public class SecurityConfig {
                     .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)
                 )
                 
+                // Isolation cross-origin (COOP / CORP / COEP)
+                .crossOriginOpenerPolicy(coop -> coop
+                    .policy(CrossOriginOpenerPolicyHeaderWriter.CrossOriginOpenerPolicy.SAME_ORIGIN)
+                )
+                .crossOriginResourcePolicy(corp -> corp
+                    .policy(CrossOriginResourcePolicyHeaderWriter.CrossOriginResourcePolicy.SAME_ORIGIN)
+                )
+                .crossOriginEmbedderPolicy(coep -> coep
+                    .policy(CrossOriginEmbedderPolicyHeaderWriter.CrossOriginEmbedderPolicy.REQUIRE_CORP)
+                )
+                
                 // Content Security Policy - Protection contre les attaques XSS et injection
                 .contentSecurityPolicy(csp -> csp
                     .policyDirectives(contentSecurityPolicy())
@@ -160,16 +170,13 @@ public class SecurityConfig {
     }
 
     /**
-     * Angular 14 en JIT (dev) a encore besoin de {@code unsafe-eval}.
-     * En prod (AOT) on le retire.
+     * CSP des réponses de l'API. Les pages Angular ne sont pas servies par le backend
+     * (ng serve en dev, serveur-frontend.js en test/prod avec sa propre CSP) : aucun profil
+     * n'a donc besoin de {@code unsafe-inline} ni de {@code unsafe-eval} pour les scripts.
      */
     private String contentSecurityPolicy() {
-        boolean prod = environment != null && environment.matchesProfiles("prod");
-        String scriptSrc = prod
-            ? "script-src 'self' 'unsafe-inline'; "
-            : "script-src 'self' 'unsafe-inline' 'unsafe-eval'; ";
         return "default-src 'self'; " +
-            scriptSrc +
+            "script-src 'self'; " +
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; " +
             "img-src 'self' data: https:; " +
             "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; " +

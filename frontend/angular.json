@@ -53,7 +53,14 @@
                             }
                         ],
                         "sourceMap": false,
-                        "optimization": true,
+                        "optimization": {
+                            "scripts": true,
+                            "styles": {
+                                "minify": true,
+                                "inlineCritical": false
+                            },
+                            "fonts": true
+                        },
                         "buildOptimizer": true,
                         "aot": true,
                             "outputHashing": "all",

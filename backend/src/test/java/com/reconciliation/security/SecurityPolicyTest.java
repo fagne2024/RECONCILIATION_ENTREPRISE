@@ -107,6 +107,24 @@ class SecurityPolicyTest {
     }
 
     @Test
+    @DisplayName("Les 9 en-têtes de sécurité sont présents, sans script inline ni eval")
+    void securityHeaders() throws Exception {
+        for (String route : new String[] {"/api/comptes", "/api/auth/login", "/route-inexistante"}) {
+            var response = mockMvc.perform(get(route).secure(true)).andReturn().getResponse();
+            for (String entete : new String[] {
+                "Strict-Transport-Security", "Content-Security-Policy", "X-Frame-Options",
+                "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy",
+                "Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy", "Cross-Origin-Embedder-Policy"}) {
+                assertThat(response.getHeader(entete)).as(entete + " sur " + route).isNotBlank();
+            }
+            assertThat(response.getHeader("X-Powered-By")).isNull();
+            assertThat(response.getHeader("Content-Security-Policy"))
+                .contains("script-src 'self';")
+                .doesNotContain("unsafe-eval");
+        }
+    }
+
+    @Test
     @DisplayName("Le login reste accessible sans token")
     void loginIsPublic() throws Exception {
         int status = mockMvc.perform(post("/api/auth/login")).andReturn().getResponse().getStatus();
