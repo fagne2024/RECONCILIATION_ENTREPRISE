@@ -570,11 +570,11 @@ export class SuiviTrxAAnnulerComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Enregistre le statut BO saisi dans la liste (Echec / Annulee).
+   * Enregistre le statut BO saisi dans la liste (Echec / Annulée / Inexistant).
    */
   onBoStatutChange(match: Match, statut: string): void {
     const next = (statut || '').trim();
-    if (next !== 'Echec' && next !== 'Annulée') {
+    if (next !== 'Echec' && next !== 'Annulée' && next !== 'Inexistant') {
       return;
     }
     const previous = this.getBoValue(match, 'Statut BO');

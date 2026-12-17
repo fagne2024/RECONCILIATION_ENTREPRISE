@@ -1121,7 +1121,8 @@
       "qrCode2fa": "2FA QR code",
       "dansGoogleAuthenticatorSaisirUneCle": "In Google Authenticator: \"+\" > \"Enter a setup key\" > Name: \"Reconciliation App - {{p0}}\" > Key: copy the secret key above",
       "transformationsAppliquees": "Transformations applied: {{value}}",
-      "dialogInput": "Input"
+      "dialogInput": "Input",
+      "inexistant": "Not found"
     },
     "ACTIONS": "Actions",
     "msg": {

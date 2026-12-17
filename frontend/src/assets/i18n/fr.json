@@ -1121,7 +1121,8 @@
       "qrCode2fa": "QR Code 2FA",
       "dansGoogleAuthenticatorSaisirUneCle": "Dans Google Authenticator : \"+\" > \"Saisir une clé\" > Nom: \"Reconciliation App - {{p0}}\" > Clé: copiez la clé secrète ci-dessus",
       "transformationsAppliquees": "Transformations appliquées : {{value}}",
-      "dialogInput": "Saisie"
+      "dialogInput": "Saisie",
+      "inexistant": "Inexistant"
     },
     "ACTIONS": "Actions",
     "msg": {

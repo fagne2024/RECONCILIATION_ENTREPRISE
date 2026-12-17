@@ -101,12 +101,14 @@
                 (ngModelChange)="onBoStatutChange(match, $event)"
                 [ngClass]="{
                   'bo-statut-echec': getBoValue(match, col) === 'Echec',
-                  'bo-statut-annulee': getBoValue(match, col) === 'Annulée'
+                  'bo-statut-annulee': getBoValue(match, col) === 'Annulée',
+                  'bo-statut-inexistant': getBoValue(match, col) === 'Inexistant'
                 }"
                 [attr.aria-label]="'COMMON.ui.statutBo' | translate">
                 <option value="" disabled hidden>{{ 'COMMON.ui.nonRenseigne' | translate }}</option>
                 <option value="Echec">{{ 'COMMON.ui.echec' | translate }}</option>
                 <option value="Annulée">{{ 'OPS.cancelled' | translate }}</option>
+                <option value="Inexistant">{{ 'COMMON.ui.inexistant' | translate }}</option>
               </select>
               <ng-template #boText>{{ getBoValue(match, col) }}</ng-template>
             </td>
@@ -255,6 +257,7 @@
                 <option value="">{{ 'COMMON.ui.nonRenseigne' | translate }}</option>
                 <option value="Echec">{{ 'COMMON.ui.echec' | translate }}</option>
                 <option value="Annulée">{{ 'OPS.cancelled' | translate }}</option>
+                <option value="Inexistant">{{ 'COMMON.ui.inexistant' | translate }}</option>
               </select>
             </label>
           </div>
