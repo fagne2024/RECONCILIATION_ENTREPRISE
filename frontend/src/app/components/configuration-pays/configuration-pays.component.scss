@@ -1,0 +1,275 @@
+:host {
+  --surface: var(--color-surface-raised);
+  --soft: var(--color-surface-sunken);
+  --ink: var(--color-text-primary);
+  --muted: var(--color-text-muted);
+  --line: var(--color-border);
+  --primary: var(--color-accent);
+  --primary-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --danger: var(--color-error);
+  --warn: var(--color-warning);
+  --gap: 20px;
+  display: block;
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+
+.config-pays-page {
+  width: 100%;
+  max-width: 1100px;
+  padding: 0 28px 48px;
+}
+
+/* En-tête collant : titre, état des modifications, actions */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 -28px 24px;
+  padding: 16px 28px;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--line);
+
+  .top-text {
+    flex: 1;
+    min-width: 0;
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+    }
+
+    p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+  }
+
+  .top-acts {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+/* Boutons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--soft);
+  }
+
+  &:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
+
+  &.p {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      filter: brightness(.92);
+      background: var(--primary);
+    }
+  }
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--soft);
+  }
+
+  &:disabled {
+    opacity: .35;
+    cursor: default;
+  }
+
+  &.sm {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+  }
+
+  &.danger:hover:not(:disabled) {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 26px;
+  color: var(--muted);
+}
+
+/* Grille : trois cartes de réglages généraux, puis points et catégories */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.card-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+
+  .ico {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-size: 15px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 650;
+  }
+
+  p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+
+
+.card + .card {
+  margin-top: var(--gap);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Formulaire d'ajout */
+.add-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+
+  input {
+    width: 140px;
+  }
+
+  &.grow input {
+    width: 100%;
+    min-width: 220px;
+  }
+}
+
+.hint {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.search {
+  width: 220px;
+}
+
+/* Tableau des pays */
+.pays-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th {
+    text-align: left;
+    padding: 8px 10px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    border-bottom: 1px solid var(--line);
+  }
+
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+
+    input {
+      width: 100%;
+    }
+
+    input.gmt {
+      width: 90px;
+    }
+  }
+
+  .code {
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+  }
+
+  .acts {
+    width: 100px;
+    white-space: nowrap;
+    text-align: right;
+
+    .icon-btn + .icon-btn {
+      margin-left: 6px;
+    }
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 20px;
+  }
+}

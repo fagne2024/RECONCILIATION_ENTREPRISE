@@ -8,11 +8,57 @@
  * fraction « .0 », suffixe). Les valeurs sans heure ou non reconnues ne sont pas modifiées.
  */
 
+import { paysReferentiel, versionPaysReferentiel } from './pays-referentiel.util';
+
 /** Pays proposés : `utcOffset` = fuseau du pays (heure normale, pas d'heure d'été en Afrique). */
 export interface TimezoneShiftCountry {
   code: string;
   label: string;
   utcOffset: number;
+}
+
+let cachePays: { version: number; liste: TimezoneShiftCountry[] } | null = null;
+
+/**
+ * Pays du décalage horaire : liste intégrée, complétée par les pays du référentiel
+ * (Configuration › Pays) qui ont un décalage GMT. Le référentiel l'emporte sur la liste
+ * intégrée pour un même code (libellé et fuseau).
+ */
+export function getTimezoneShiftCountries(): TimezoneShiftCountry[] {
+  const v = versionPaysReferentiel();
+  if (cachePays && cachePays.version === v) {
+    return cachePays.liste;
+  }
+  const parCode = new Map<string, TimezoneShiftCountry>();
+  for (const c of TIMEZONE_SHIFT_COUNTRIES) {
+    parCode.set(c.code, c);
+  }
+  const ajoutes: TimezoneShiftCountry[] = [];
+  for (const p of paysReferentiel()) {
+    if (p.utcOffset === null || p.utcOffset === undefined || !isFinite(p.utcOffset)) {
+      continue;
+    }
+    const entree: TimezoneShiftCountry = { code: p.code, label: p.nom, utcOffset: p.utcOffset };
+    if (parCode.has(p.code)) {
+      parCode.set(p.code, entree);
+    } else if (p.code !== REFERENCE_COUNTRY_CODE) {
+      ajoutes.push(entree);
+    }
+  }
+  // Un même pays sous deux codes (CI / CITCH) n'est proposé qu'une fois.
+  const libellesConnus = new Set([...parCode.values()].map(c => normalizeCountryText(c.label)));
+  for (let i = ajoutes.length - 1; i >= 0; i--) {
+    const cle = normalizeCountryText(ajoutes[i].label);
+    if (libellesConnus.has(cle)) {
+      ajoutes.splice(i, 1);
+    } else {
+      libellesConnus.add(cle);
+    }
+  }
+  ajoutes.sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+  const liste = [...parCode.values(), ...ajoutes];
+  cachePays = { version: v, liste };
+  return liste;
 }
 
 /** Heure de référence de l'application : Sénégal (GMT+0). */
@@ -57,7 +103,8 @@ export function countryShiftHours(utcOffset: number, toReference = true): number
 export const TIMEZONE_COUNTRY_FROM_COLUMN = 'column';
 
 /** Pays de l'heure de référence (Sénégal) : décalage nul quand il apparaît dans la colonne pays. */
-const REFERENCE_COUNTRY: TimezoneShiftCountry = { code: 'SN', label: 'Sénégal', utcOffset: TIMEZONE_REFERENCE_UTC_OFFSET };
+const REFERENCE_COUNTRY_CODE = 'SN';
+const REFERENCE_COUNTRY: TimezoneShiftCountry = { code: REFERENCE_COUNTRY_CODE, label: 'Sénégal', utcOffset: TIMEZONE_REFERENCE_UTC_OFFSET };
 
 function normalizeCountryText(value: string): string {
   return value
@@ -75,7 +122,7 @@ export function findTimezoneCountry(value: unknown): TimezoneShiftCountry | null
   if (value === null || value === undefined) return null;
   const raw = String(value).trim();
   if (!raw) return null;
-  const all = [...TIMEZONE_SHIFT_COUNTRIES, REFERENCE_COUNTRY];
+  const all = [...getTimezoneShiftCountries(), REFERENCE_COUNTRY];
   const upper = raw.toUpperCase();
   const byCode = all.find(c => c.code === upper);
   if (byCode) return byCode;
@@ -106,7 +153,7 @@ export function resolveTimezoneShiftHours(
     const h = Number(customHours);
     return isFinite(h) ? h : 0;
   }
-  const country = TIMEZONE_SHIFT_COUNTRIES.find(c => c.code === countryCode);
+  const country = getTimezoneShiftCountries().find(c => c.code === countryCode);
   return country ? countryShiftHours(country.utcOffset, toReference === true) : 0;
 }
 

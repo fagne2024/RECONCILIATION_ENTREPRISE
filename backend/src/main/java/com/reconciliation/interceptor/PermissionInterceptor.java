@@ -102,6 +102,10 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (path.equals("/api/pays/user/allowed-codes")) {
             return true;
         }
+        // Référentiel des pays (code, nom, fuseau) : listes de pays de tous les écrans.
+        if (path.equals("/api/pays/referentiel") && "GET".equalsIgnoreCase(method)) {
+            return true;
+        }
 
         // Ignorer les requêtes OPTIONS (CORS)
         if ("OPTIONS".equals(method)) {

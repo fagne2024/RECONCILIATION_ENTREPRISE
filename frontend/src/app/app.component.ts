@@ -1,3 +1,4 @@
+import { PaysService } from './services/pays.service';
 import { Component, OnInit } from '@angular/core';
 import { Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -70,6 +71,7 @@ export class AppComponent implements OnInit {
     '/predictions': 'ROUTE.predictions',
     '/two-factor-auth': 'ROUTE.twoFactorAuth',
     '/corbeille': 'ROUTE.corbeille',
+    '/configuration/pays': 'ROUTE.configurationPays',
     '/user-profile': 'ROUTE.userProfile',
     '/aide': 'ROUTE.aide',
     '/sop-operation': 'ROUTE.sopOperation',
@@ -90,7 +92,8 @@ export class AppComponent implements OnInit {
     private i18n: I18nService,
     private themeService: ThemeService,
     private logoService: LogoService,
-    private brandingContext: BrandingContextService
+    private brandingContext: BrandingContextService,
+    private paysService: PaysService
   ) {}
 
     ngOnInit() {
@@ -113,11 +116,21 @@ export class AppComponent implements OnInit {
     ).subscribe((event) => {
       this.updateSidebarVisibility(event.urlAfterRedirects);
       this.logPageView(event.urlAfterRedirects);
+      this.chargerReferentielPays(event.urlAfterRedirects);
       // Forcer le recalcul du layout après navigation (corrige le bug d'affichage trop large)
       setTimeout(() => {
         window.dispatchEvent(new Event('resize'));
       }, 50);
     });
+  }
+
+  /**
+   * Référentiel des pays (Configuration › Pays) : listes de pays de tous les écrans.
+   * Chargé une fois connecté, puis au plus toutes les 5 minutes (cache du service).
+   */
+  private chargerReferentielPays(url: string): void {
+    if (url.startsWith('/login') || !this.appState.getUsername()) return;
+    this.paysService.chargerReferentiel().subscribe();
   }
 
   private logPageView(url: string): void {

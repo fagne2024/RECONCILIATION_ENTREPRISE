@@ -1,10 +1,11 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpContext, HttpHeaders } from '@angular/common/http';
 import { Observable, forkJoin, of } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
+import { catchError, map, shareReplay, tap } from 'rxjs/operators';
 import { Pays, ProfilPays } from '../models/pays.model';
 import { SILENCE_PERMISSION_DENIED } from '../interceptors/auth.interceptor';
 import { countryIsoCode, countryNameFromCode, countryNameKey } from '../utils/country-codes.util';
+import { definirPaysReferentiel, paysReferentiel, PaysReferentielEntree, versionPaysReferentiel } from '../utils/pays-referentiel.util';
 
 /** Pays toujours proposés avant un traitement (code → nom). */
 export const PAYS_TRAITEMENT_PAR_DEFAUT: ReadonlyArray<{ code: string; nom: string }> = [
@@ -34,9 +35,9 @@ export interface PaysTraitement {
 }
 
 /**
- * Liste des pays du traitement : pays par défaut (dans l'ordre ci-dessus), puis les pays
- * apparus dans les rapports de réconciliation enregistrés (triés). Le nom vient de la table
- * des pays quand il est connu, sinon le code seul.
+ * Liste des pays du traitement : pays par défaut (dans l'ordre ci-dessus), puis les pays du
+ * référentiel (Configuration › Pays) et ceux apparus dans les rapports de réconciliation
+ * enregistrés (triés). Le nom vient du référentiel quand il est connu, sinon le code seul.
  */
 export function buildPaysTraitement(
   rapports: string[] | null | undefined,
@@ -66,16 +67,30 @@ export function buildPaysTraitement(
     if (out.has(upper) || noms.has(upper) || PAYS_TRAITEMENT_ALIAS_NOMS[upper]) return upper;
     return codeParNom.get(countryNameKey(brut)) || countryIsoCode(brut) || upper;
   };
-  const supplementaires = [...new Set((rapports || [])
-    .map(c => String(c ?? '').trim())
-    .filter(Boolean)
-    .map(versCode)
-    .filter(c => /^[A-Z0-9]{2,10}$/.test(c) && c !== 'GNL' && !out.has(c)))]
+  const supplementaires = [...new Set([
+    ...(rapports || []).map(c => String(c ?? '').trim()).filter(Boolean).map(versCode),
+    // Pays ajoutés dans Configuration › Pays : proposés même sans rapport enregistré.
+    ...noms.keys()
+  ].filter(c => /^[A-Z0-9_-]{2,10}$/.test(c) && c !== 'GNL' && !out.has(c)))]
     .sort();
   for (const code of supplementaires) {
     out.set(code, { code, nom: PAYS_TRAITEMENT_ALIAS_NOMS[code] || noms.get(code) || countryNameFromCode(code) || '' });
   }
   return [...out.values()];
+}
+
+let cachePaysTraitement: { version: number; liste: PaysTraitement[] } | null = null;
+
+/**
+ * Pays par défaut + pays du référentiel chargé (sans les pays des rapports). Même tableau tant
+ * que le référentiel ne change pas (listes déroulantes Angular).
+ */
+export function paysTraitementDuReferentiel(): PaysTraitement[] {
+  const v = versionPaysReferentiel();
+  if (!cachePaysTraitement || cachePaysTraitement.version !== v) {
+    cachePaysTraitement = { version: v, liste: buildPaysTraitement(null, paysReferentiel() as Pays[]) };
+  }
+  return cachePaysTraitement.liste;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -99,10 +114,38 @@ export class PaysService {
       map(r => r?.countries || []),
       catchError(() => of([] as string[]))
     );
-    const referentiel$ = this.http.get<Pays[]>(this.apiUrl, { context }).pipe(catchError(() => of([] as Pays[])));
-    return forkJoin([rapports$, referentiel$]).pipe(
-      map(([rapports, referentiel]) => buildPaysTraitement(rapports, referentiel))
+    return forkJoin([rapports$, this.chargerReferentiel()]).pipe(
+      map(([rapports, referentiel]) => buildPaysTraitement(rapports, referentiel as Pays[]))
     );
+  }
+
+  private referentiel$: Observable<PaysReferentielEntree[]> | null = null;
+  private referentielChargeLe = 0;
+  private static readonly REFERENTIEL_TTL_MS = 5 * 60 * 1000;
+
+  /**
+   * Référentiel des pays de l'entreprise (code, nom, décalage GMT), lisible par tout utilisateur
+   * connecté. Mis en cache 5 minutes et recopié dans pays-referentiel.util pour les listes de pays
+   * des écrans. `force` : rechargement immédiat (après une modification dans Configuration › Pays).
+   * En cas d'erreur, la liste vide est renvoyée : les listes intégrées restent proposées.
+   */
+  chargerReferentiel(force = false): Observable<PaysReferentielEntree[]> {
+    const perime = Date.now() - this.referentielChargeLe > PaysService.REFERENTIEL_TTL_MS;
+    if (!this.referentiel$ || force || perime) {
+      this.referentielChargeLe = Date.now();
+      const context = new HttpContext().set(SILENCE_PERMISSION_DENIED, true);
+      this.referentiel$ = this.http.get<PaysReferentielEntree[]>(`${this.apiUrl}/referentiel`, { context }).pipe(
+        map(liste => liste || []),
+        tap(liste => definirPaysReferentiel(liste)),
+        catchError(() => {
+          // Échec : nouvel essai au prochain appel.
+          this.referentielChargeLe = 0;
+          return of([] as PaysReferentielEntree[]);
+        }),
+        shareReplay(1)
+      );
+    }
+    return this.referentiel$;
   }
 
   // CRUD Pays

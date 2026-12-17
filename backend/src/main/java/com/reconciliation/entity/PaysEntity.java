@@ -31,6 +31,10 @@ public class PaysEntity {
     
     @Column(name = "nom", nullable = false, length = 100)
     private String nom;
+
+    /** Décalage GMT du pays (heure normale), facultatif : liste « Décalage horaire » (V65). */
+    @Column(name = "utc_offset", precision = 4, scale = 2)
+    private java.math.BigDecimal utcOffset;
     
     @OneToMany(mappedBy = "pays", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonIgnore
@@ -69,6 +73,14 @@ public class PaysEntity {
         this.nom = nom;
     }
     
+    public java.math.BigDecimal getUtcOffset() {
+        return utcOffset;
+    }
+
+    public void setUtcOffset(java.math.BigDecimal utcOffset) {
+        this.utcOffset = utcOffset;
+    }
+
     public List<ProfilPaysEntity> getProfilPays() {
         return profilPays;
     }

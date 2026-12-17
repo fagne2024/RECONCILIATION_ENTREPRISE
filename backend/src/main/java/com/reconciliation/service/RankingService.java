@@ -14,6 +14,9 @@ import java.util.stream.Collectors;
 
 @Service
 public class RankingService {
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private PaysReferentielService paysReferentielService;
     
     @Autowired
     private com.reconciliation.service.OperationService operationService;
@@ -500,6 +503,12 @@ public class RankingService {
             }
         }
         
+        // Pays ajouté dans Configuration › Pays : nom reconnu par le référentiel de l'entreprise.
+        String depuisReferentiel = paysReferentielService.codePourNom(trimmed).orElse(null);
+        if (depuisReferentiel != null) {
+            return depuisReferentiel;
+        }
+
         // Fallback : retourner les deux premières lettres si disponibles
         if (lettersOnly.length() >= 2) {
             return lettersOnly.substring(0, 2);

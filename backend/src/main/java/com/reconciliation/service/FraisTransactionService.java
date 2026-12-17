@@ -19,6 +19,9 @@ import java.util.stream.Collectors;
 
 @Service
 public class FraisTransactionService {
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.reconciliation.service.PaysReferentielService paysReferentielService;
     
     @Autowired
     private FraisTransactionRepository fraisTransactionRepository;
@@ -263,6 +266,12 @@ public class FraisTransactionService {
             return "TG";
         }
         
+        // Pays ajouté dans Configuration › Pays : nom reconnu par le référentiel de l'entreprise.
+        String depuisReferentiel = paysReferentielService.codePourNom(countryName).orElse(null);
+        if (depuisReferentiel != null) {
+            return depuisReferentiel;
+        }
+
         // Si c'est déjà un code à 2 lettres, le retourner tel quel
         if (normalizedName.length() == 2) {
             return normalizedName;

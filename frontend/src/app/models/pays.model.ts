@@ -2,6 +2,8 @@ export interface Pays {
   id?: number;
   code: string;
   nom: string;
+  /** Décalage GMT (heure normale), facultatif (Configuration › Pays). */
+  utcOffset?: number | null;
 }
 
 export interface ProfilPays {

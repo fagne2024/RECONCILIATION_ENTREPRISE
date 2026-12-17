@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { SharedUiModule } from '../../shared/shared-ui.module';
 import { CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
 import { FormBuilder, FormGroup, Validators, FormArray, FormControl } from '@angular/forms';
-import { PAYS_TRAITEMENT_PAR_DEFAUT } from '../../services/pays.service';
+import { paysTraitementDuReferentiel } from '../../services/pays.service';
 import { AutoProcessingService, AutoProcessingModel, DEFAULT_PRE_PROCESSING_SECTION_ORDER, ENV_COLUMN_NAME, ENV_COLUMN_OPTIONS, EnvColumnOption, ModelColumnMathRule, COLUMN_MATH_OPERATIONS, isColumnMathConstantB, ModelFormatAction, ModelFormatActionType, ModelFormatColumnSettings, ModelPreProcessingConfig, ModelPreProcessingSectionId, ModelRowFilter, ModelColumnValueMapping, ModelColumnConcatRule, ModelColumnRenameRule, ModelCrossDedupRule, resolvePreProcessingSectionOrder, ModelEnvColumnConfig, ModelPaysColumnConfig, PAYS_COLUMN_NAME, ModelExportColumnFilterConfig, PartnerConditionalKeyRule, PartnerConditionalKeysConfig, BoConditionalKeysConfig, BoModelReconciliationConfig, ModelRowFilterConditionOperator, ModelRowFilterValueCondition, TrxboOppartConfig, TrxboRegularisationRule, TrxboRegularisationComponent, TrxboAggregationType } from '../../services/auto-processing.service';
 import { FileWatcherService } from '../../services/file-watcher.service';
 import { AppStateService } from '../../services/app-state.service';
@@ -11,7 +11,7 @@ import { ModelManagementService } from '../../services/model-management.service'
 import { PopupService } from '../../services/popup.service';
 import { ConfigurationCalculService } from '../../services/configuration-calcul.service';
 import { ModelPreProcessingService } from '../../services/model-preprocessing.service';
-import { resolveTimezoneShiftHours, TIMEZONE_COUNTRY_FROM_COLUMN, TIMEZONE_SHIFT_COUNTRIES } from '../../utils/timezone-shift.util';
+import { getTimezoneShiftCountries, resolveTimezoneShiftHours, TIMEZONE_COUNTRY_FROM_COLUMN } from '../../utils/timezone-shift.util';
 import { TranslateModule } from '@ngx-translate/core';
 import { ModelConditionsEditorComponent } from '../model-conditions-editor/model-conditions-editor.component';
 import { cloneModelConditions, ModelCondition } from '../../utils/model-conditions.util';
@@ -266,7 +266,10 @@ export class AutoProcessingModelsComponent implements OnInit {
   readonly paysColumnName = PAYS_COLUMN_NAME;
   readonly envColumnOptions = ENV_COLUMN_OPTIONS;
   /** Pays proposés pour la condition pays de « Renommer des valeurs ». */
-  readonly paysConditionOptions = PAYS_TRAITEMENT_PAR_DEFAUT;
+  /** Pays par défaut + pays ajoutés dans Configuration › Pays. */
+  get paysConditionOptions() {
+    return paysTraitementDuReferentiel();
+  }
   modelRowFilters: ModelRowFilter[] = [];
   modelFormatActions: ModelFormatAction[] = [];
   modelColumnConcatRules: ModelColumnConcatRule[] = [];
@@ -334,7 +337,10 @@ export class AutoProcessingModelsComponent implements OnInit {
     { type: 'swapHeaders', labelKey: 'APM.actionSwapHeaders' }
   ];
   /** Pays proposés pour l'action « Décalage horaire ». */
-  readonly timezoneCountries = TIMEZONE_SHIFT_COUNTRIES;
+  /** Pays du décalage horaire : liste intégrée + pays du référentiel ayant un décalage GMT. */
+  get timezoneCountries() {
+    return getTimezoneShiftCountries();
+  }
 
   /** Décalage (en heures) résultant de réglages timezoneShift, pour l'aperçu. */
   getTimezoneShiftLabel(settings: ModelFormatColumnSettings | ModelFormatAction): string {

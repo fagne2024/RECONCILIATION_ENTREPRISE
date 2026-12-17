@@ -17,6 +17,9 @@ import java.util.stream.Collectors;
 @Service
 public class RedevanceService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private PaysReferentielService paysReferentielService;
+
     @Autowired
     private AgencySummaryRepository agencySummaryRepository;
 
@@ -236,7 +239,11 @@ public class RedevanceService {
         if (pays != null && !pays.isEmpty()) {
             for (String p : pays) {
                 if (p == null || p.trim().isEmpty()) continue;
-                String code = p.length() <= 3 ? p.toUpperCase() : COUNTRY_NAME_TO_CODE.getOrDefault(p.toUpperCase().trim(), p.toUpperCase());
+                String code = p.length() <= 3 ? p.toUpperCase() : COUNTRY_NAME_TO_CODE.get(p.toUpperCase().trim());
+                if (code == null) {
+                    // Pays ajouté dans Configuration › Pays : nom reconnu par le référentiel.
+                    code = paysReferentielService.codePourNom(p).orElse(p.toUpperCase());
+                }
                 codes.add(code);
             }
         } else if (allowedCountries != null && !allowedCountries.isEmpty()) {
@@ -252,7 +259,14 @@ public class RedevanceService {
         for (String code : codes) {
             List<String> n = COUNTRY_CODE_TO_NAMES.get(code);
             if (n != null) names.addAll(n);
-            else names.add(code);
+            else {
+                names.add(code);
+                // agency_summary stocke les noms : nom du référentiel pour un pays ajouté en configuration.
+                paysReferentielService.nomPourCode(code).ifPresent(nom -> {
+                    names.add(nom);
+                    names.add(nom.toUpperCase(java.util.Locale.ROOT));
+                });
+            }
         }
         return names;
     }

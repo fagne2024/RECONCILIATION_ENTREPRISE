@@ -1,0 +1,115 @@
+<div class="config-pays-page">
+  <header class="top">
+    <div class="top-text">
+      <h1>{{ 'CFG.pays.title' | translate }}</h1>
+      <p>{{ 'CFG.pays.subtitle' | translate }}</p>
+    </div>
+    <div class="top-acts">
+      <button type="button" class="icon-btn" (click)="close()" [attr.aria-label]="'CFG.pays.close' | translate"
+              [title]="'CFG.pays.close' | translate">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ajout -->
+  <section class="card">
+    <div class="card-head">
+      <span class="ico"><i class="fas fa-plus"></i></span>
+      <div>
+        <h2>{{ 'CFG.pays.addTitle' | translate }}</h2>
+        <p>{{ 'CFG.pays.addHint' | translate }}</p>
+      </div>
+    </div>
+    <form class="add-form" (ngSubmit)="ajouter()">
+      <label class="field">
+        <span>{{ 'CFG.pays.code' | translate }} *</span>
+        <input class="ds-input" name="code" maxlength="10" autocomplete="off" placeholder="CD"
+               [ngModel]="nouveau.code" (ngModelChange)="onCodeNouveau($event)" [disabled]="saving">
+      </label>
+      <label class="field grow">
+        <span>{{ 'CFG.pays.nom' | translate }} *</span>
+        <input class="ds-input" name="nom" maxlength="100" autocomplete="off" placeholder="RD Congo"
+               [(ngModel)]="nouveau.nom" [disabled]="saving">
+      </label>
+      <label class="field">
+        <span>{{ 'CFG.pays.gmt' | translate }}</span>
+        <input class="ds-input" name="gmt" maxlength="6" autocomplete="off" placeholder="1"
+               [(ngModel)]="nouveau.gmt" [disabled]="saving">
+      </label>
+      <button type="submit" class="btn p" [disabled]="saving || !nouveau.code.trim() || !nouveau.nom.trim()">
+        <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-plus'"></i>
+        {{ 'CFG.pays.add' | translate }}
+      </button>
+    </form>
+    <small class="hint">{{ 'CFG.pays.gmtHint' | translate }}</small>
+  </section>
+
+  <!-- Liste -->
+  <section class="card">
+    <div class="card-head">
+      <span class="ico"><i class="fas fa-flag"></i></span>
+      <div class="grow">
+        <h2>{{ 'CFG.pays.listTitle' | translate: { count: pays.length } }}</h2>
+        <p>{{ 'CFG.pays.listHint' | translate }}</p>
+      </div>
+      <input class="ds-input search" type="search" [(ngModel)]="recherche"
+             [placeholder]="'CFG.pays.search' | translate" [attr.aria-label]="'CFG.pays.search' | translate">
+    </div>
+
+    <div class="loading" *ngIf="loading">
+      <i class="fas fa-spinner fa-spin"></i> {{ 'CFG.pays.loading' | translate }}
+    </div>
+
+    <table class="pays-table" *ngIf="!loading">
+      <thead>
+        <tr>
+          <th>{{ 'CFG.pays.code' | translate }}</th>
+          <th>{{ 'CFG.pays.nom' | translate }}</th>
+          <th>{{ 'CFG.pays.gmt' | translate }}</th>
+          <th class="acts"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let p of paysFiltres; trackBy: trackByCode">
+          <ng-container *ngIf="enEdition !== p; else ligneEdition">
+            <td class="code">{{ p.code }}</td>
+            <td>{{ p.nom }}</td>
+            <td>{{ gmtLibelle(p.utcOffset) }}</td>
+            <td class="acts">
+              <button type="button" class="icon-btn" (click)="modifier(p)" [disabled]="saving || !!enEdition"
+                      [title]="'CFG.pays.edit' | translate" [attr.aria-label]="'CFG.pays.edit' | translate">
+                <i class="fas fa-pen"></i>
+              </button>
+              <button type="button" class="icon-btn danger" (click)="supprimer(p)" [disabled]="saving || !!enEdition || p.code === 'GNL'"
+                      [title]="'CFG.pays.delete' | translate" [attr.aria-label]="'CFG.pays.delete' | translate">
+                <i class="fas fa-trash-alt"></i>
+              </button>
+            </td>
+          </ng-container>
+          <ng-template #ligneEdition>
+            <td><input class="ds-input" maxlength="10" [(ngModel)]="edition.code" [disabled]="saving || p.code === 'GNL'"
+                       [attr.aria-label]="'CFG.pays.code' | translate"></td>
+            <td><input class="ds-input" maxlength="100" [(ngModel)]="edition.nom" [disabled]="saving"
+                       [attr.aria-label]="'CFG.pays.nom' | translate"></td>
+            <td><input class="ds-input gmt" maxlength="6" [(ngModel)]="edition.gmt" [disabled]="saving"
+                       [attr.aria-label]="'CFG.pays.gmt' | translate"></td>
+            <td class="acts">
+              <button type="button" class="icon-btn" (click)="enregistrer()" [disabled]="saving"
+                      [title]="'CFG.pays.save' | translate" [attr.aria-label]="'CFG.pays.save' | translate">
+                <i class="fas fa-check"></i>
+              </button>
+              <button type="button" class="icon-btn" (click)="annulerEdition()" [disabled]="saving"
+                      [title]="'CFG.pays.cancel' | translate" [attr.aria-label]="'CFG.pays.cancel' | translate">
+                <i class="fas fa-undo"></i>
+              </button>
+            </td>
+          </ng-template>
+        </tr>
+        <tr *ngIf="!paysFiltres.length">
+          <td colspan="4" class="empty">{{ 'CFG.pays.empty' | translate }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>

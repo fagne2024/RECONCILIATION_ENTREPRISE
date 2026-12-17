@@ -1,3 +1,4 @@
+import { paysReferentiel, versionPaysReferentiel } from '../../utils/pays-referentiel.util';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { AppStateService } from '../../services/app-state.service';
 import { Component, OnInit, ViewChild, inject } from '@angular/core';
@@ -553,8 +554,8 @@ export class BanqueComponent implements OnInit {
   // Édition en ligne
   editingOperation: OperationBancaireDisplay | null = null;
 
-  // Mapping codes pays -> noms pays
-  private paysCodeToName: Record<string, string> = {
+  // Mapping codes pays -> noms pays (complété par Configuration › Pays)
+  private static readonly PAYS_CODE_TO_NAME_BASE: Readonly<Record<string, string>> = {
     'CI': "Côte d'Ivoire",
     'CITCH': "Côte d'Ivoire",
     'SN': 'Sénégal',
@@ -564,6 +565,20 @@ export class BanqueComponent implements OnInit {
     'TG': 'Togo',
     'CM': 'Cameroun'
   };
+  private paysCodeToNameCache: { version: number; map: Record<string, string> } | null = null;
+
+  /** Codes pays → noms : liste intégrée + pays du référentiel de l'entreprise. */
+  private get paysCodeToName(): Record<string, string> {
+    const v = versionPaysReferentiel();
+    if (!this.paysCodeToNameCache || this.paysCodeToNameCache.version !== v) {
+      const map: Record<string, string> = { ...BanqueComponent.PAYS_CODE_TO_NAME_BASE };
+      for (const p of paysReferentiel()) {
+        if (!map[p.code]) map[p.code] = p.nom;
+      }
+      this.paysCodeToNameCache = { version: v, map };
+    }
+    return this.paysCodeToNameCache.map;
+  }
 
   getPaysDisplay(op: OperationBancaireDisplay): string {
     const raw = (op.pays || op.codePays || '').trim();
@@ -5950,7 +5965,8 @@ export class BanqueComponent implements OnInit {
               const code = (o as any).codePays ? String((o as any).codePays).toUpperCase().trim() : '';
               return code || '';
             });
-            this.paysList = normalizeCountryFilterOptions(rawPays);
+            // Pays des opérations + pays du référentiel (Configuration › Pays), même sans opération.
+            this.paysList = normalizeCountryFilterOptions([...rawPays, ...paysReferentiel().map(p => p.code)]);
             this.reconPaysOptions = [...this.paysList];
             if (this.reconPays && !this.reconPaysOptions.some(p => countriesMatch(p, this.reconPays))) {
               const mapped = countryDisplayLabel(this.reconPays);

@@ -33,6 +33,9 @@ public class PaysService {
 
     @Autowired
     private com.reconciliation.repository.UserPaysRepository userPaysRepository;
+
+    @Autowired
+    private PaysReferentielService paysReferentielService;
     
     // CRUD pour Pays
     public List<PaysEntity> getAllPays() {
@@ -47,30 +50,75 @@ public class PaysService {
         if (pays == null) {
             throw new IllegalArgumentException("Le pays est requis.");
         }
-        String code = pays.getCode() == null ? "" : pays.getCode().trim().toUpperCase(Locale.ROOT);
-        String nom = pays.getNom() == null ? "" : pays.getNom().trim();
+        String code = normaliserCode(pays.getCode());
+        String nom = validerNom(pays.getNom());
+        if (paysRepository.findByCode(code).isPresent()) {
+            throw new DuplicateResourceException("Le pays " + code + " existe déjà.");
+        }
+        Long tenant = com.reconciliation.tenant.TenantContext.get();
+        if (tenant != null && paysRepository.countCodeInclusSupprimes(tenant, code) > 0) {
+            throw new DuplicateResourceException(
+                "Le pays " + code + " est dans la corbeille : restaurez-le depuis Paramètre › Corbeille.");
+        }
+        PaysEntity entity = new PaysEntity(code, nom);
+        entity.setUtcOffset(validerUtcOffset(pays.getUtcOffset()));
+        PaysEntity saved = paysRepository.save(entity);
+        paysReferentielService.invalider();
+        return saved;
+    }
+
+    public PaysEntity updatePays(Long id, PaysEntity pays) {
+        if (pays == null) {
+            throw new IllegalArgumentException("Le pays est requis.");
+        }
+        PaysEntity paysEntity = paysRepository.findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("Pays non trouvé avec l'ID : " + id));
+        String code = normaliserCode(pays.getCode());
+        if (!code.equals(paysEntity.getCode())) {
+            Long tenant = com.reconciliation.tenant.TenantContext.get();
+            if (paysRepository.findByCode(code).isPresent()
+                || (tenant != null && paysRepository.countCodeInclusSupprimes(tenant, code) > 0)) {
+                throw new DuplicateResourceException("Le pays " + code + " existe déjà.");
+            }
+        }
+        paysEntity.setCode(code);
+        paysEntity.setNom(validerNom(pays.getNom()));
+        paysEntity.setUtcOffset(validerUtcOffset(pays.getUtcOffset()));
+        PaysEntity saved = paysRepository.save(paysEntity);
+        paysReferentielService.invalider();
+        return saved;
+    }
+
+    private static String normaliserCode(String brut) {
+        String code = brut == null ? "" : brut.trim().toUpperCase(Locale.ROOT);
         if (!CODE_PATTERN.matcher(code).matches()) {
             throw new IllegalArgumentException(
                 "Code pays invalide : 2 à 10 caractères (lettres, chiffres, '_' ou '-').");
         }
+        return code;
+    }
+
+    private static String validerNom(String brut) {
+        String nom = brut == null ? "" : brut.trim();
         if (nom.isEmpty() || nom.length() > 100) {
             throw new IllegalArgumentException("Le nom du pays est requis (100 caractères maximum).");
         }
-        if (paysRepository.findByCode(code).isPresent()) {
-            throw new DuplicateResourceException("Le pays " + code + " existe déjà.");
-        }
-        return paysRepository.save(new PaysEntity(code, nom));
+        return nom;
     }
-    
-    public PaysEntity updatePays(Long id, PaysEntity pays) {
-        Optional<PaysEntity> existing = paysRepository.findById(id);
-        if (existing.isPresent()) {
-            PaysEntity paysEntity = existing.get();
-            paysEntity.setCode(pays.getCode());
-            paysEntity.setNom(pays.getNom());
-            return paysRepository.save(paysEntity);
+
+    /** Décalage GMT facultatif, de -12 à +14 heures, au quart d'heure près (ex. 5.75 pour le Népal). */
+    static java.math.BigDecimal validerUtcOffset(java.math.BigDecimal offset) {
+        if (offset == null) {
+            return null;
         }
-        throw new RuntimeException("Pays non trouvé avec l'ID: " + id);
+        if (offset.compareTo(java.math.BigDecimal.valueOf(-12)) < 0 || offset.compareTo(java.math.BigDecimal.valueOf(14)) > 0) {
+            throw new IllegalArgumentException("Décalage GMT invalide : entre -12 et +14 heures.");
+        }
+        java.math.BigDecimal quarts = offset.multiply(java.math.BigDecimal.valueOf(4));
+        if (quarts.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("Décalage GMT invalide : au quart d'heure près (ex. 1, 5.5, 5.75).");
+        }
+        return offset.setScale(2, java.math.RoundingMode.UNNECESSARY);
     }
     
     /**
@@ -83,6 +131,7 @@ public class PaysService {
     public void deletePays(Long id) {
         userPaysRepository.deleteByPaysId(id);
         paysRepository.deleteById(id);
+        paysReferentielService.invalider();
     }
     
     // Gestion des associations Profil-Pays

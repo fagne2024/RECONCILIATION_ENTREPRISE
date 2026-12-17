@@ -21,6 +21,9 @@ import java.util.stream.Collectors;
 
 @Service
 public class CompteService {
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private PaysReferentielService paysReferentielService;
     
     private static final Logger logger = LoggerFactory.getLogger(CompteService.class);
     private static final Map<String, String> COUNTRY_CODE_TO_NAME = Map.ofEntries(
@@ -511,6 +514,10 @@ public class CompteService {
             return normalizeCountryName(COUNTRY_CODE_TO_NAME.get("CI"));
         }
         String nameFromCode = COUNTRY_CODE_TO_NAME.get(upper);
+        if (nameFromCode == null) {
+            // Pays ajouté dans Configuration › Pays : nom du référentiel de l'entreprise.
+            nameFromCode = paysReferentielService.nomPourCode(upper).orElse(null);
+        }
         if (nameFromCode != null) {
             return normalizeCountryName(nameFromCode);
         }

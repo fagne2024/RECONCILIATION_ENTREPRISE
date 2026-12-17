@@ -79,7 +79,7 @@ import { DriveSaveFile } from '../drive-save-dialog/drive-save-dialog.component'
 import { HttpErrorResponse } from '@angular/common/http';
 import { ExcelConversionService } from '../../services/excel-conversion.service';
 import { ConfigurationCalculService } from '../../services/configuration-calcul.service';
-import { resolveTimezoneShiftHours, shiftDateTimeValue, TIMEZONE_SHIFT_COUNTRIES } from '../../utils/timezone-shift.util';
+import { getTimezoneShiftCountries, resolveTimezoneShiftHours, shiftDateTimeValue } from '../../utils/timezone-shift.util';
 
 export interface ProcessingPopupState {
   visible: boolean;
@@ -416,7 +416,10 @@ export class TraitementComponent implements OnInit, AfterViewInit, OnDestroy {
   };
 
   // --- DÉCALAGE HORAIRE (colonne date + heure) ---
-  readonly timezoneCountries = TIMEZONE_SHIFT_COUNTRIES;
+  /** Pays du décalage horaire : liste intégrée + pays du référentiel ayant un décalage GMT. */
+  get timezoneCountries() {
+    return getTimezoneShiftCountries();
+  }
   /** Code pays choisi, ou 'custom' pour saisir le décalage à la main. */
   timezoneCountry = '';
   /** false (défaut) : heure du Sénégal → heure du pays ; true : heure du pays → heure du Sénégal. */

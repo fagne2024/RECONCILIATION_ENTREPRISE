@@ -3725,7 +3725,8 @@
     "sharepointSync": "SharePoint sync",
     "bigquery": "BigQuery",
     "trash": "Recycle bin",
-    "envoisMails": "Automatic e-mails"
+    "envoisMails": "Automatic e-mails",
+    "pays": "Countries"
   },
   "OPL": {
     "1ligne": "= 1 row",
@@ -4740,7 +4741,8 @@
     "sopReconciliationTrx": "SOP Transaction Reconciliation",
     "guideUtilisation": "User guide",
     "redevanceLoterie": "Lottery fee",
-    "corbeille": "Recycle bin"
+    "corbeille": "Recycle bin",
+    "configurationPays": "Countries"
   },
   "TBL": {
     "account": "Account",
@@ -9454,6 +9456,35 @@
       "recipientsCount": "Recipients",
       "statusCol": "Status",
       "errUnknown": "Unexpected error."
+    },
+    "pays": {
+      "title": "Countries",
+      "subtitle": "The company's country list. A country added here is offered everywhere: processing, import, models (country condition, time shift), bank, reports.",
+      "close": "Close",
+      "addTitle": "Add a country",
+      "addHint": "Code (2 to 10 characters: letters, digits, _ or -), display name and, if needed, the time offset.",
+      "code": "Code",
+      "nom": "Name",
+      "gmt": "GMT offset",
+      "gmtHint": "Optional GMT offset, in hours (e.g. 1, -3, 5.5). When set, the country appears in the \"Time shift\" list of models and processing (reference time: Senegal, GMT+0).",
+      "add": "Add",
+      "listTitle": "Configured countries ({{count}})",
+      "listHint": "Deleting moves the country to the recycle bin (Settings › Recycle bin) and removes it from the users and profiles that had it.",
+      "search": "Search a country",
+      "loading": "Loading countries…",
+      "edit": "Edit",
+      "delete": "Delete",
+      "save": "Save",
+      "cancel": "Cancel",
+      "empty": "No country.",
+      "existe": "Country {{code}} already exists.",
+      "ajoute": "Country {{code}} has been added. It is offered on every screen (reload a page that is already open).",
+      "supprimerTitre": "Delete country",
+      "supprimerConfirm": "Delete country {{code}} — {{nom}}? It will go to the recycle bin and be removed from the users and profiles that had it.",
+      "codeInvalide": "Invalid country code: 2 to 10 characters (letters, digits, _ or -).",
+      "nomRequis": "The country name is required.",
+      "gmtInvalide": "Invalid GMT offset: a number of hours between -12 and +14, to the quarter hour (e.g. 1, -3, 5.5).",
+      "erreur": "The country operation failed."
     }
   },
   "MOD": {

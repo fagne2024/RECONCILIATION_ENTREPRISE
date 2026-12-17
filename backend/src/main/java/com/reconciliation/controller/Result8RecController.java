@@ -37,6 +37,9 @@ import java.util.stream.Collectors;
 @Slf4j
 public class Result8RecController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.reconciliation.service.PaysReferentielService paysReferentielService;
+
     /** Plafond de lignes acceptées sans filtre pays (la protection payload reste active). */
     private static final int MAX_ROWS_WITHOUT_COUNTRY = 5_000;
     private static final int HARD_MAX_ROWS = 8_000;
@@ -349,6 +352,12 @@ public class Result8RecController {
             return "TG";
         }
         
+        // Pays ajouté dans Configuration › Pays : nom reconnu par le référentiel de l'entreprise.
+        String depuisReferentiel = paysReferentielService.codePourNom(countryName).orElse(null);
+        if (depuisReferentiel != null) {
+            return depuisReferentiel;
+        }
+
         // Si c'est déjà un code (2 lettres), le retourner tel quel
         if (normalizedName.length() == 2) {
             return normalizedName;

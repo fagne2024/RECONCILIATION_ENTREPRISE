@@ -3725,7 +3725,8 @@
     "sharepointSync": "Synchronisation SharePoint",
     "bigquery": "BigQuery",
     "trash": "Corbeille",
-    "envoisMails": "Envois de mails automatiques"
+    "envoisMails": "Envois de mails automatiques",
+    "pays": "Pays"
   },
   "OPL": {
     "1ligne": "= 1 ligne",
@@ -4740,7 +4741,8 @@
     "sopReconciliationTrx": "SOP Réconciliation TRX",
     "guideUtilisation": "Guide d'utilisation",
     "redevanceLoterie": "Redevance loterie",
-    "corbeille": "Corbeille"
+    "corbeille": "Corbeille",
+    "configurationPays": "Pays"
   },
   "TBL": {
     "account": "Compte",
@@ -9454,6 +9456,35 @@
       "recipientsCount": "Destinataires",
       "statusCol": "Statut",
       "errUnknown": "Erreur inattendue."
+    },
+    "pays": {
+      "title": "Pays",
+      "subtitle": "Référentiel des pays de l'entreprise. Un pays ajouté ici est proposé partout : traitement, import, modèles (condition pays, décalage horaire), banque, rapports.",
+      "close": "Fermer",
+      "addTitle": "Ajouter un pays",
+      "addHint": "Code (2 à 10 caractères : lettres, chiffres, _ ou -), nom affiché et, si besoin, décalage horaire.",
+      "code": "Code",
+      "nom": "Nom",
+      "gmt": "Décalage GMT",
+      "gmtHint": "Décalage GMT facultatif, en heures (ex. 1, -3, 5,5). Renseigné, le pays apparaît dans la liste « Décalage horaire » des modèles et du traitement (heure de référence : Sénégal, GMT+0).",
+      "add": "Ajouter",
+      "listTitle": "Pays configurés ({{count}})",
+      "listHint": "Une suppression place le pays dans la corbeille (Paramètre › Corbeille) et le retire des utilisateurs et profils qui l'avaient.",
+      "search": "Rechercher un pays",
+      "loading": "Chargement des pays…",
+      "edit": "Modifier",
+      "delete": "Supprimer",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "empty": "Aucun pays.",
+      "existe": "Le pays {{code}} existe déjà.",
+      "ajoute": "Le pays {{code}} est ajouté. Il est proposé dans tous les écrans (rechargez une page déjà ouverte).",
+      "supprimerTitre": "Supprimer le pays",
+      "supprimerConfirm": "Supprimer le pays {{code}} — {{nom}} ? Il ira dans la corbeille et sera retiré des utilisateurs et profils qui l'avaient.",
+      "codeInvalide": "Code pays invalide : 2 à 10 caractères (lettres, chiffres, _ ou -).",
+      "nomRequis": "Le nom du pays est requis.",
+      "gmtInvalide": "Décalage GMT invalide : un nombre d'heures entre -12 et +14, au quart d'heure près (ex. 1, -3, 5,5).",
+      "erreur": "L'opération sur le pays a échoué."
     }
   },
   "MOD": {

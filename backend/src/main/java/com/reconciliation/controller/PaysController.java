@@ -22,6 +22,9 @@ public class PaysController {
     
     @Autowired
     private PaysFilterService paysFilterService;
+
+    @Autowired
+    private com.reconciliation.service.PaysReferentielService paysReferentielService;
     
     // CRUD Pays
     @GetMapping
@@ -29,6 +32,24 @@ public class PaysController {
         return paysService.getAllPays();
     }
     
+    /**
+     * Référentiel des pays de l'entreprise (code, nom, décalage GMT), lisible par tout utilisateur
+     * connecté : il alimente les listes de pays des écrans (traitement, modèles, banque...).
+     */
+    @GetMapping("/referentiel")
+    public List<Map<String, Object>> getReferentiel() {
+        return paysReferentielService.lister().stream()
+            .map(p -> {
+                Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("code", p.getCode());
+                m.put("nom", p.getNom());
+                m.put("utcOffset", p.getUtcOffset());
+                return m;
+            })
+            .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("code"))))
+            .toList();
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<PaysEntity> getPaysById(@PathVariable Long id) {
         return paysService.getPaysById(id)
