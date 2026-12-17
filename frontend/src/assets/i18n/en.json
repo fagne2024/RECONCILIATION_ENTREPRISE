@@ -804,6 +804,7 @@
     "VoirTout": "View all",
     "VoirMoins": "View less",
     "VoirToutHint": "Show all operations and statements with their status (outstanding or match), no country or date required",
+    "ActualiserHint": "Reload the data and keep the filters",
     "OperationsBancaires": "Bank operations",
     "RelevesBancaires": "Bank statements",
     "StatutRapprochement": "Outstanding / Match",

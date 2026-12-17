@@ -2277,6 +2277,8 @@ export class BanqueComponent implements OnInit {
    * par défaut (tous les pays) dès que les opérations et les relevés sont chargés.
    */
   private refreshReconIfVisible() {
+    // Pendant « Actualiser », la réconciliation est relancée une seule fois, une fois toutes les données reçues.
+    if (this.actualisationEnCours) return;
     if (this.activeSection !== 'securite' || this.reconciling || this.reconVoirTout || this.reconBaseLists) return;
     if (!this.operations?.length || !this.releveAllRows?.length) return;
     this.reconcile(true);
@@ -4378,6 +4380,80 @@ export class BanqueComponent implements OnInit {
     }, 100);
   }
 
+  // ----- Bouton « Actualiser » (Opérations, Relevé, Suivi compense OP, Réconciliation banque) -----
+  /** Vrai pendant un rechargement lancé par le bouton « Actualiser » : désactive le bouton et fait tourner l'icône. */
+  actualisationEnCours = false;
+
+  /**
+   * Recharge les données de la section affichée depuis le serveur, sans toucher aux filtres saisis :
+   * les filtres sont réappliqués aux nouvelles lignes et la page courante est conservée quand elle existe encore.
+   */
+  actualiserSection() {
+    if (this.actualisationEnCours) return;
+    const fin = () => { this.actualisationEnCours = false; };
+    switch (this.activeSection) {
+      case 'operations':
+        // loadOperations réapplique les filtres et garde la page courante
+        this.actualisationEnCours = true;
+        this.loadOperations(fin);
+        break;
+      case 'rapports':
+        this.actualisationEnCours = true;
+        this.actualiserReleves(fin);
+        break;
+      case 'suivi-compense':
+        this.actualisationEnCours = true;
+        this.loadSuiviCompense(fin);
+        break;
+      case 'securite':
+        this.actualisationEnCours = true;
+        this.actualiserReconciliation(fin);
+        break;
+    }
+  }
+
+  /** Recharge tous les lots de relevés, puis restaure le lot choisi, les filtres et la page. */
+  private actualiserReleves(onLoaded: () => void) {
+    const lot = this.releveSelectedBatchId;
+    const page = this.relevePage;
+    // loadLatestReleveBatch filtre l'appel par lot : on charge tous les lots pour garder la liste de choix complète.
+    this.releveSelectedBatchId = 'ALL';
+    this.loadLatestReleveBatch(() => {
+      if (lot && this.releveBatchOptions.some(o => o.id === lot)) {
+        this.releveSelectedBatchId = lot;
+      }
+      this.releveRows = this.getFilteredRelevesByStatusAndBatch();
+      this.releveSetPage(page);
+      this.updatePagedReconciliationResults();
+      onLoaded();
+    });
+  }
+
+  /** Recharge opérations et relevés, puis relance la réconciliation avec le pays, la date et la vue choisis. */
+  private actualiserReconciliation(onLoaded: () => void) {
+    const vue = this.reconView;
+    const lot = this.releveSelectedBatchId;
+    let restants = 2;
+    const etapeTerminee = () => {
+      if (--restants > 0) return;
+      if (lot && this.releveBatchOptions.some(o => o.id === lot)) {
+        this.releveSelectedBatchId = lot;
+      }
+      this.releveRows = this.getFilteredRelevesByStatusAndBatch();
+      // Le drapeau doit être levé avant reconcile : il masque les réconciliations automatiques des chargeurs.
+      onLoaded();
+      if (this.operations?.length && this.releveRows?.length) {
+        this.reconcile(true);
+        // reconcile choisit une vue par défaut : on revient à celle que l'utilisateur regardait.
+        this.reconView = this.reconVoirTout ? 'all' : vue;
+      }
+      this.updatePagedReconciliationResults();
+    };
+    this.releveSelectedBatchId = 'ALL';
+    this.loadOperations(etapeTerminee);
+    this.loadLatestReleveBatch(etapeTerminee);
+  }
+
   // ----- Filtres Relevé Bancaire -----
   releveFilterNumeroCompte: string = '';
   releveFilterBanque: string = '';
@@ -5033,7 +5109,7 @@ export class BanqueComponent implements OnInit {
     this.loadSuiviCompense();
   }
 
-  loadSuiviCompense() {
+  loadSuiviCompense(onLoaded?: () => void) {
     this.suiviCompenseLoading = true;
     this.suiviCompenseService.list().subscribe({
       next: (rows) => {
@@ -5041,10 +5117,12 @@ export class BanqueComponent implements OnInit {
         this.suiviCompenseRows = [...(rows || [])].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
         this.suiviCompenseLoading = false;
         this.goToSuiviCompensePage(this.suiviCompensePage);
+        onLoaded?.();
       },
       error: () => {
         this.suiviCompenseLoading = false;
         this.popupService.showError(I18nService.t('TBL.msg.impossibleDeChargerLeSuiviCompense'));
+        onLoaded?.();
       }
     });
   }
@@ -5344,14 +5422,14 @@ export class BanqueComponent implements OnInit {
     return this.getFilteredRelevesByStatusAndBatch();
   }
 
-  loadLatestReleveBatch() {
+  loadLatestReleveBatch(onLoaded?: () => void) {
     // Charger depuis l’API en appliquant éventuellement le batchId sélectionné
     const filter: any = {};
     if (this.releveSelectedBatchId && this.releveSelectedBatchId !== 'ALL') filter.batchId = this.releveSelectedBatchId;
     this.releveService.list(filter, 'BANQUE').subscribe({
       next: (all) => {
         const rows = Array.isArray(all) ? all : [];
-        if (!rows.length) { this.releveRows = []; this.releveAllRows = []; this.totalReleveLignes = 0; this.releveBatchId = null; this.releveBatchOptions = []; this.releveSelectedBatchId = 'ALL'; return; }
+        if (!rows.length) { this.releveRows = []; this.releveAllRows = []; this.totalReleveLignes = 0; this.releveBatchId = null; this.releveBatchOptions = []; this.releveSelectedBatchId = 'ALL'; onLoaded?.(); return; }
         // Grouper par batchId
         const groups: Record<string, any[]> = {};
         rows.forEach((r: any) => {
@@ -5411,6 +5489,7 @@ export class BanqueComponent implements OnInit {
         this.updateTotalSuspensKO();
         this.synchroniserNiveauxRapprochement();
         this.refreshReconIfVisible();
+        onLoaded?.();
       },
       error: (err) => {
         // Afficher un message explicite en cas d'échec
@@ -5424,6 +5503,7 @@ export class BanqueComponent implements OnInit {
         this.totalReleveLignes = 0;
         this.releveBatchOptions = [];
         this.releveSelectedBatchId = 'ALL';
+        onLoaded?.();
       }
     });
   }
@@ -5862,7 +5942,6 @@ export class BanqueComponent implements OnInit {
               ...[...opsBancaires].sort(byIdDesc),
               ...[...opsGenerales].sort(byIdDesc)
             ];
-            this.filteredOperations = [...this.operations];
             
             const rawPays = (this.operations || []).map(o => {
               if (o.pays && String(o.pays).trim()) {
@@ -5888,7 +5967,7 @@ export class BanqueComponent implements OnInit {
                 this.filters.pays = match;
               }
             }
-            this.updatePagedOperations();
+            this.reappliquerFiltresOperations();
             this.updateTotalSuspensKO();
             this.synchroniserNiveauxRapprochement();
             this.refreshReconIfVisible();
@@ -5898,8 +5977,7 @@ export class BanqueComponent implements OnInit {
             // En cas d'erreur sur les opérations générales, utiliser seulement les opérations bancaires
             this.rafraichirAuditOuvert();
             this.operations = opsBancaires;
-            this.filteredOperations = [...this.operations];
-            this.updatePagedOperations();
+            this.reappliquerFiltresOperations();
             this.updateTotalSuspensKO();
             console.log('Opérations bancaires chargées (fallback):', this.operations.length);
             onLoaded?.();
@@ -5987,8 +6065,26 @@ export class BanqueComponent implements OnInit {
   }
 
   // Filtrage
+  /** Changement de filtre par l'utilisateur : nouveau résultat, retour en page 1. */
   applyFilters() {
-    this.filteredOperations = this.operations.filter(operation => {
+    this.filtrerOperations();
+    this.currentPage = 1;
+    this.updatePagedOperations();
+  }
+
+  /**
+   * Après un rechargement (import, modification, suppression, « Actualiser »…) : les filtres affichés
+   * restent appliqués et la page courante est conservée tant qu'elle existe encore.
+   */
+  private reappliquerFiltresOperations() {
+    this.filtrerOperations();
+    this.totalPages = Math.ceil(this.filteredOperations.length / this.pageSize);
+    this.currentPage = Math.min(Math.max(1, this.currentPage), Math.max(1, this.totalPages));
+    this.updatePagedOperations();
+  }
+
+  private filtrerOperations() {
+    this.filteredOperations = (this.operations || []).filter(operation => {
       const matchPays = !this.filters.pays || countriesMatch(operation.pays, this.filters.pays);
       const matchType = !this.filters.typeOperation || operation.typeOperation === this.filters.typeOperation;
       const matchEnv = this.matchEnvironnementFiltre(operation.environnement);
@@ -6007,9 +6103,6 @@ export class BanqueComponent implements OnInit {
 
       return matchPays && matchType && matchEnv && matchStatut && matchTraitement && matchDate && matchReconStatut && matchColonnes;
     });
-
-    this.currentPage = 1;
-    this.updatePagedOperations();
   }
 
   clearFilters() {

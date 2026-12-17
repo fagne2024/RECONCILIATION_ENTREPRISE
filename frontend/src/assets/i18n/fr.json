@@ -804,6 +804,7 @@
     "VoirTout": "Voir tout",
     "VoirMoins": "Voir moins",
     "VoirToutHint": "Afficher toutes les opérations et tous les relevés avec leur statut (suspens ou correspondance), sans pays ni date obligatoires",
+    "ActualiserHint": "Recharger les données en conservant les filtres",
     "OperationsBancaires": "Opérations bancaires",
     "RelevesBancaires": "Relevés bancaires",
     "StatutRapprochement": "Suspens / Correspondance",

@@ -152,6 +152,9 @@
       <div class="releve-header">
         <h2>{{ 'TBL.ui.suiviCompenseOp' | translate }}</h2>
         <div class="actions">
+          <button type="button" class="ds-btn ds-btn--secondary btn-outline" (click)="actualiserSection()" [disabled]="actualisationEnCours" title="{{ 'BQ.ActualiserHint' | translate }}">
+            <i class="fas fa-sync-alt" [class.spin]="actualisationEnCours"></i> {{ 'ACT.refresh' | translate }}
+          </button>
           <label class="file-btn">
             <input type="file" (change)="onSuiviCompenseFileSelected($event)" accept=".xlsx,.xls,.csv" />
             <i class="fas fa-file-upload"></i> {{ 'BQ.Choisirunfichier' | translate }}
@@ -306,6 +309,9 @@
       <div class="releve-header">
         <h2>{{ 'BQ.Relevébancaireimport' | translate }}</h2>
         <div class="actions">
+          <button type="button" class="ds-btn ds-btn--secondary btn-outline" (click)="actualiserSection()" [disabled]="actualisationEnCours" title="{{ 'BQ.ActualiserHint' | translate }}">
+            <i class="fas fa-sync-alt" [class.spin]="actualisationEnCours"></i> {{ 'ACT.refresh' | translate }}
+          </button>
           <label class="file-btn">
             <input type="file" (change)="onReleveFileSelected($event)" accept=".xlsx,.xls,.csv" />
             <i class="fas fa-file-upload"></i> {{ 'BQ.Choisirunfichier' | translate }}
@@ -581,6 +587,9 @@
         <button type="button" class="ds-btn ds-btn--primary btn-primary" (click)="reconVoirTout = false; reconcile()" [disabled]="reconciling">
           <i class="fas fa-link" [class.spin]="reconciling"></i>
           {{ 'BQ.Réconcilier' | translate }}
+        </button>
+        <button type="button" class="ds-btn ds-btn--secondary btn-outline" (click)="actualiserSection()" [disabled]="actualisationEnCours || reconciling" title="{{ 'BQ.ActualiserHint' | translate }}">
+          <i class="fas fa-sync-alt" [class.spin]="actualisationEnCours"></i> {{ 'ACT.refresh' | translate }}
         </button>
         <button type="button" class="ds-btn ds-btn--secondary btn-outline" (click)="toggleVoirTout()" [disabled]="reconciling" [class.active]="reconVoirTout"
                 title="{{ 'BQ.VoirToutHint' | translate }}">
@@ -1373,6 +1382,9 @@
       <div class="releve-header" style="margin-bottom: 12px;">
         <h3>{{ 'BQ.Gestiondesopérationsimportexportexcelcsv' | translate }}</h3>
         <div class="actions">
+          <button type="button" class="ds-btn ds-btn--secondary btn-outline" (click)="actualiserSection()" [disabled]="actualisationEnCours" title="{{ 'BQ.ActualiserHint' | translate }}">
+            <i class="fas fa-sync-alt" [class.spin]="actualisationEnCours"></i> {{ 'ACT.refresh' | translate }}
+          </button>
           <label class="file-btn">
             <input type="file" (change)="onOpbFileSelected($event)" accept=".xlsx,.xls,.csv" />
             <i class="fas fa-file-upload"></i> {{ 'BQ.Choisirunfichier' | translate }}
