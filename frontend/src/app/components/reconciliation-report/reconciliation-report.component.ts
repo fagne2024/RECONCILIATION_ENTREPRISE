@@ -81,6 +81,7 @@ import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
 import { TicketEmailService } from '../../services/ticket-email.service';
 import { GroupesMailingService } from '../../services/groupes-mailing.service';
 import { parseDay } from '../../utils/daily-summary.util';
+import { estLigneMultiagenceValideeParTicket } from '../../utils/ligne-multiagence-validee.util';
 
 /** Ligne renvoyée par GET /api/result8rec/{id}/audit-history */
 export interface Result8RecAuditEntry {
@@ -13369,6 +13370,12 @@ reportData: ReconciliationReportData[] = [];
         const clesConsommeesEnSouple = new Set<string>();
         for (const item of this.reportData) {
             if (!this.isPartnerOnlySpecialLine(item)) {
+                continue;
+            }
+            // Ligne validée OK avec un ticket : l'écart restant a été traité, elle reste affichée telle
+            // qu'enregistrée (sinon reconstruite en NOK depuis ecart_decalage_deduit puis masquée comme soldée).
+            if (estLigneMultiagenceValideeParTicket(item)) {
+                item.__savedCorrespondenceControlCleared = false;
                 continue;
             }
 
