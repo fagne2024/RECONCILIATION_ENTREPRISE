@@ -96,7 +96,7 @@ import {
     guessPhoneColumn,
     guessServiceColumn
 } from '../../utils/client-volume-check.util';
-import { formatGridCellAsString, isTransactionIdPreserveColumn, isMsisdnPreserveColumn } from '../../utils/text-cell.util';
+import { formatGridCellAsString, isTransactionIdPreserveColumn, isMsisdnPreserveColumn, unwrapExcelTextDateTime } from '../../utils/text-cell.util';
 import { GroupesMailingService } from '../../services/groupes-mailing.service';
 import { GroupesMailingPickerComponent } from '../../shared/ui/groupes-mailing-picker/groupes-mailing-picker.component';
 
@@ -6432,6 +6432,8 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     header: true,
                     delimiter: delimiter,
                     skipEmptyLines: true,
+                    // Date + heure exportée en ="…" (export CSV de Traitement) : relue comme date.
+                    transform: (value: string) => unwrapExcelTextDateTime(value),
                     transformHeader: (header: string) => {
                         // Normaliser les noms de colonnes pour assurer la cohérence avec les fichiers XLSX
                         return this.normalizeColumnName(header);

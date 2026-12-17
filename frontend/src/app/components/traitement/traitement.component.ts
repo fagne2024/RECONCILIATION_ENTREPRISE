@@ -3811,7 +3811,9 @@ End Sub`;
             // Désactivation du Web Worker pour éviter les erreurs d'export sur très gros fichiers
             useWebWorker: false,
             enableCompression: true,
-            headerLabels
+            headerLabels,
+            // Dates + heure en texte : Excel les afficherait « jj/mm/aaaa hh:mm », sans les secondes.
+            csvDatesEnTexte: true
           }
         );
         
@@ -3834,7 +3836,8 @@ End Sub`;
           exportColumns,
           finalFileName,
           'csv',
-          headerLabels
+          headerLabels,
+          true
         );
         
         this.isExporting = false;

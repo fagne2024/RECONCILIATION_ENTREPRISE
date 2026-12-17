@@ -324,6 +324,39 @@ export function excelCsvTextPreserveFormula(text: string): string {
   return `="${text}"`;
 }
 
+// Date + heure en texte : AAAA-MM-JJ HH:mm[:ss[.fff]] ou JJ/MM/AAAA HH:mm[:ss[.fff]] (séparateurs - / .).
+const DATE_TIME_TEXT_RE =
+  /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})[ T]+\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?$/;
+
+/** Valeur texte date + heure (ex. « 2026-12-17 00:00:11.0 », « 17/12/2026 00:00:11 »). */
+export function isDateTimeText(value: unknown): boolean {
+  return typeof value === 'string' && DATE_TIME_TEXT_RE.test(value.trim());
+}
+
+/**
+ * Cellule CSV date + heure écrite en formule texte Excel : à l'ouverture, Excel l'affiche telle
+ * quelle au lieu de la convertir en date au format « jj/mm/aaaa hh:mm » (secondes masquées,
+ * perdues si le fichier est réenregistré). Autre valeur : null.
+ */
+export function formatDateTimeCellForCsvExport(raw: unknown): string | null {
+  if (!isDateTimeText(raw)) {
+    return null;
+  }
+  return escapeCsvCellValue(excelCsvTextPreserveFormula(String(raw).trim()), true);
+}
+
+/**
+ * Retire l'enveloppe ="…" d'une date + heure exportée par formatDateTimeCellForCsvExport, pour
+ * qu'un CSV produit par l'application se relise avec sa date. Autre valeur : inchangée.
+ */
+export function unwrapExcelTextDateTime(value: string): string {
+  if (!value || value.charCodeAt(0) !== 61 /* = */) {
+    return value;
+  }
+  const inner = unwrapExcelTextFormula(value);
+  return inner !== value && isDateTimeText(inner) ? inner : value;
+}
+
 /** Formate une cellule pour export CSV (texte téléphone / MSISDN toujours entre guillemets). */
 export function formatCellForCsvExport(columnName: string | undefined, raw: unknown): string {
   if (raw === undefined || raw === null) {

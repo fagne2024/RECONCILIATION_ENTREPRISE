@@ -11,6 +11,7 @@ import {
   shouldExportCellAsText,
   finalizeTextPreserveColumnValue,
   formatCellForCsvExport,
+  formatDateTimeCellForCsvExport,
   exportTextCellValue
 } from '../utils/text-cell.util';
 
@@ -43,6 +44,11 @@ export interface ExportOptions {
    * sous le nom d'origine de la colonne : renommer `columns` à la place vidait la colonne.
    */
   headerLabels?: Record<string, string>;
+  /**
+   * CSV : dates + heure écrites en formule texte Excel (="2026-12-17 00:00:11.0") pour qu'Excel
+   * les affiche comme dans le fichier au lieu de « 17/12/2026 00:00 » (secondes masquées).
+   */
+  csvDatesEnTexte?: boolean;
 }
 
 export interface ExportWithCommentColorsOptions {
@@ -109,9 +115,15 @@ export class ExportOptimizationService {
     await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
   }
 
-  private formatCellForCsv(raw: unknown, columnName?: string): string {
+  private formatCellForCsv(raw: unknown, columnName?: string, datesEnTexte = false): string {
     if (raw === undefined || raw === null) {
       return '';
+    }
+    if (datesEnTexte) {
+      const dateTexte = formatDateTimeCellForCsvExport(raw);
+      if (dateTexte !== null) {
+        return dateTexte;
+      }
     }
 
     let val = formatCellForCsvExport(columnName, raw);
@@ -124,11 +136,11 @@ export class ExportOptimizationService {
     return val;
   }
 
-  private buildCsvLine(row: Record<string, unknown>, columns: string[]): string {
+  private buildCsvLine(row: Record<string, unknown>, columns: string[], datesEnTexte = false): string {
     const cells = new Array<string>(columns.length);
     for (let i = 0; i < columns.length; i++) {
       const col = columns[i];
-      cells[i] = this.formatCellForCsv(this.readRowCell(row, col), col);
+      cells[i] = this.formatCellForCsv(this.readRowCell(row, col), col, datesEnTexte);
     }
     return cells.join(';');
   }
@@ -173,7 +185,7 @@ export class ExportOptimizationService {
       const end = Math.min(start + chunkSize, totalRows);
       const lines = new Array<string>(end - start);
       for (let i = start; i < end; i++) {
-        lines[i - start] = this.buildCsvLine(rows[i], columns);
+        lines[i - start] = this.buildCsvLine(rows[i], columns, options.csvDatesEnTexte === true);
       }
       parts.push(encoder.encode(`${lines.join('\r\n')}\r\n`));
 
@@ -533,7 +545,8 @@ export class ExportOptimizationService {
     columns: string[], 
     fileName: string, 
     format: 'csv' | 'xlsx' | 'xls' = 'csv',
-    headerLabels?: Record<string, string>
+    headerLabels?: Record<string, string>,
+    csvDatesEnTexte = false
   ): void {
     const headers = columns.map(col => headerLabels?.[col] ?? col);
     if (format === 'csv') {
@@ -544,7 +557,7 @@ export class ExportOptimizationService {
             const raw = this.readRowCell(row, col);
             return raw === undefined || raw === null || raw === ''
               ? ''
-              : this.formatCellForCsv(raw, col);
+              : this.formatCellForCsv(raw, col, csvDatesEnTexte);
           }).join(';')
         )
       ].join('\r\n');

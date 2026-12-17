@@ -1,6 +1,7 @@
 import * as Papa from 'papaparse';
 import { fixGarbledCharacters } from './encoding-fixer';
 import { deduplicateHeaderNames } from './row-column.util';
+import { unwrapExcelTextDateTime } from './text-cell.util';
 import {
   countFilledCells,
   isMarkerRow,
@@ -228,6 +229,8 @@ function maybeFixCell(text: string): string {
     if (!text) {
         return '';
     }
+    // Date + heure exportée en ="…" (export CSV de Traitement) : relue comme date.
+    text = unwrapExcelTextDateTime(text);
     if (!/[\u0080-ÿ]|�|ï¿½|Ã.|Â./.test(text)) {
         return text;
     }
