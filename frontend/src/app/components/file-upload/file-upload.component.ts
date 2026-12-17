@@ -4942,7 +4942,9 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                     I18nService.t('FU.msg.telechargementLigneS', { p0: progress.current.toLocaleString('fr-FR'), p1: progress.total.toLocaleString('fr-FR') })
                 );
             },
-            yieldFn: () => this.yieldToMainThread(true)
+            yieldFn: () => this.yieldToMainThread(true),
+            // Dates + heure en ="…" : Excel les afficherait « jj/mm/aaaa hh:mm », sans les secondes.
+            csvDatesEnTexte: true
         };
 
         if (this.isExcelFile(lowerName)) {

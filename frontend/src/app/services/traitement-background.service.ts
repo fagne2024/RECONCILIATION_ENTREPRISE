@@ -135,7 +135,9 @@ export class TraitementBackgroundService {
               this._job$.next({ ...current });
             }
           },
-          yieldFn: () => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
+          yieldFn: () => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))),
+          // Dates + heure en ="…" : Excel les afficherait « jj/mm/aaaa hh:mm », sans les secondes.
+          csvDatesEnTexte: true
         };
 
         if (isExcel) {
