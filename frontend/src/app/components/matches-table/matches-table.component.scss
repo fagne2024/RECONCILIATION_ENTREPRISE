@@ -877,6 +877,7 @@ h2 {
       padding: 16px 12px;
       text-align: left;
       font-weight: 600;
+      color: #fff; // blanc : la règle globale .ds-table thead th (gris) était illisible sur le fond coloré
       white-space: nowrap;
       border-right: 1px solid rgba(255, 255, 255, 0.2);
       background: inherit;
