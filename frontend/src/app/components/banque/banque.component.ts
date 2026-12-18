@@ -37,6 +37,7 @@ import { GLPI_TICKET_FORM_URL } from '../../constants/glpi';
 import { RECONCILIATION_ENV_OPTIONS } from '../../constants/reconciliation-env-options';
 import { TicketEmailService } from '../../services/ticket-email.service';
 import { GroupesMailingService } from '../../services/groupes-mailing.service';
+import { trierParDateDesc } from './banque-tri-date.util';
 
 // Interface locale pour les opérations bancaires avec Date
 interface OperationBancaireDisplay extends Omit<OperationBancaire, 'dateOperation'> {
@@ -2569,7 +2570,8 @@ export class BanqueComponent implements OnInit {
       }))
     ];
     this.reconResultPairs = [...base.pairs, ...commentPairs].sort((a, b) => {
-      const d = this.reconResultDateOf(a).localeCompare(this.reconResultDateOf(b));
+      // Date la plus récente en premier, puis montant croissant
+      const d = this.reconResultDateOf(b).localeCompare(this.reconResultDateOf(a));
       return d !== 0 ? d : this.reconResultMontantOf(a) - this.reconResultMontantOf(b);
     });
   }
@@ -4556,7 +4558,7 @@ export class BanqueComponent implements OnInit {
     const filter = this.buildReleveFilterPayload();
     this.releveService.list(filter, 'BANQUE').subscribe({
       next: (rows) => {
-        const all = Array.isArray(rows) ? rows : [];
+        const all = trierParDateDesc(Array.isArray(rows) ? [...rows] : [], r => r.dateComptable || r.dateValeur);
         this.releveAllRows = all;
         // Reappliquer sélection de lot si ALL choisi, sinon conserver l’option en cours
         this.updateReleveBatchOptionsFromRows(all);
@@ -5128,8 +5130,8 @@ export class BanqueComponent implements OnInit {
     this.suiviCompenseLoading = true;
     this.suiviCompenseService.list().subscribe({
       next: (rows) => {
-        // Les lignes importées en dernier apparaissent en premier
-        this.suiviCompenseRows = [...(rows || [])].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+        // De la date la plus récente à la plus ancienne (à date égale, dernière importée en premier)
+        this.suiviCompenseRows = trierParDateDesc([...(rows || [])], r => r.dateOperation);
         this.suiviCompenseLoading = false;
         this.goToSuiviCompensePage(this.suiviCompensePage);
         onLoaded?.();
@@ -5493,8 +5495,8 @@ export class BanqueComponent implements OnInit {
           // Conserver le batchId pour filtrer
           ...( { batchId: bid } as any )
         } as ReleveBancaireRow & any )));
-        // Les lignes importées en dernier apparaissent en premier
-        this.releveAllRows.sort((a: any, b: any) => (b.id ?? 0) - (a.id ?? 0));
+        // De la date la plus récente à la plus ancienne (date comptable, à défaut date de valeur)
+        trierParDateDesc(this.releveAllRows, (r: any) => r.dateComptable || r.dateValeur);
         // Par défaut, afficher tous les lots
         this.releveSelectedBatchId = 'ALL';
         // Compat: releveRows = dernier lot (pour usages hérités au besoin)
@@ -5947,16 +5949,10 @@ export class BanqueComponent implements OnInit {
                 source: 'generale'
               }));
 
-            // Fusionner les deux sources
-            // Ordre de chargement inversé : les lignes importées en dernier apparaissent en premier
-            // (identifiant décroissant dans chaque table ; opérations bancaires importées d'abord,
-            // puis opérations générales créées via le formulaire).
-            const byIdDesc = (a: { id?: number }, b: { id?: number }) => (b.id ?? 0) - (a.id ?? 0);
+            // Fusionner les deux sources, de la date la plus récente à la plus ancienne
+            // (à date égale, dernière ligne importée en premier).
             this.rafraichirAuditOuvert();
-            this.operations = [
-              ...[...opsBancaires].sort(byIdDesc),
-              ...[...opsGenerales].sort(byIdDesc)
-            ];
+            this.operations = trierParDateDesc([...opsBancaires, ...opsGenerales], op => op.dateOperation);
             
             const rawPays = (this.operations || []).map(o => {
               if (o.pays && String(o.pays).trim()) {
@@ -5992,7 +5988,7 @@ export class BanqueComponent implements OnInit {
         } else {
             // En cas d'erreur sur les opérations générales, utiliser seulement les opérations bancaires
             this.rafraichirAuditOuvert();
-            this.operations = opsBancaires;
+            this.operations = trierParDateDesc([...opsBancaires], op => op.dateOperation);
             this.reappliquerFiltresOperations();
             this.updateTotalSuspensKO();
             console.log('Opérations bancaires chargées (fallback):', this.operations.length);
@@ -6776,9 +6772,9 @@ export class BanqueComponent implements OnInit {
       }
     });
 
-    // Trier pour lisibilité
+    // Trier pour lisibilité : date la plus récente en premier
     results.sort((a, b) => {
-      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
       if (a.banque !== b.banque) return a.banque.localeCompare(b.banque);
       if (a.montant !== b.montant) return a.montant - b.montant;
       return a.sensIndex.localeCompare(b.sensIndex);
@@ -6809,7 +6805,7 @@ export class BanqueComponent implements OnInit {
       const bRightDate = b.right?.dateValeur ? new Date(b.right.dateValeur as any).getTime() : (b.right?.dateComptable ? new Date(b.right.dateComptable as any).getTime() : 0);
       const aDate = a.left?.dateOperation ? new Date(a.left.dateOperation).getTime() : aRightDate;
       const bDate = b.left?.dateOperation ? new Date(b.left.dateOperation).getTime() : bRightDate;
-      if (aDate !== bDate) return aDate - bDate;
+      if (aDate !== bDate) return bDate - aDate; // date la plus récente en premier
       const aBanque = ((a.left ? this.getOperationBanque(a.left) : '') || a.right?.banque || '').toString();
       const bBanque = ((b.left ? this.getOperationBanque(b.left) : '') || b.right?.banque || '').toString();
       if (aBanque !== bBanque) return aBanque.localeCompare(bBanque);
@@ -6840,7 +6836,12 @@ export class BanqueComponent implements OnInit {
     });
 
     // Correspondances complètes (toutes colonnes)
-    const bothKeys = Array.from(allKeys).filter(k => opMap.has(k) && revMap.has(k));
+    // Date la plus récente en premier (date de l'opération) ; opérations et relevés restent alignés
+    const bothKeys = trierParDateDesc(
+      Array.from(allKeys).filter(k => opMap.has(k) && revMap.has(k)),
+      k => opMap.get(k)!.op.dateOperation,
+      () => 0
+    );
     this.matchedOperations = bothKeys.map(k => opMap.get(k)!.op);
     this.matchedReleves = bothKeys.map(k => revMap.get(k)!.row);
     // Lignes sans vis-à-vis commentées (hors SUSPENS_*) : remontées dans les correspondances
@@ -6891,7 +6892,7 @@ export class BanqueComponent implements OnInit {
       ...(this.reconGroups || []).filter(g => g.statut === 'COMPLET').map(g => g.op)
     ]);
     // Paires correspondantes pour affichage synthétique
-    this.matchedPairs = pairs.filter(p => bothKeys.includes(p.key)).map(p => ({ date: p.date, montant: p.montant, banque: p.banque, sensIndex: p.sensIndex }));
+    this.matchedPairs = trierParDateDesc(pairs.filter(p => bothKeys.includes(p.key)), p => p.date, () => 0).map(p => ({ date: p.date, montant: p.montant, banque: p.banque, sensIndex: p.sensIndex }));
     try {
       console.log('[RECON][DBG] matchedPairs length', this.matchedPairs.length);
     } catch {}
