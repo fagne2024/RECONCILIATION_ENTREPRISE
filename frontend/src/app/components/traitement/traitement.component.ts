@@ -139,6 +139,8 @@ export class TraitementComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly LOCAL_STORAGE_KEY = 'traitement_data';
   readonly LOCAL_STORAGE_COLUMN_ORDER_KEY = 'traitement_column_order';
   selectedFiles: File[] = [];
+  /** Sauvegarde périodique de l'état dans le localStorage, arrêtée à la destruction du composant. */
+  private sauvegardeEtatTimer?: ReturnType<typeof setInterval>;
   // Lignes stockées de façon compacte (voir traitement/row-collection.ts). Les setters acceptent
   // un tableau d'objets ou une collection ; les mutations passent par mutateEach / setAt.
   private _combinedRows = new RowCollection();
@@ -768,6 +770,11 @@ End Sub`;
 
   ngOnDestroy(): void {
     this.retirerPopupOverlay();
+    // Sans cet arrêt, l'instance quittée continuait d'écrire son état dans le localStorage.
+    if (this.sauvegardeEtatTimer) {
+      clearInterval(this.sauvegardeEtatTimer);
+      this.sauvegardeEtatTimer = undefined;
+    }
   }
 
   private updateProcessingPopup(patch: Partial<ProcessingPopupState>): void {
@@ -1075,6 +1082,13 @@ End Sub`;
     
     // Données du traitement précédent libérées avant tout nouveau traitement
     this.viderDonneesEnMemoire();
+
+    // Seuls de vrais fichiers sont traités : un élément d'une autre nature (ancienne sélection
+    // restaurée, etc.) faisait échouer l'envoi avec « parameter 2 is not of type 'Blob' ».
+    this.selectedFiles = this.selectedFiles.filter(f => f instanceof Blob);
+    if (!this.selectedFiles.length) {
+      return;
+    }
 
     if (this.traitementCoteServeur()) {
       await this.processFilesOnServer();
@@ -7231,6 +7245,8 @@ End Sub`;
     const saved = localStorage.getItem(this.LOCAL_STORAGE_KEY);
     if (saved) {
       const data = JSON.parse(saved);
+      // Anciennes sauvegardes : la sélection y figurait sous forme { name, size }, inutilisable.
+      delete data.selectedFiles;
       Object.assign(this, data);
       this.updateDisplayedRows();
     }
@@ -7251,8 +7267,9 @@ End Sub`;
     const save = () => {
       try {
         // Vérifier la taille des données avant de sauvegarder
+        // La sélection de fichiers n'est pas sauvegardée : un File ne se restaure pas, et un objet
+        // { name, size } restauré dans selectedFiles faisait échouer l'envoi (FormData.append).
         const dataToSave = {
-          selectedFiles: this.selectedFiles.map(f => ({ name: f.name, size: f.size })),
           columns: this.columns,
           dedupCols: this.dedupCols,
           formatOptions: this.formatOptions,
@@ -7315,7 +7332,7 @@ End Sub`;
     
     // Sauvegarder seulement pour les petits fichiers
     if (this.allRows.length < 10000) { // Seulement pour les fichiers < 10k lignes
-      setInterval(save, 5000); // Sauvegarde moins fréquente
+      this.sauvegardeEtatTimer = setInterval(save, 5000); // Sauvegarde moins fréquente
     }
   }
 
