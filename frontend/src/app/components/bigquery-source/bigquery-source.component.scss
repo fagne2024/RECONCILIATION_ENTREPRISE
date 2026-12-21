@@ -150,6 +150,29 @@
     }
   }
 
+  // Jour des opérations : J-1 = journée à réconcilier, J = vérifications.
+  .info b .jour {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+
+    &.a-reconcilier {
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+    }
+  }
+
+  .info b .jour-date {
+    margin-left: 4px;
+    font-weight: 400;
+    font-size: 11.5px;
+  }
+
   .acts {
     display: flex;
     flex-wrap: wrap;

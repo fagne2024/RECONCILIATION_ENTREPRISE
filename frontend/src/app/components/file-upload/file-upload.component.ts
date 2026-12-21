@@ -7,7 +7,8 @@ import { ReconciliationService } from '../../services/reconciliation.service';
 import { AutoProcessingService, AutoProcessingModel, ENV_COLUMN_NAME, ENV_COLUMN_OPTIONS, PAYS_COLUMN_NAME, EnvColumnOption, ProcessingResult, ColumnProcessingRule } from '../../services/auto-processing.service';
 import { PaysService, PAYS_TRAITEMENT_PAR_DEFAUT } from '../../services/pays.service';
 import { BoModelHint, PartnerConditionalKeysService } from '../../services/partner-conditional-keys.service';
-import { ModelPreProcessingService, createPreProcessingUsage } from '../../services/model-preprocessing.service';
+import { ModelPreProcessingService } from '../../services/model-preprocessing.service';
+import { colonnesAttenduesModele, collecterColonnesEntree, traiterLignesModele } from '../../traitement-modele/traitement-modele.pipeline';
 import { ExportOptimizationService } from '../../services/export-optimization.service';
 import { TraitementBackgroundService } from '../../services/traitement-background.service';
 import { OrangeMoneyUtilsService } from '../../services/orange-money-utils.service';
@@ -16,14 +17,7 @@ import {
   detectMerchantReportHeaderIndex,
   scoreMerchantReportHeaderRow,
   enrichRowWithCanonicalFrenchColumns,
-  buildFrenchAliasEntries,
-  applyFrenchAliasesToRow,
-  mergeBilingualColumnsInRows,
-  chooseBatchHeaderSet,
-  FrenchAliasEntry,
-  getCanonicalFrenchLabel,
-  resolveCanonicalColumnId,
-  findEquivalentHeader
+  chooseBatchHeaderSet
 } from '../../utils/bilingual-column.util';
 import { appliquerChoixColonnesSansEntete, ChoixColonneSansEntete, colonnesDuFichier, estColonneSansEntete, lettreColonne, nommerEntetesVides, trouverColonnesSansEntete } from '../../utils/colonnes-sans-entete.util';
 import { resolveColumnKeyInRow, deduplicateHeaderNames, alignRowsToHeaders, filterRealDataRows, keepSecondDuplicateColumns, looksLikeOrangeMoneyStatement, resolveFixedHeaderMapping, findDuplicateColumnGroups, applyDuplicateColumnChoice, uniqueHeaderNames, normalizeColumnKey, DuplicateColumnGroup } from '../../utils/row-column.util';
@@ -45,8 +39,6 @@ import { hasCommaSeparatedSearchFilter, matchesCommaSeparatedFilter } from '../.
 import {
     formatSpreadsheetCellValue,
     formatSpreadsheetDateValue,
-    formatOutputDateTime,
-    detectCompactDateTimeColumns,
     isCompactDateTimeValue,
     isDateColumnName,
     isExcelSerialDateValue
@@ -2061,20 +2053,9 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         model: AutoProcessingModel,
         columnRules: ColumnProcessingRule[] = []
     ): Promise<string[]> {
-        const templateColumns = await this.resolveModelTemplateColumns(model);
-        if (templateColumns.length >= 2) {
-            return templateColumns;
-        }
-
-        const inputColumns = this.collectAssistedTreatmentInputColumns(model, columnRules);
-        if (inputColumns.length >= 2) {
-            return inputColumns;
-        }
-
-        return this.modelPreProcessingService.getDefaultTemplateColumns(
-            model.templateFile,
-            model.filePattern
-        );
+        const defaults = this.modelPreProcessingService.getDefaultTemplateColumns(model.templateFile, model.filePattern);
+        const colonnesFichierModele = defaults.length ? [] : await this.resolveWatchFolderTemplateColumns(model);
+        return colonnesAttenduesModele(this.modelPreProcessingService, model, columnRules, colonnesFichierModele);
     }
 
     async loadTraitementOutputColumns(): Promise<void> {
@@ -2608,28 +2589,8 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             : await normalizeToModel(compiled.rows, files[0]?.name || '');
         const normalizationMessage = normalizationMessages.join('\n');
 
-        const inputColumns = this.collectAssistedTreatmentInputColumns(model, columnRules);
-        let workingRows = normalizedRows;
-        const needsEnrichment = this.needsAssistedColumnEnrichment(workingRows[0], inputColumns);
-
-        if (needsEnrichment) {
-            workingRows = await this.enrichAssistedRowsAsync(
-                workingRows,
-                inputColumns,
-                (done, total) => this.updateTraitementProgress(
-                    I18nService.t('FU.msg.colonnes', { p0: model.name, p1: done.toLocaleString('fr-FR'), p2: total.toLocaleString('fr-FR') })
-                )
-            );
-            console.error('[DIAG-TRAITEMENT] APRÈS ENRICHISSEMENT:', workingRows.length);
-        }
-
-        // Relance après saisie du service : il est écrit avant les paramètres du modèle.
-        if (options?.serviceSaisi) {
-            this.injecterServiceSaisi(workingRows, options.serviceSaisi, model, columnRules);
-        }
-
-        let preProcessingResultMessage = '';
-        let ignoredFiltersMessage = '';
+        // Chaîne commune à l'écran et au serveur (extractions BigQuery) : traitement-modele.pipeline.ts.
+        let serviceRelance: ServiceSaisi | null = null;
         const effectivePreProcessingConfig = this.buildEffectivePreProcessingConfig(model);
         console.error(
             '[DIAG-TRAITEMENT] ROW-FILTERS MODELE APPLIQUES:',
@@ -2641,89 +2602,6 @@ export class FileUploadComponent implements OnInit, OnDestroy {
                 }))
             )
         );
-        if (this.modelPreProcessingService.hasPreProcessing(effectivePreProcessingConfig)) {
-            const rowsBeforePreProcessing = workingRows.length;
-            const inputRowsBeforePreProcessing = workingRows;
-            const preProcessingUsage = createPreProcessingUsage();
-            workingRows = await this.modelPreProcessingService.applyPreProcessingAsync(
-                workingRows,
-                effectivePreProcessingConfig,
-                {
-                    batchSize: workingRows.length > 100000
-                        ? 10000
-                        : workingRows.length > 20000
-                            ? 5000
-                            : workingRows.length,
-                    onProgress: async (message, done, total) => {
-                        await this.updateTraitementProgress(
-                            `${model.name} — ${message} ${done.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')}...`,
-                            { skipYield: workingRows.length <= 20000 }
-                        );
-                    },
-                    yieldFn: workingRows.length <= 20000
-                        ? undefined
-                        : () => this.yieldToMainThread(true),
-                    usage: preProcessingUsage
-                }
-            );
-            workingRows = await this.stripKeyColumnWhitespaceAsync(workingRows);
-            preProcessingResultMessage = this.modelPreProcessingService.buildApplicationResult(
-                rowsBeforePreProcessing,
-                workingRows.length,
-                effectivePreProcessingConfig,
-                preProcessingUsage
-            );
-            ignoredFiltersMessage = this.modelPreProcessingService.describeIgnoredRowFilters(preProcessingUsage);
-
-            if (!workingRows.length) {
-                const reason = this.modelPreProcessingService.describeEmptyRowFilterResult(
-                    inputRowsBeforePreProcessing,
-                    effectivePreProcessingConfig
-                );
-                return {
-                    success: false,
-                    // Souvent une colonne de filtre non reliée : l'aperçu permet de la lier.
-                    noReadableData: true,
-                    warningMessage: [
-                        I18nService.t('FU.msg.aucuneLigneRestanteApresPreTraitement'),
-                        reason,
-                        ignoredFiltersMessage,
-                        I18nService.t('FU.preview.ouvertureAuto')
-                    ]
-                        .filter(Boolean)
-                        .join(' ')
-                };
-            }
-            console.error('[DIAG-TRAITEMENT] APRÈS PRÉ-TRAITEMENT:', workingRows.length);
-        }
-
-        await this.updateTraitementProgress(
-            I18nService.t('FU.msg.reglesSurLigneS', { p0: model.name, p1: workingRows.length.toLocaleString('fr-FR') }),
-            { skipYield: workingRows.length <= 20000 }
-        );
-
-        const processed = columnRules.length
-            ? await this.columnRulesProcessor.applyRulesAsync(
-                workingRows,
-                columnRules,
-                workingRows.length <= 20000
-                    ? undefined
-                    : async (done, total) => {
-                        await this.updateTraitementProgress(
-                            I18nService.t('FU.msg.regles', { p0: model.name, p1: done.toLocaleString('fr-FR'), p2: total.toLocaleString('fr-FR') }),
-                            { skipYield: true }
-                        );
-                    },
-                workingRows.length <= 20000 ? undefined : () => this.yieldToMainThread(true)
-            )
-            : workingRows;
-
-        if (!processed?.length) {
-            return { success: false, warningMessage: I18nService.t('FU.msg.aucunResultatApresApplicationDesRegles') };
-        }
-        console.error('[DIAG-TRAITEMENT] APRÈS RÈGLES:', processed.length);
-
-        const { rows: mergedRows } = mergeBilingualColumnsInRows(processed, expectedHeaderColumns);
 
         const useColumnFilter = !this.isTraitementMultiModelMode || this.selectedTraitementModelIds.size === 1;
         const exportColumns = useColumnFilter ? this.getSelectedTraitementExportColumns() : [];
@@ -2734,106 +2612,89 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             };
         }
 
-        // Seules les colonnes du modèle sont conservées : colonnes du vrai fichier modèle et
-        // colonnes produites par le modèle (renommages, concaténations, règles). Les autres
-        // colonnes du fichier chargé sont ignorées (fichier téléchargé et réconciliation).
-        let projectionColumns = exportColumns;
-        let ignoredColumnsMessage = '';
-        if (!projectionColumns.length) {
-            const templateColumns = await this.resolveWatchFolderTemplateColumns(model);
-            if (templateColumns.length) {
-                projectionColumns = this.modelPreProcessingService.buildAssistedExportColumnCatalog(
-                    model,
-                    columnRules,
-                    templateColumns
-                );
-                const ignored = listColumnsOutsideModel(Object.keys(mergedRows[0] ?? {}), projectionColumns);
-                if (ignored.length) {
-                    ignoredColumnsMessage = I18nService.t('FU.msg.colonnesHorsModeleIgnorees', { p0: ignored.length, p1: ignored.join(', ') });
-                    console.info(`[Colonnes du modèle] ${model.name} — ${ignoredColumnsMessage}`);
-                }
-            }
-        }
-
-        // Colonnes PAYS / ENV choisies avant le traitement (facultatives) : conservées même si le
-        // modèle ne les déclare pas, sauf si l'utilisateur les a décochées dans le filtre de colonnes.
-        if (projectionColumns.length) {
-            const choisies = [
-                effectivePreProcessingConfig?.paysColumn?.enabled ? PAYS_COLUMN_NAME : '',
-                effectivePreProcessingConfig?.envColumn?.enabled ? ENV_COLUMN_NAME : ''
-            ];
-            for (const col of choisies) {
-                if (col && !projectionColumns.includes(col) && this.traitementColumnKeepMap[col] !== false) {
-                    projectionColumns = [...projectionColumns, col];
-                }
-            }
-        }
-
-        let exportRows = mergedRows;
-        if (projectionColumns.length) {
-            exportRows = this.modelPreProcessingService.projectRowsToExportColumns(
-                mergedRows,
-                projectionColumns,
+        const resultat = await traiterLignesModele(
+            normalizedRows,
+            {
+                model,
+                allModels: this.traitementAllModels,
                 columnRules,
-                model
-            );
-        }
+                templateColumns: exportColumns.length ? [] : await this.resolveWatchFolderTemplateColumns(model),
+                expectedHeaderColumns,
+                preProcessingConfig: effectivePreProcessingConfig,
+                service: this.modelPreProcessingService
+            },
+            {
+                onProgress: (message, opts) => this.updateTraitementProgress(message, opts),
+                yieldFn: () => this.yieldToMainThread(true),
+                appliquerRegles: (rows, rules, onProgress, yieldFn) =>
+                    this.columnRulesProcessor.applyRulesAsync(rows, rules, onProgress, yieldFn),
+                // Relance après saisie du service : il est écrit avant les paramètres du modèle.
+                injecterService: options?.serviceSaisi
+                    ? rows => this.injecterServiceSaisi(rows, options.serviceSaisi!, model, columnRules)
+                    : undefined,
+                colonnesExport: exportColumns,
+                colonneDecochee: col => this.traitementColumnKeepMap[col] === false,
+                // Colonne service du modèle vide : l'utilisateur est prévenu et peut saisir le service.
+                // Le traitement est alors relancé avec ce service écrit dès la lecture, pour que toutes les
+                // configurations du modèle basées sur le service s'appliquent avant le fichier final.
+                apresProjection: async (rows, projectionColumns) => {
+                    if (options?.serviceSaisi) {
+                        const { colonne, valeur } = options.serviceSaisi;
+                        for (let i = 0; i < rows.length; i++) {
+                            const row = rows[i];
+                            if (row[colonne] !== undefined && !String(row[colonne] ?? '').trim()) {
+                                rows[i] = { ...row, [colonne]: valeur };
+                            }
+                        }
+                        return undefined;
+                    }
+                    serviceRelance = await this.proposerServicePourLignesVides(rows, projectionColumns, model);
+                    return serviceRelance ? 'relancer' : undefined;
+                },
+                dedoublonner: this.traitementDedupEnabled && this.traitementDedupColumns.length
+                    ? rows => this.modelPreProcessingService.deduplicateRowsByConfiguredColumns(
+                        rows,
+                        this.traitementDedupColumns,
+                        model,
+                        this.traitementAllModels
+                    )
+                    : undefined
+            }
+        );
 
-        // Colonne service du modèle vide : l'utilisateur est prévenu et peut saisir le service.
-        // Le traitement est alors relancé avec ce service écrit dès la lecture, pour que toutes les
-        // configurations du modèle basées sur le service s'appliquent avant le fichier final.
-        if (options?.serviceSaisi) {
-            const { colonne, valeur } = options.serviceSaisi;
-            exportRows = exportRows.map(row =>
-                row[colonne] !== undefined && !String(row[colonne] ?? '').trim() ? { ...row, [colonne]: valeur } : row
-            );
-        } else {
-            const saisi = await this.proposerServicePourLignesVides(exportRows, projectionColumns, model);
-            if (saisi) {
+        if (resultat.etat === 'echec') {
+            if (resultat.raison === 'relancer' && serviceRelance) {
+                const saisi: ServiceSaisi = serviceRelance;
                 await this.updateTraitementProgress(
                     I18nService.t('FU.msg.serviceSaisiRelance', { p0: saisi.valeur, p1: model.name })
                 );
                 return this.runAssistedFileTreatmentForModel(model, files, { ...options, serviceSaisi: saisi });
             }
-        }
-
-        // Montants en notation scientifique / à décimales nulles (« 1.0E7 », « 4000000.0 ») : réécrits
-        // en notation simple avant le téléchargement et les résultats, pour tous les modèles.
-        exportRows = this.modelPreProcessingService.normalizeAmountNotationColumns(exportRows);
-        // Montant, Montant CI / CO / brut, Débit, Crédit : « 1,500.00 » → « 1500 » pour tous les modèles.
-        exportRows = this.modelPreProcessingService.normalizeAmountColumns(exportRows);
-
-        // Modèle banque : les montants (colonnes texte) sont convertis en nombres avant le résultat.
-        if (model.bankModel) {
-            exportRows = this.modelPreProcessingService.normalizeBankAmountColumns(exportRows);
-        }
-
-        let { rows: finalExportRows, columns: finalExportColumns } =
-            this.modelPreProcessingService.dropEmptyColumnsFromRows(
-                exportRows,
-                projectionColumns.length ? projectionColumns : undefined
-            );
-
-        // Dates : toujours au format AAAA-MM-JJ HH:MM:SS dans le fichier produit (jamais « Tue Jan 06 2026 … GMT »).
-        this.normalizeJsDateValuesInRows(finalExportRows);
-
-        const dedupResult = this.traitementDedupEnabled && this.traitementDedupColumns.length
-            ? this.modelPreProcessingService.deduplicateRowsByConfiguredColumns(
-                finalExportRows,
-                this.traitementDedupColumns,
-                model,
-                this.traitementAllModels
-            )
-            : this.modelPreProcessingService.deduplicateRowsByReconciliationKey(
-                model,
-                finalExportRows,
-                this.traitementAllModels
-            );
-        finalExportRows = dedupResult.uniqueRows;
-
-        if (!finalExportRows.length) {
+            if (resultat.raison === 'vide-apres-pretraitement') {
+                return {
+                    success: false,
+                    // Souvent une colonne de filtre non reliée : l'aperçu permet de la lier.
+                    noReadableData: true,
+                    warningMessage: [
+                        I18nService.t('FU.msg.aucuneLigneRestanteApresPreTraitement'),
+                        resultat.message,
+                        resultat.ignoredFiltersMessage,
+                        I18nService.t('FU.preview.ouvertureAuto')
+                    ]
+                        .filter(Boolean)
+                        .join(' ')
+                };
+            }
+            if (resultat.raison === 'aucun-resultat-regles') {
+                return { success: false, warningMessage: I18nService.t('FU.msg.aucunResultatApresApplicationDesRegles') };
+            }
             return { success: false, warningMessage: I18nService.t('FU.msg.aucuneLigneUniqueApresDeduplication') };
         }
+
+        const finalExportRows = resultat.rows;
+        const finalExportColumns = resultat.columns;
+        const dedupResult = { duplicatesRemoved: resultat.duplicatesRemoved, dedupColumns: resultat.dedupColumns };
+        const { preProcessingResultMessage, ignoredFiltersMessage, ignoredColumnsMessage } = resultat;
 
         const outputName = this.buildProcessedOutputFileName(model);
         console.error('[DIAG-TRAITEMENT] APRÈS DÉDUP:', finalExportRows.length, '— supprimés:', dedupResult.duplicatesRemoved, '— clé:', dedupResult.dedupColumns);
@@ -3337,138 +3198,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         model: AutoProcessingModel,
         columnRules: ColumnProcessingRule[]
     ): string[] {
-        const columns = new Set<string>(
-            this.modelPreProcessingService.collectInputColumns(model.preProcessingConfig)
-        );
-        columnRules.forEach(rule => {
-            if (rule.sourceColumn) {
-                columns.add(rule.sourceColumn);
-            }
-        });
-        return Array.from(columns);
-    }
-
-    /**
-     * Enrichissement bilingue uniquement si une colonne source du modèle n'est pas résolue
-     * mais qu'un alias FR peut être dérivé d'un en-tête EN déjà présent.
-     */
-    private needsAssistedColumnEnrichment(
-        sampleRow: Record<string, string>,
-        inputColumns: string[]
-    ): boolean {
-        const headers = Object.keys(sampleRow);
-        for (const column of inputColumns) {
-            // Colonne du modèle absente sous son nom exact mais présente dans l'autre langue
-            // (ex. modèle « Numéro Trans GU », fichier « Num Trans GU ») : on ajoute l'alias.
-            if (column && !Object.prototype.hasOwnProperty.call(sampleRow, column)
-                && findEquivalentHeader(headers, column)) {
-                return true;
-            }
-            if (!column || resolveColumnKeyInRow(sampleRow, column)) {
-                continue;
-            }
-            if (this.buildAssistedFrenchAliasesForInputColumns(
-                Object.keys(sampleRow),
-                [column],
-                sampleRow
-            ).length > 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private buildAssistedFrenchAliasesForInputColumns(
-        headers: string[],
-        inputColumns: string[],
-        sampleRow: Record<string, string>
-    ): FrenchAliasEntry[] {
-        // Alias pilotés par le modèle, dans les deux sens (modèle FR / fichier EN et inverse) :
-        // la ligne reçoit la colonne sous le nom exact attendu par les règles et l'export.
-        const modelAliases: FrenchAliasEntry[] = [];
-        for (const column of inputColumns) {
-            if (!column || Object.prototype.hasOwnProperty.call(sampleRow, column)) {
-                continue;
-            }
-            const source = findEquivalentHeader(headers, column);
-            if (source) {
-                modelAliases.push({ frenchKey: column, sourceKey: source });
-            }
-        }
-        const withModelAliases = (entries: FrenchAliasEntry[]): FrenchAliasEntry[] => {
-            const known = new Set(modelAliases.map(a => a.frenchKey));
-            return [...modelAliases, ...entries.filter(e => !known.has(e.frenchKey))];
-        };
-
-        const allAliases = buildFrenchAliasEntries(headers);
-        if (!allAliases.length || !inputColumns.length) {
-            return modelAliases;
-        }
-
-        const neededFrenchKeys = new Set<string>();
-        for (const column of inputColumns) {
-            if (!column || resolveColumnKeyInRow(sampleRow, column)) {
-                continue;
-            }
-            const canonicalId = resolveCanonicalColumnId(column);
-            const frenchLabel = canonicalId ? getCanonicalFrenchLabel(canonicalId) : null;
-            if (frenchLabel) {
-                neededFrenchKeys.add(frenchLabel);
-            }
-        }
-
-        if (!neededFrenchKeys.size) {
-            return withModelAliases(allAliases);
-        }
-
-        return withModelAliases(allAliases.filter(alias => neededFrenchKeys.has(alias.frenchKey)));
-    }
-
-    private async enrichAssistedRowsAsync(
-        rows: Record<string, string>[],
-        inputColumns: string[],
-        onProgress?: (done: number, total: number) => void | Promise<void>
-    ): Promise<Record<string, string>[]> {
-        if (!rows.length) {
-            return rows;
-        }
-
-        const aliases = this.buildAssistedFrenchAliasesForInputColumns(
-            Object.keys(rows[0]),
-            inputColumns,
-            rows[0]
-        );
-        if (!aliases.length) {
-            return rows;
-        }
-
-        if (rows.length <= 8000) {
-            for (let i = 0; i < rows.length; i++) {
-                applyFrenchAliasesToRow(rows[i], aliases);
-            }
-            if (onProgress) {
-                await onProgress(rows.length, rows.length);
-            }
-            return rows;
-        }
-
-        const batchSize = rows.length > 50000 ? 2000 : 5000;
-        for (let start = 0; start < rows.length; start += batchSize) {
-            const end = Math.min(start + batchSize, rows.length);
-            for (let i = start; i < end; i++) {
-                applyFrenchAliasesToRow(rows[i], aliases);
-            }
-            await onProgress?.(end, rows.length);
-            if (end < rows.length) {
-                await this.yieldToMainThread(true);
-            }
-        }
-
-        if (onProgress) {
-            await onProgress(rows.length, rows.length);
-        }
-
-        return rows;
+        return collecterColonnesEntree(this.modelPreProcessingService, model, columnRules);
     }
 
     private readFileAsText(file: File): Promise<string> {
@@ -4811,108 +4541,6 @@ export class FileUploadComponent implements OnInit, OnDestroy {
         );
         this.traitementColumnRulesCache.set(modelId, rules);
         return rules;
-    }
-
-    private async stripKeyColumnWhitespaceAsync(rows: Record<string, string>[]): Promise<Record<string, string>[]> {
-        if (rows.length <= 20000) {
-            return this.stripKeyColumnWhitespace(rows);
-        }
-
-        const keyColumns = this.resolveKeyColumnsForWhitespace(rows[0]);
-        if (!keyColumns.length) {
-            return rows;
-        }
-
-        const batchSize = rows.length > 100000 ? 10000 : 5000;
-        for (let start = 0; start < rows.length; start += batchSize) {
-            const end = Math.min(start + batchSize, rows.length);
-            this.stripKeyColumnWhitespaceInRange(rows, keyColumns, start, end);
-            await this.yieldToMainThread(true);
-        }
-        return rows;
-    }
-
-    private resolveKeyColumnsForWhitespace(sampleRow: Record<string, string> | undefined): string[] {
-        if (!sampleRow) {
-            return [];
-        }
-        const keyPatterns = ['cle', 'key', 'reference', 'referenceid', 'idtransaction', 'reconciliation'];
-        const columns: string[] = [];
-        for (const col of Object.keys(sampleRow)) {
-            const lower = col.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-            if (keyPatterns.some(k => lower === k || lower.includes(k)) && !isTransactionIdPreserveColumn(col)) {
-                columns.push(col);
-            }
-        }
-        return columns;
-    }
-
-    private stripKeyColumnWhitespaceInRange(
-        rows: Record<string, string>[],
-        keyColumns: string[],
-        start: number,
-        end: number
-    ): void {
-        for (let i = start; i < end; i++) {
-            const row = rows[i];
-            for (const col of keyColumns) {
-                if (Object.prototype.hasOwnProperty.call(row, col)) {
-                    row[col] = stripAllWhitespace(row[col]);
-                }
-            }
-        }
-    }
-
-    private stripKeyColumnWhitespace(rows: Record<string, string>[]): Record<string, string>[] {
-        if (!rows.length) {
-            return rows;
-        }
-        const keyColumns = this.resolveKeyColumnsForWhitespace(rows[0]);
-        if (!keyColumns.length) {
-            return rows;
-        }
-        this.stripKeyColumnWhitespaceInRange(rows, keyColumns, 0, rows.length);
-        return rows;
-    }
-
-    /** Date JS convertie en texte, ex. « Tue Jan 06 2026 00:00:00 GMT+0000 (temps universel coordonné) ». */
-    private static readonly JS_DATE_STRING_RE =
-        /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT/;
-
-    /**
-     * Dates du fichier produit au format unique AAAA-MM-JJ HH:MM:SS (ex. 2026-11-19 23:59:59) :
-     * colonnes de date et objets/textes Date JS ; tout ce qui suit les secondes est ignoré.
-     * Modifie les lignes en place.
-     */
-    private normalizeJsDateValuesInRows(rows: Record<string, any>[]): void {
-        // Colonnes au format compact AAAAMMJJHHMMSS (ex. 20261212185926) détectées sur les valeurs,
-        // même quand leur nom n'est pas reconnu comme une date (ex. « Horodatage », « Created_TS »).
-        const compactColumns = new Set(detectCompactDateTimeColumns(
-            Object.keys(rows[0] ?? {}),
-            (i, col) => rows[i]?.[col],
-            rows.length
-        ));
-        const dateColumns = new Map<string, boolean>();
-        const isDateColumn = (key: string) => {
-            let v = dateColumns.get(key);
-            if (v === undefined) {
-                v = isDateColumnName(key) || compactColumns.has(key);
-                dateColumns.set(key, v);
-            }
-            return v;
-        };
-        for (const row of rows) {
-            if (!row) continue;
-            for (const key of Object.keys(row)) {
-                const value = row[key];
-                if (value instanceof Date
-                    || (typeof value === 'number' && isDateColumn(key) && isCompactDateTimeValue(value))
-                    || (typeof value === 'string' && (isDateColumn(key)
-                        || (value.length >= 28 && FileUploadComponent.JS_DATE_STRING_RE.test(value.trim()))))) {
-                    row[key] = formatOutputDateTime(value);
-                }
-            }
-        }
     }
 
     private async downloadProcessedTreatmentFile(

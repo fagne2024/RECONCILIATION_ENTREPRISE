@@ -9,6 +9,7 @@ import {
   BigQueryDryRun,
   BigQueryExtract,
   BigQueryQuery,
+  BigQueryModele,
   BigQueryQueryRequest,
   BigQueryService
 } from '../../services/bigquery.service';
@@ -49,6 +50,8 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
   /** Onglets « Modèles transaction » de la synchronisation SharePoint. */
   destinations: BigQueryDriveDestination[] = [];
   history: BigQueryExtract[] = [];
+  /** Modèles applicables au résultat d'une requête. */
+  modeles: BigQueryModele[] = [];
   editing: (BigQueryQueryRequest & { id: number | null }) | null = null;
 
   dryRunDate = ConfigurationBigqueryComponent.yesterday();
@@ -108,6 +111,13 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       },
       error: () => { /* destinations drive facultatives */ }
+    });
+    this.service.modeles().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.modeles = list || [];
+        this.cdr.markForCheck();
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
     });
   }
 
@@ -221,6 +231,7 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
       sqlText: 'SELECT *\nFROM `projet.dataset.transactions`\nWHERE DATE(date_transaction) = @date',
       boFilePrefix: 'TRXBO',
       enabled: true,
+      modelId: null,
       driveOngletId: null,
       drivePays: null,
       driveEnv: null,
@@ -232,12 +243,35 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
   editQuery(q: BigQueryQuery): void {
     this.editing = {
       id: q.id, libelle: q.libelle, sqlText: q.sqlText, boFilePrefix: q.boFilePrefix, enabled: q.enabled,
+      modelId: q.modelId ?? null,
       driveOngletId: q.driveOngletId ?? null,
       drivePays: q.drivePays ?? null,
       driveEnv: q.driveEnv ?? null,
       driveService: q.driveService ?? null,
       driveAuto: q.driveOngletId != null ? !!q.driveAuto : true
     };
+  }
+
+  modele(id: string | null | undefined): BigQueryModele | undefined {
+    return id ? this.modeles.find(m => m.id === id) : undefined;
+  }
+
+  /** Préfixe reconnu par le motif d'un modèle : *TRXGU1*.csv → TRXGU1 (même règle que le serveur). */
+  static prefixeDuModele(motif: string | null | undefined): string | null {
+    const p = (motif || '').replace(/\.(csv|xlsx?|txt)$/i, '').replace(/[*?]/g, '').replace(/[^A-Za-z0-9_-]/g, '');
+    return p ? p.toUpperCase() : null;
+  }
+
+  /** Choix du modèle : le nom du fichier suit le modèle (ex. TRXGU1_BQ_aaaammjj.csv). */
+  onModeleChange(): void {
+    if (!this.editing) return;
+    const prefixe = ConfigurationBigqueryComponent.prefixeDuModele(this.modele(this.editing.modelId)?.filePattern);
+    if (prefixe) this.editing.boFilePrefix = prefixe;
+  }
+
+  /** Sans @date, les extractions J et J-1 renverraient les mêmes lignes. */
+  sansParametreDate(sql: string | null | undefined): boolean {
+    return !!sql && !/@date\b/i.test(sql);
   }
 
   destination(id: number | null | undefined): BigQueryDriveDestination | undefined {

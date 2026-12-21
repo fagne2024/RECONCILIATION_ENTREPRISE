@@ -13,6 +13,8 @@ export interface BigQueryConfig {
   partnerSubfolder: string;
   maxRows: number;
   dossierPartenaires: string | null;
+  /** Dossier des fichiers finaux (dossier surveillé › bigquery). */
+  dossierFichiers: string | null;
   lastAutoRunAt: string | null;
   prochainLancement: string | null;
   schedulerActif: boolean;
@@ -50,6 +52,8 @@ export interface BigQueryQuery extends BigQueryDriveFields {
   sqlText: string;
   boFilePrefix: string;
   enabled: boolean;
+  /** Modèle appliqué au résultat avant la réconciliation (null : fichier brut). */
+  modelId: string | null;
 }
 
 export interface BigQueryQueryRequest extends BigQueryDriveFields {
@@ -57,6 +61,15 @@ export interface BigQueryQueryRequest extends BigQueryDriveFields {
   sqlText: string;
   boFilePrefix: string;
   enabled: boolean;
+  modelId: string | null;
+}
+
+/** Modèle (Configuration › Modèles) applicable au résultat d'une requête. */
+export interface BigQueryModele {
+  id: string;
+  nom: string;
+  fileType: string | null;
+  filePattern: string | null;
 }
 
 /** Onglet « Modèles transaction » (TRXGU1, USSDGU1, PARTENAIRE…) où ranger un fichier. */
@@ -98,6 +111,11 @@ export interface BigQueryExtract extends BigQueryDriveState {
   fileBytes: number | null;
   message: string | null;
   driveAt?: string | null;
+  modelId?: string | null;
+  modeleNom?: string | null;
+  /** Lignes renvoyées par BigQuery (rowCount : lignes du fichier final, après le modèle). */
+  lignesExtraites?: number | null;
+  traitementMessage?: string | null;
 }
 
 /** Extraction prête pour le Lanceur. */
@@ -113,6 +131,14 @@ export interface BigQueryReadyExtract extends BigQueryDriveState {
   declencheur: string;
   /** La requête a une destination drive. */
   driveConfigure: boolean;
+  /** J, J-1, J-2 (date des opérations par rapport à aujourd'hui). */
+  jour: string;
+  /** Fichier J-1 : la journée complète à réconcilier. */
+  aReconcilier: boolean;
+  /** Modèle appliqué au fichier (null : fichier brut). */
+  modeleNom: string | null;
+  lignesExtraites: number | null;
+  traitementMessage: string | null;
 }
 
 export interface BigQueryLauncherQuery {
@@ -173,6 +199,11 @@ export class BigQueryService {
 
   history(): Observable<BigQueryExtract[]> {
     return this.http.get<BigQueryExtract[]>(`${this.configUrl}/historique`);
+  }
+
+  /** Modèles applicables au résultat d'une requête (BO d'abord). */
+  modeles(): Observable<BigQueryModele[]> {
+    return this.http.get<BigQueryModele[]>(`${this.configUrl}/modeles`);
   }
 
   /** Onglets « Modèles transaction » de la synchronisation SharePoint (destinations drive). */

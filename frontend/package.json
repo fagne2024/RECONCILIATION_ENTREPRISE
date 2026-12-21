@@ -13,7 +13,8 @@
     "test:jest": "jest",
     "test:serveur": "node --test tests/serveur-frontend.test.js",
     "test:jest:watch": "jest --watch",
-    "test:jest:coverage": "jest --coverage"
+    "test:jest:coverage": "jest --coverage",
+    "build:traitement-serveur": "node scripts/build-traitement-serveur.js"
   },
   "private": true,
   "dependencies": {

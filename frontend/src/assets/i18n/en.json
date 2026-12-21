@@ -3256,7 +3256,10 @@
       "deposit": "Upload to the drive",
       "redeposit": "Upload again",
       "depositHint": "Files this extraction on the SharePoint drive; the \"Drive\" source then offers it with the country's partner files.",
-      "depositDone": "File uploaded to the drive: {{path}}"
+      "depositDone": "File uploaded to the drive: {{path}}",
+      "jourAReconcilier": "Full day to reconcile",
+      "jourVerification": "Data for checks (current or older day)",
+      "traiteModele": "Processed by {{modele}} ({{extraites}} rows extracted)"
     }
   },
   "LBL": {
@@ -9216,7 +9219,7 @@
     },
     "bigquery": {
       "title": "BigQuery",
-      "subtitle": "Uses a BigQuery query as the BO file of the magic reconciliation. Previous-day extracts are prepared automatically at the chosen times; in the Launcher they load in one click with the partner files of the watched folder.",
+      "subtitle": "Uses a BigQuery query as the BO file of the magic reconciliation. At the chosen times, each query is extracted for D-1 (day to reconcile) and for D (checks), then transformed by its model; in the Launcher the file loads in one click with the partner files of the watched folder.",
       "close": "Close",
       "loading": "Loading…",
       "connexionTitle": "Google BigQuery connection",
@@ -9234,9 +9237,9 @@
       "connexionOk": "Google BigQuery connection successful.",
       "confirmClearKey": "Clear the service account key? Automatic preparation will be disabled.",
       "scheduleTitle": "Automatic preparation",
-      "scheduleHint": "At the given times (server time), each active query runs for the previous day and its result is ready in the Launcher.",
+      "scheduleHint": "At the given times (server time), each active query runs for D-1 then for D. The next day, the D-1 extract replaces the previous day's \"D\" file. Files from the last 3 days are kept.",
       "enabled": "Automatic preparation enabled",
-      "enabledHint": "Runs all active queries for the previous day at the given times.",
+      "enabledHint": "Runs all active queries for D-1 and D at the given times.",
       "hours": "Preparation times",
       "hoursHint": "HH:mm format, comma-separated (e.g. 06:00, 12:00).",
       "nextRun": "Next preparation",
@@ -9248,7 +9251,7 @@
       "save": "Save",
       "configSaved": "Configuration saved.",
       "queriesTitle": "Queries",
-      "queriesHint": "Only read queries (SELECT / WITH) are accepted. The @date parameter receives the operations date (previous day by default).",
+      "queriesHint": "Only read queries (SELECT / WITH) are accepted. The @date parameter receives the operations date (D-1 and D for automatic preparation, previous day by default when run by hand).",
       "addQuery": "Add a query",
       "label": "Label",
       "prefix": "BO file prefix",
@@ -9304,7 +9307,15 @@
       "driveLauncherOnly": "Launcher only",
       "driveDeposit": "Upload to the drive",
       "driveRedeposit": "Upload to the drive again",
-      "driveDone": "File uploaded to the drive: {{path}}"
+      "driveDone": "File uploaded to the drive: {{path}}",
+      "modele": "Processing model",
+      "modeleAucun": "None (raw file)",
+      "modeleHint": "The result is transformed by this model (same settings as the Processing screen) before being stored for reconciliation. The file prefix follows the model.",
+      "modeleTag": "Processed by {{nom}}",
+      "sansDate": "This query does not use @date: the D-1 and D extracts will return the same rows. Filter on @date (e.g. WHERE DATE(date_transaction) = @date).",
+      "sansDateTag": "no @date",
+      "extraites": "{{n}} extracted",
+      "fichiersHint": "Files ready for reconciliation (after the model): {{path}}"
     },
     "envoisMails": {
       "logosTitle": "Report logos",

@@ -60,11 +60,18 @@ import java.util.regex.Pattern;
  *
  * <ul>
  *   <li>Une <b>extraction</b> exécute une requête (paramètre {@code @date} = date des opérations,
- *       la veille par défaut) et écrit le résultat en CSV côté serveur, nommé
- *       {@code <préfixe>_BQ_<aaaammjj>.csv} pour être reconnu par le modèle BO.</li>
- *   <li>Aux heures configurées, les extractions de la veille sont <b>préparées automatiquement</b> ;
- *       dans le Lanceur, l'utilisateur les charge d'un clic comme fichier BO, avec les fichiers
- *       partenaires du sous-dossier du dossier surveillé, puis lance la réconciliation.</li>
+ *       la veille par défaut) et écrit le résultat en CSV, nommé {@code <préfixe>_BQ_<aaaammjj>.csv}
+ *       pour être reconnu par le modèle BO.</li>
+ *   <li>Une requête reliée à un <b>modèle</b> (ex. TRXGU1) voit son résultat transformé par ce
+ *       modèle avec le même code que l'écran Traitement ({@link TraitementModeleServeur}) ; c'est le
+ *       fichier final qui est rangé dans {@code <dossier surveillé>\bigquery} et utilisé pour la
+ *       réconciliation. Le résultat brut reste dans le dossier des extractions.</li>
+ *   <li>Aux heures configurées, chaque requête est extraite pour <b>J-1</b> (journée à réconcilier)
+ *       puis pour <b>J</b> (données du jour, pour les vérifications). Le lendemain, l'extraction J-1
+ *       remplace le fichier de la veille (même date, même nom). Seuls les fichiers des
+ *       {@value #JOURS_CONSERVES} derniers jours sont gardés.</li>
+ *   <li>Dans le Lanceur, l'utilisateur charge un fichier d'un clic comme fichier BO, avec les
+ *       fichiers partenaires du sous-dossier du dossier surveillé, puis lance la réconciliation.</li>
  *   <li>Un lancement manuel exécute la requête à l'instant T pour la date choisie.</li>
  *   <li>Comme pour la synchronisation SharePoint, le résultat peut être <b>déposé sur le drive</b>
  *       dans l'arborescence d'un onglet « Modèles transaction » (pays, environnement, service fixés
@@ -83,7 +90,10 @@ public class BigQueryReconciliationService {
     private static final Pattern LEADING_COMMENTS = Pattern.compile("^(\\s*(--[^\\n]*\\n|/\\*.*?\\*/))*\\s*", Pattern.DOTALL);
     private static final Pattern PARTNER_FILE = Pattern.compile("(?i).+\\.(csv|xlsx|xls)$");
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
-    private static final int KEEP_EXTRACTS = 10;
+    /** Jours de fichiers gardés (J, J-1, J-2) : dossier bigquery et extractions brutes. */
+    static final int JOURS_CONSERVES = 3;
+    /** Sous-dossier du dossier surveillé de l'entreprise où sont rangés les fichiers finaux. */
+    static final String SOUS_DOSSIER_FICHIERS = "bigquery";
     private static final Pattern DOSSIER_DRIVE_INVALIDE = Pattern.compile(".*[\\\\/:*?\"<>|#%].*");
     private static final long MAX_PARTNER_BYTES = 300L * 1024 * 1024;
 
@@ -95,6 +105,7 @@ public class BigQueryReconciliationService {
     private final EntrepriseWatchFolderService watchFolderService;
     private final SharepointOpGu1Service drive;
     private final JdbcTemplate jdbcTemplate;
+    private final TraitementModeleServeur traitement;
     private final boolean schedulerEnabled;
     private final Path extractRoot;
 
@@ -113,6 +124,7 @@ public class BigQueryReconciliationService {
                                          EntrepriseWatchFolderService watchFolderService,
                                          SharepointOpGu1Service drive,
                                          JdbcTemplate jdbcTemplate,
+                                         TraitementModeleServeur traitement,
                                          @Value("${bigquery.scheduler-enabled:true}") boolean schedulerEnabled,
                                          @Value("${bigquery.extract-dir:${app.watch-folder.path:../watch-folder}-bigquery}") String extractDir) {
         this.configRepository = configRepository;
@@ -123,6 +135,7 @@ public class BigQueryReconciliationService {
         this.watchFolderService = watchFolderService;
         this.drive = drive;
         this.jdbcTemplate = jdbcTemplate;
+        this.traitement = traitement;
         this.schedulerEnabled = schedulerEnabled;
         this.extractRoot = Paths.get(extractDir).toAbsolutePath().normalize();
     }
@@ -136,7 +149,7 @@ public class BigQueryReconciliationService {
 
     public record ConfigView(boolean enabled, String heuresExecution, String projectId, String location,
                              String serviceAccountEmail, boolean cleDefinie, String partnerSubfolder, int maxRows,
-                             String dossierPartenaires, LocalDateTime lastAutoRunAt, LocalDateTime prochainLancement,
+                             String dossierPartenaires, String dossierFichiers, LocalDateTime lastAutoRunAt, LocalDateTime prochainLancement,
                              boolean schedulerActif, LocalDateTime updatedAt, String updatedBy) {}
 
     public record ConfigRequest(Boolean enabled, String heuresExecution, String projectId, String location,
@@ -149,15 +162,21 @@ public class BigQueryReconciliationService {
      */
     public record QueryRequest(String libelle, String sqlText, String boFilePrefix, Boolean enabled,
                                Long driveOngletId, String drivePays, String driveEnv, String driveService,
-                               Boolean driveAuto) {}
+                               Boolean driveAuto, String modelId) {}
 
     public record DryRunView(List<String> colonnes, long octetsLus, String fichierBo) {}
 
-    /** Extraction prête pour le Lanceur (dernière extraction réussie d'une requête active). */
+    /**
+     * Fichier prêt pour le Lanceur : dernière extraction réussie d'une requête active pour une date
+     * des {@value #JOURS_CONSERVES} derniers jours. {@code jour} : J, J-1, J-2… ; {@code aReconcilier}
+     * : fichier J-1 (journée complète). {@code modeleNom} : modèle appliqué, à utiliser pour la
+     * réconciliation.
+     */
     public record ReadyExtract(Long extractId, Long queryId, String libelle, String fileName, LocalDate dateParam,
                                long rowCount, Long fileBytes, LocalDateTime preparedAt, String declencheur,
                                boolean driveConfigure, String driveStatus, String driveChemin, String driveUrl,
-                               String driveMessage) {}
+                               String driveMessage, String jour, boolean aReconcilier, String modeleNom,
+                               Long lignesExtraites, String traitementMessage) {}
 
     public record PartnerFile(String fileName, long size, LocalDateTime lastModified) {}
 
@@ -236,12 +255,14 @@ public class BigQueryReconciliationService {
             } catch (IllegalArgumentException ignored) { }
         }
         String dossier = null;
+        String dossierFichiers = null;
         try {
             dossier = partnerFolder(c).toString();
+            dossierFichiers = finalFolder().toString();
         } catch (RuntimeException ignored) { }
         return new ConfigView(Boolean.TRUE.equals(c.getEnabled()), c.getHeuresExecution(), c.getProjectId(),
                 c.getLocation(), c.getServiceAccountEmail(), c.getServiceAccountEnc() != null, c.getPartnerSubfolder(),
-                c.getMaxRows() == null ? 1_000_000 : c.getMaxRows(), dossier, c.getLastAutoRunAt(), next,
+                c.getMaxRows() == null ? 1_000_000 : c.getMaxRows(), dossier, dossierFichiers, c.getLastAutoRunAt(), next,
                 schedulerEnabled, c.getUpdatedAt(), c.getUpdatedBy());
     }
 
@@ -273,6 +294,13 @@ public class BigQueryReconciliationService {
         String libelle = trimToNull(req.libelle());
         String sql = req.sqlText() == null ? null : req.sqlText().trim();
         String prefix = trimToNull(req.boFilePrefix());
+        String modelId = trimToNull(req.modelId());
+        TraitementModeleServeur.ModeleDisponible modele = null;
+        if (modelId != null) {
+            modele = traitement.modele(modelId).orElseThrow(() -> new IllegalArgumentException(
+                    "Modèle introuvable (Configuration › Modèles) : " + req.modelId()));
+            if (prefix == null) prefix = prefixeDuModele(modele.filePattern());
+        }
         if (libelle == null || libelle.length() > 150) throw new IllegalArgumentException("Libellé obligatoire (150 caractères au plus).");
         if (sql == null || sql.isEmpty()) throw new IllegalArgumentException("La requête SQL est obligatoire.");
         if (sql.length() > 60_000) throw new IllegalArgumentException("Requête SQL trop longue.");
@@ -280,9 +308,16 @@ public class BigQueryReconciliationService {
         if (prefix == null || !PREFIX.matcher(prefix).matches()) {
             throw new IllegalArgumentException("Préfixe du fichier BO invalide (lettres, chiffres, _ et -), ex. TRXBO.");
         }
+        if (modele != null && modele.filePattern() != null && !modele.filePattern().isBlank()
+                && !correspondMotif(prefix.toUpperCase(Locale.ROOT) + "_BQ_20260101.csv", modele.filePattern())) {
+            throw new IllegalArgumentException("Le fichier " + prefix.toUpperCase(Locale.ROOT) + "_BQ_<date>.csv ne serait pas reconnu par le modèle « "
+                    + modele.nom() + " » (motif " + modele.filePattern() + ") : choisissez un préfixe qui correspond au motif, ex. "
+                    + prefixeDuModele(modele.filePattern()) + ".");
+        }
         q.setLibelle(libelle);
         q.setSqlText(sql);
         q.setBoFilePrefix(prefix.toUpperCase(Locale.ROOT));
+        q.setModelId(modelId);
         q.setEnabled(req.enabled() == null || req.enabled());
         applyDrive(q, req);
         q.setUpdatedAt(LocalDateTime.now());
@@ -379,6 +414,7 @@ public class BigQueryReconciliationService {
         BigQueryExtractEntity e = new BigQueryExtractEntity();
         e.setQueryId(q.getId());
         e.setQueryLibelle(q.getLibelle());
+        e.setModelId(q.getModelId());
         e.setDateParam(date);
         e.setDeclencheur(declencheur);
         e.setUtilisateur(limit(username, 255));
@@ -389,6 +425,8 @@ public class BigQueryReconciliationService {
         String name = fileName(q, date);
         Path dir = queryFolder(q.getId());
         Path tmp = dir.resolve(name + ".part-" + e.getId());
+        Path finalDir = null;
+        Path finalTmp = null;
         try {
             Files.createDirectories(dir);
             long rows;
@@ -396,14 +434,42 @@ public class BigQueryReconciliationService {
                 rows = client.run(ctx.serviceAccount(), ctx.project(), ctx.location(), q.getSqlText(), date,
                         ctx.maxRows(), new CsvSink(w));
             }
-            Path target = dir.resolve(name);
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Path brut = dir.resolve(name);
+            Files.move(tmp, brut, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            e.setLignesExtraites(rows);
+
+            // Fichier final : transformé par le modèle de la requête, sinon le résultat brut.
+            finalDir = finalFolder();
+            Files.createDirectories(finalDir);
+            finalTmp = finalDir.resolve(name + ".part-" + e.getId());
+            long finales = rows;
+            String erreurTraitement = null;
+            if (q.getModelId() != null && rows > 0) {
+                TraitementModeleServeur.Resultat r = traitement.traiter(q.getModelId(), brut, finalTmp, null, null);
+                e.setModeleNom(limit(traitement.modele(q.getModelId()).map(TraitementModeleServeur.ModeleDisponible::nom)
+                        .orElse(q.getModelId()), 255));
+                e.setTraitementMessage(limit(String.join("\n", r.messages()), 4000));
+                if (r.ok()) {
+                    finales = r.lignesFinales();
+                } else {
+                    erreurTraitement = "Traitement par le modèle « " + e.getModeleNom() + " » : "
+                            + (r.erreur() != null ? r.erreur() : "aucun fichier produit.");
+                }
+            } else {
+                Files.copy(brut, finalTmp, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (erreurTraitement != null) {
+                throw new IllegalArgumentException(erreurTraitement);
+            }
+            Path target = finalDir.resolve(name);
+            // Même date = même nom : l'extraction J-1 remplace le fichier « J » de la veille.
+            Files.move(finalTmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             e.setStatus(BigQueryExtractEntity.STATUS_OK);
-            e.setRowCount(rows);
+            e.setRowCount(finales);
             e.setFileName(name);
             e.setFileBytes(Files.size(target));
             e.setMessage(rows == 0 ? "Aucune ligne renvoyée pour le " + date + "." : null);
-            if (Boolean.TRUE.equals(q.getDriveAuto()) && q.getDriveOngletId() != null && rows > 0) {
+            if (Boolean.TRUE.equals(q.getDriveAuto()) && q.getDriveOngletId() != null && finales > 0) {
                 depose(e, q, target);
             }
         } catch (Exception ex) {
@@ -412,16 +478,17 @@ public class BigQueryReconciliationService {
                     ? ex.getMessage()
                     : "Erreur inattendue : " + ex.getClass().getSimpleName()
                         + (ex.getMessage() != null ? " (" + ex.getMessage() + ")" : ""), 4000));
-            if (!(ex instanceof BigQueryClient.BigQueryException)) {
+            if (!(ex instanceof BigQueryClient.BigQueryException) && !(ex instanceof IllegalArgumentException)) {
                 log.error("Extraction BigQuery « {} » : {}", q.getLibelle(), ex.getMessage(), ex);
             }
             try {
                 Files.deleteIfExists(tmp);
+                if (finalTmp != null) Files.deleteIfExists(finalTmp);
             } catch (IOException ignored) { }
         }
         e.setEndedAt(LocalDateTime.now());
         e = extractRepository.save(e);
-        purgeOldExtracts(q.getId());
+        purgeOldFiles(q);
         return e;
     }
 
@@ -447,9 +514,8 @@ public class BigQueryReconciliationService {
             throw new IllegalArgumentException("Aucune destination drive pour « " + q.getLibelle()
                     + " » : renseignez-la dans Configuration › BigQuery.");
         }
-        Path dir = queryFolder(q.getId());
-        Path f = dir.resolve(e.getFileName()).normalize();
-        if (!f.startsWith(dir) || !Files.isRegularFile(f)) {
+        Path f = fichierFinal(e);
+        if (f == null) {
             throw new NoSuchElementException("Fichier d'extraction supprimé : relancez l'extraction.");
         }
         depose(e, q, f);
@@ -482,42 +548,98 @@ public class BigQueryReconciliationService {
         }
     }
 
-    /** Ne garde que les derniers fichiers d'une requête (les lignes d'historique restent). */
-    private void purgeOldExtracts(Long queryId) {
-        List<BigQueryExtractEntity> ok = extractRepository.findByQueryIdAndStatusOrderByStartedAtDescIdDesc(
-                queryId, BigQueryExtractEntity.STATUS_OK);
-        Set<String> keep = new java.util.HashSet<>();
-        for (int i = 0; i < ok.size() && keep.size() < KEEP_EXTRACTS; i++) {
-            if (ok.get(i).getFileName() != null) keep.add(ok.get(i).getFileName());
+    /**
+     * Ne garde que les fichiers des {@value #JOURS_CONSERVES} derniers jours d'une requête (date lue
+     * dans le nom {@code <préfixe>_BQ_<aaaammjj>.csv}), dans le dossier des fichiers finaux et dans
+     * celui des extractions brutes. Les lignes d'historique restent.
+     */
+    private void purgeOldFiles(BigQueryQueryEntity q) {
+        LocalDate limite = LocalDate.now().minusDays(JOURS_CONSERVES - 1L);
+        purgeFolder(queryFolder(q.getId()), q.getBoFilePrefix(), limite);
+        try {
+            purgeFolder(finalFolder(), q.getBoFilePrefix(), limite);
+        } catch (RuntimeException ex) {
+            log.warn("Nettoyage des fichiers BigQuery : {}", ex.getMessage());
         }
-        Path dir = queryFolder(queryId);
-        if (!Files.isDirectory(dir)) return;
+    }
+
+    static void purgeFolder(Path dir, String prefix, LocalDate limite) {
+        if (dir == null || !Files.isDirectory(dir) || prefix == null) return;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.csv")) {
             for (Path f : files) {
-                if (!keep.contains(f.getFileName().toString())) Files.deleteIfExists(f);
+                LocalDate d = dateDuFichier(f.getFileName().toString(), prefix);
+                if (d != null && d.isBefore(limite)) Files.deleteIfExists(f);
             }
         } catch (IOException ex) {
             log.warn("Nettoyage des extractions BigQuery ({}) : {}", dir, ex.getMessage());
         }
     }
 
-    /** Dernière extraction réussie (fichier toujours présent) de chaque requête active. */
+    /** Date d'un fichier {@code <préfixe>_BQ_<aaaammjj>.csv} de cette requête, sinon null. */
+    static LocalDate dateDuFichier(String nom, String prefix) {
+        String debut = prefix.toUpperCase(Locale.ROOT) + "_BQ_";
+        if (!nom.toUpperCase(Locale.ROOT).startsWith(debut) || !nom.toLowerCase(Locale.ROOT).endsWith(".csv")) return null;
+        String d = nom.substring(debut.length(), nom.length() - 4);
+        if (!d.matches("\\d{8}")) return null;
+        try {
+            return LocalDate.parse(d, YMD);
+        } catch (java.time.format.DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    /** Libellé du jour d'une date : J, J-1, J-2… (J+n pour une date future). */
+    static String libelleJour(LocalDate date, LocalDate aujourdHui) {
+        long n = java.time.temporal.ChronoUnit.DAYS.between(date, aujourdHui);
+        return n == 0 ? "J" : n > 0 ? "J-" + n : "J+" + (-n);
+    }
+
+    /**
+     * Fichiers prêts pour le Lanceur : pour chaque requête active et chaque date des
+     * {@value #JOURS_CONSERVES} derniers jours, la dernière extraction réussie dont le fichier final
+     * existe. Ordre : requête, puis date la plus récente d'abord.
+     */
     public List<ReadyExtract> readyExtracts() {
         List<ReadyExtract> out = new ArrayList<>();
+        LocalDate aujourdHui = LocalDate.now();
+        LocalDate limite = aujourdHui.minusDays(JOURS_CONSERVES - 1L);
         for (BigQueryQueryEntity q : queryRepository.findByEnabledTrueOrderByIdAsc()) {
+            Set<LocalDate> vues = new java.util.HashSet<>();
+            List<ReadyExtract> fichiers = new ArrayList<>();
             for (BigQueryExtractEntity e : extractRepository.findByQueryIdAndStatusOrderByStartedAtDescIdDesc(
                     q.getId(), BigQueryExtractEntity.STATUS_OK)) {
-                if (e.getFileName() != null && Files.isRegularFile(queryFolder(q.getId()).resolve(e.getFileName()))) {
-                    out.add(new ReadyExtract(e.getId(), q.getId(), q.getLibelle(), e.getFileName(), e.getDateParam(),
-                            e.getRowCount() == null ? 0 : e.getRowCount(), e.getFileBytes(),
-                            e.getEndedAt() != null ? e.getEndedAt() : e.getStartedAt(), e.getDeclencheur(),
-                            q.getDriveOngletId() != null, e.getDriveStatus(), e.getDriveChemin(), e.getDriveUrl(),
-                            e.getDriveMessage()));
-                    break;
-                }
+                LocalDate d = e.getDateParam();
+                if (d == null || d.isBefore(limite) || !vues.add(d) || e.getFileName() == null) continue;
+                if (fichierFinal(e) == null) continue;
+                fichiers.add(new ReadyExtract(e.getId(), q.getId(), q.getLibelle(), e.getFileName(), d,
+                        e.getRowCount() == null ? 0 : e.getRowCount(), e.getFileBytes(),
+                        e.getEndedAt() != null ? e.getEndedAt() : e.getStartedAt(), e.getDeclencheur(),
+                        q.getDriveOngletId() != null, e.getDriveStatus(), e.getDriveChemin(), e.getDriveUrl(),
+                        e.getDriveMessage(), libelleJour(d, aujourdHui), d.equals(aujourdHui.minusDays(1)),
+                        e.getModeleNom(), e.getLignesExtraites(), e.getTraitementMessage()));
             }
+            fichiers.sort(Comparator.comparing(ReadyExtract::dateParam).reversed());
+            out.addAll(fichiers);
         }
         return out;
+    }
+
+    /**
+     * Fichier d'une extraction réussie : fichier final ({@code <dossier surveillé>\bigquery}), sinon,
+     * pour une extraction antérieure à ce rangement, le fichier du dossier des extractions. Null si
+     * le fichier n'existe plus.
+     */
+    private Path fichierFinal(BigQueryExtractEntity e) {
+        if (e.getFileName() == null || e.getQueryId() == null) return null;
+        try {
+            Path dir = finalFolder();
+            Path f = dir.resolve(e.getFileName()).normalize();
+            if (f.startsWith(dir) && Files.isRegularFile(f)) return f;
+        } catch (RuntimeException ignored) { }
+        if (e.getModelId() != null) return null; // le brut n'est pas le fichier final d'une requête avec modèle
+        Path dir = queryFolder(e.getQueryId());
+        Path f = dir.resolve(e.getFileName()).normalize();
+        return f.startsWith(dir) && Files.isRegularFile(f) ? f : null;
     }
 
     public Download downloadExtract(Long extractId) throws IOException {
@@ -526,8 +648,8 @@ public class BigQueryReconciliationService {
         if (!BigQueryExtractEntity.STATUS_OK.equals(e.getStatus()) || e.getFileName() == null || e.getQueryId() == null) {
             throw new NoSuchElementException("Extraction sans fichier.");
         }
-        Path f = queryFolder(e.getQueryId()).resolve(e.getFileName()).normalize();
-        if (!f.startsWith(queryFolder(e.getQueryId())) || !Files.isRegularFile(f)) {
+        Path f = fichierFinal(e);
+        if (f == null) {
             throw new NoSuchElementException("Fichier d'extraction supprimé : relancez l'extraction.");
         }
         return new Download(e.getFileName(), Files.readAllBytes(f));
@@ -678,14 +800,18 @@ public class BigQueryReconciliationService {
                 log.warn("Préparation BigQuery (entreprise {}) : {}", entrepriseId, e.getMessage());
                 return;
             }
-            LocalDate veille = LocalDate.now().minusDays(1);
+            // J-1 : journée à réconcilier (remplace le fichier « J » préparé la veille) ; J : vérifications.
+            LocalDate aujourdHui = LocalDate.now();
             for (BigQueryQueryEntity q : queryRepository.findByEnabledTrueOrderByIdAsc()) {
-                BigQueryExtractEntity e = extract(ctx, q, veille, BigQueryExtractEntity.DECLENCHEUR_AUTO, "job planifié");
-                log.info("Préparation BigQuery (entreprise {}) « {} » du {} : {} ({} lignes){}{}", entrepriseId,
-                        q.getLibelle(), veille, e.getStatus(), e.getRowCount(),
-                        e.getMessage() != null ? " — " + e.getMessage() : "",
-                        e.getDriveStatus() == null ? "" : " ; drive : " + e.getDriveStatus()
-                                + (e.getDriveMessage() != null ? " (" + e.getDriveMessage() + ")" : ""));
+                for (LocalDate jour : List.of(aujourdHui.minusDays(1), aujourdHui)) {
+                    BigQueryExtractEntity e = extract(ctx, q, jour, BigQueryExtractEntity.DECLENCHEUR_AUTO, "job planifié");
+                    log.info("Préparation BigQuery (entreprise {}) « {} » {} du {} : {} ({} lignes{}){}{}", entrepriseId,
+                            q.getLibelle(), libelleJour(jour, aujourdHui), jour, e.getStatus(), e.getRowCount(),
+                            e.getModeleNom() != null ? ", modèle " + e.getModeleNom() + " sur " + e.getLignesExtraites() + " extraites" : "",
+                            e.getMessage() != null ? " — " + e.getMessage() : "",
+                            e.getDriveStatus() == null ? "" : " ; drive : " + e.getDriveStatus()
+                                    + (e.getDriveMessage() != null ? " (" + e.getDriveMessage() + ")" : ""));
+                }
             }
         } finally {
             running.remove(entrepriseId);
@@ -711,6 +837,35 @@ public class BigQueryReconciliationService {
 
     static String fileName(BigQueryQueryEntity q, LocalDate date) {
         return q.getBoFilePrefix() + "_BQ_" + date.format(YMD) + ".csv";
+    }
+
+    /** Dossier des fichiers finaux : {@code <dossier surveillé de l'entreprise>\bigquery}. */
+    private Path finalFolder() {
+        Path base = watchFolderService.currentFolder();
+        return base.resolve(SOUS_DOSSIER_FICHIERS).normalize();
+    }
+
+    /** Préfixe de fichier tiré du motif du modèle : {@code *TRXGU1*.csv} → {@code TRXGU1}. */
+    static String prefixeDuModele(String motif) {
+        if (motif == null) return null;
+        String p = motif.replaceAll("(?i)\\.(csv|xlsx?|txt)$", "").replaceAll("[*?]", "").trim();
+        p = p.replaceAll("[^A-Za-z0-9_-]", "");
+        return p.isEmpty() ? null : p.toUpperCase(Locale.ROOT);
+    }
+
+    /** Motif de fichier d'un modèle ({@code *} et {@code ?}), sans tenir compte de la casse. */
+    static boolean correspondMotif(String nom, String motif) {
+        StringBuilder re = new StringBuilder();
+        for (char c : motif.trim().toCharArray()) {
+            if (c == '*') re.append(".*");
+            else if (c == '?') re.append('.');
+            else re.append(Pattern.quote(String.valueOf(c)));
+        }
+        return Pattern.compile(re.toString(), Pattern.CASE_INSENSITIVE).matcher(nom).matches();
+    }
+
+    public List<TraitementModeleServeur.ModeleDisponible> modelesDisponibles() {
+        return traitement.modelesDisponibles();
     }
 
     private Path queryFolder(Long queryId) {

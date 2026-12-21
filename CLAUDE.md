@@ -37,6 +37,7 @@ npm run build
 npx tsc -p tsconfig.app.json --noEmit   # vérification de types rapide
 npm run test:jest                        # Jest (jest-preset-angular), fichiers *.spec.ts
 npx jest chemin/vers/fichier.spec.ts     # un seul fichier de test
+npm run build:traitement-serveur         # script Node du traitement serveur des modèles (voir ci-dessous)
 ```
 `environment.ts` résout `apiUrl` à l'exécution : `/api` relatif sur localhost/4200 (passe par le proxy), sinon même hôte ; `window.__API_URL__` permet de forcer la valeur.
 
@@ -72,6 +73,14 @@ Multi-tenancy Hibernate par discriminant : les entités concernées portent `@or
 - Réconciliation : `ReconciliationController`, `ConfigurableReconciliationService`, règles de calcul (`CalculationRuleService`, règles de priorité dans `AUDIT/19-regles-calcul-priorite.md`).
 - Banque : services/controllers `OperationBancaire*` et `ReleveBancaire*` avec leurs services d'import ; logique de clé de dédoublonnage (`V26__banque_dedup_key.sql`, `OperationDedupKeyTest`) et check/validation (`V27`).
 - Suivi compense OP, TRX SF, contrôle interne BO partenaire, documents SOP/guides.
+- BigQuery (`service/bigquery/`) : chaque requête est extraite pour J-1 (à réconcilier) et J (vérifications), puis transformée par le modèle choisi sur la requête. Le fichier final va dans `<dossier surveillé>\bigquery`, et seuls les 3 derniers jours sont gardés.
+
+### Traitement des modèles côté serveur
+Le traitement d'un fichier par un modèle (équivalences, prétraitement, règles de colonnes, projection, doublons) est écrit **une seule fois**, en TypeScript, dans `frontend/src/app/traitement-modele/traitement-modele.pipeline.ts` :
+- l'écran Traitement l'utilise directement ;
+- le serveur l'exécute avec Node (extractions BigQuery, `TraitementModeleServeur.java`) via `backend/src/main/resources/traitement-serveur/traitement-modele.js`.
+
+Ce fichier est **généré et versionné** par `npm run build:traitement-serveur`, qui passe par `src/serveur/traitement-modele.cli.ts` et esbuild, avec Angular remplacé par un bouchon. Le reconstruire après toute modification du code des modèles (pipeline, `model-preprocessing`, `utils/`, `fr.json`), sinon le serveur et l'écran ne produisent plus le même fichier. Node doit être installé sur le serveur : PATH ou `traitement-serveur.node`.
 
 ## Notes spécifiques au dépôt
 - Un skill projet `.claude/skills/code-review` existe (revue Spring Boot + Angular, en français).

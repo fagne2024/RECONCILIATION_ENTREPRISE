@@ -548,6 +548,29 @@ export interface BOColumnFilter {
   caseSensitive?: boolean;
 }
 
+/**
+ * Modèle reçu de l'API (/api/auto-processing/models) ramené à la forme utilisée par l'application :
+ * {@code id} = identifiant métier (modelId) s'il existe, sinon l'identifiant base ; dates en Date.
+ * Partagée avec le traitement serveur (serveur/traitement-modele.cli.ts).
+ */
+export function normaliserModeleApi(model: any): AutoProcessingModel {
+  const rawId = model?.id;
+  const modelId = model?.modelId
+    ?? (typeof rawId === 'string' && !/^\d+$/.test(rawId) ? rawId : undefined);
+  const dbId = typeof rawId === 'number'
+    ? rawId
+    : (/^\d+$/.test(String(rawId ?? '')) ? Number(rawId) : undefined);
+
+  return {
+    ...model,
+    modelId: modelId ?? model?.modelId,
+    id: modelId ?? (dbId != null ? String(dbId) : (rawId != null ? String(rawId) : undefined)),
+    dbId,
+    createdAt: model.createdAt ? new Date(model.createdAt) : undefined,
+    updatedAt: model.updatedAt ? new Date(model.updatedAt) : undefined
+  };
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -690,21 +713,7 @@ export class AutoProcessingService {
 
   // Normaliser un modèle individuel
   private normalizeModel(model: any): AutoProcessingModel {
-    const rawId = model?.id;
-    const modelId = model?.modelId
-      ?? (typeof rawId === 'string' && !/^\d+$/.test(rawId) ? rawId : undefined);
-    const dbId = typeof rawId === 'number'
-      ? rawId
-      : (/^\d+$/.test(String(rawId ?? '')) ? Number(rawId) : undefined);
-
-    return {
-      ...model,
-      modelId: modelId ?? model?.modelId,
-      id: modelId ?? (dbId != null ? String(dbId) : (rawId != null ? String(rawId) : undefined)),
-      dbId,
-      createdAt: model.createdAt ? new Date(model.createdAt) : undefined,
-      updatedAt: model.updatedAt ? new Date(model.updatedAt) : undefined
-    };
+    return normaliserModeleApi(model);
   }
 
   getModels(): Promise<AutoProcessingModel[]> {

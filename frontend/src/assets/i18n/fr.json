@@ -3256,7 +3256,10 @@
       "deposit": "Déposer sur le drive",
       "redeposit": "Redéposer",
       "depositHint": "Range ce fichier sur le drive SharePoint ; la source « Drive » le propose ensuite avec les partenaires du pays.",
-      "depositDone": "Fichier déposé sur le drive : {{path}}"
+      "depositDone": "Fichier déposé sur le drive : {{path}}",
+      "jourAReconcilier": "Journée complète à réconcilier",
+      "jourVerification": "Données pour vérification (journée en cours ou plus ancienne)",
+      "traiteModele": "Traité par {{modele}} ({{extraites}} lignes extraites)"
     }
   },
   "LBL": {
@@ -9216,7 +9219,7 @@
     },
     "bigquery": {
       "title": "BigQuery",
-      "subtitle": "Utilise une requête BigQuery comme fichier BO de la réconciliation magique. Les extractions de la veille sont préparées automatiquement aux heures choisies ; dans le Lanceur, elles se chargent d'un clic avec les fichiers partenaires du dossier surveillé.",
+      "subtitle": "Utilise une requête BigQuery comme fichier BO de la réconciliation magique. Aux heures choisies, chaque requête est extraite pour J-1 (journée à réconcilier) et pour J (vérifications), puis transformée par son modèle ; dans le Lanceur, le fichier se charge d'un clic avec les fichiers partenaires du dossier surveillé.",
       "close": "Fermer",
       "loading": "Chargement…",
       "connexionTitle": "Connexion Google BigQuery",
@@ -9234,9 +9237,9 @@
       "connexionOk": "Connexion Google BigQuery réussie.",
       "confirmClearKey": "Effacer la clé du compte de service ? La préparation automatique sera désactivée.",
       "scheduleTitle": "Préparation automatique",
-      "scheduleHint": "Aux heures indiquées (heure du serveur), chaque requête active est exécutée pour la veille et son résultat est prêt dans le Lanceur.",
+      "scheduleHint": "Aux heures indiquées (heure du serveur), chaque requête active est exécutée pour J-1 puis pour J. Le lendemain, l'extraction J-1 remplace le fichier « J » de la veille. Les fichiers des 3 derniers jours sont gardés.",
       "enabled": "Préparation automatique active",
-      "enabledHint": "Exécute toutes les requêtes actives pour la veille aux heures indiquées.",
+      "enabledHint": "Exécute toutes les requêtes actives pour J-1 et J aux heures indiquées.",
       "hours": "Heures de préparation",
       "hoursHint": "Format HH:mm, séparées par des virgules (ex. 06:00, 12:00).",
       "nextRun": "Prochaine préparation",
@@ -9248,7 +9251,7 @@
       "save": "Enregistrer",
       "configSaved": "Configuration enregistrée.",
       "queriesTitle": "Requêtes",
-      "queriesHint": "Seules les requêtes de lecture (SELECT / WITH) sont acceptées. Le paramètre @date reçoit la date des opérations (la veille par défaut).",
+      "queriesHint": "Seules les requêtes de lecture (SELECT / WITH) sont acceptées. Le paramètre @date reçoit la date des opérations (J-1 et J en préparation automatique, la veille par défaut à la main).",
       "addQuery": "Ajouter une requête",
       "label": "Libellé",
       "prefix": "Préfixe du fichier BO",
@@ -9304,7 +9307,15 @@
       "driveLauncherOnly": "Lanceur uniquement",
       "driveDeposit": "Déposer sur le drive",
       "driveRedeposit": "Redéposer sur le drive",
-      "driveDone": "Fichier déposé sur le drive : {{path}}"
+      "driveDone": "Fichier déposé sur le drive : {{path}}",
+      "modele": "Modèle de traitement",
+      "modeleAucun": "Aucun (fichier brut)",
+      "modeleHint": "Le résultat est transformé par ce modèle (mêmes paramètres que l'écran Traitement) avant d'être rangé pour la réconciliation. Le préfixe du fichier suit le modèle.",
+      "modeleTag": "Traité par {{nom}}",
+      "sansDate": "Cette requête n'utilise pas @date : les extractions J-1 et J renverront les mêmes lignes. Filtrez sur @date (ex. WHERE DATE(date_transaction) = @date).",
+      "sansDateTag": "sans @date",
+      "extraites": "{{n}} extraites",
+      "fichiersHint": "Fichiers prêts pour la réconciliation (après le modèle) : {{path}}"
     },
     "envoisMails": {
       "logosTitle": "Logos du rapport",

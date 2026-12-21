@@ -91,6 +91,12 @@ public class BigQueryConfigController {
         return handle(() -> service.extractNow(id, date, currentUser()), HttpStatus.OK);
     }
 
+    /** Modèles (Configuration › Modèles) applicables au résultat d'une requête avant la réconciliation. */
+    @GetMapping("/modeles")
+    public ResponseEntity<?> modeles() {
+        return handle(service::modelesDisponibles, HttpStatus.OK);
+    }
+
     /** Onglets « Modèles transaction » de la synchronisation SharePoint où déposer un résultat. */
     @GetMapping("/drive-destinations")
     public ResponseEntity<?> driveDestinations() {

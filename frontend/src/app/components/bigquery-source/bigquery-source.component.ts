@@ -188,7 +188,7 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
       }
       this.refresh();
       const file = await firstValueFrom(this.service.extractFile(extract.id, extract.fileName));
-      this.filesReady.emit({ boFile: file, partnerFiles: [], launch: false });
+      this.filesReady.emit({ boFile: file, partnerFiles: [], launch: false, modelNames: this.modeleDuFichier(file, extract.modeleNom) });
     } catch (err) {
       this.popupService.showError(this.errorMessage(err));
     } finally {
@@ -197,18 +197,24 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Fichier déjà traité par le modèle de sa requête : ce modèle est utilisé pour la réconciliation. */
+  private modeleDuFichier(file: File, modeleNom: string | null | undefined): Record<string, string> | undefined {
+    return modeleNom ? { [file.name]: modeleNom } : undefined;
+  }
+
   async useExtract(e: BigQueryReadyExtract, launch = false): Promise<void> {
     this.loadingFiles = true;
     this.cdr.markForCheck();
     try {
       const boFile = await firstValueFrom(this.service.extractFile(e.extractId, e.fileName));
+      const modelNames = this.modeleDuFichier(boFile, e.modeleNom);
       const partnerFiles = launch ? await this.downloadSelectedPartners() : [];
       if (launch && !partnerFiles.length) {
         this.popupService.showWarning(this.t('noPartnerSelected'));
-        this.filesReady.emit({ boFile, partnerFiles: [], launch: false });
+        this.filesReady.emit({ boFile, partnerFiles: [], launch: false, modelNames });
         return;
       }
-      this.filesReady.emit({ boFile, partnerFiles, launch });
+      this.filesReady.emit({ boFile, partnerFiles, launch, modelNames });
     } catch (err) {
       this.popupService.showError(this.errorMessage(err));
     } finally {

@@ -3,13 +3,11 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom, Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import {
-  mergeBuiltInEquivalences,
   ConditionValueMapping,
-  expandConditionValuesWithMappings,
   ColumnNormalizationPlan,
-  ModelColumnEquivalence,
-  normalizeRowsByHeaderSet
+  ModelColumnEquivalence
 } from '../utils/model-column-normalization.util';
+import { equivalencesDesModeles, normaliserLignesVersModele } from '../traitement-modele/traitement-modele.pipeline';
 
 /**
  * Configuration > Normalisation modèle : en-têtes équivalents des colonnes par défaut.
@@ -67,18 +65,7 @@ export class ModelNormalizationService {
         return [];
       });
     }
-    const all = await this.allCache;
-    const result: ModelColumnEquivalence[] = [];
-    const seen = new Set<string>();
-    for (const id of ids) {
-      for (const eq of all.filter(e => e.modelId === id)) {
-        if (!seen.has(eq.columnName)) {
-          seen.add(eq.columnName);
-          result.push(eq);
-        }
-      }
-    }
-    return result;
+    return equivalencesDesModeles(await this.allCache, ids);
   }
 
   /**
@@ -96,20 +83,10 @@ export class ModelNormalizationService {
     /** Renommages de valeurs du modèle : une condition reconnaît aussi la valeur d'origine. */
     valueMappings?: readonly ConditionValueMapping[] | null
   ): Promise<{ rows: Record<string, string>[]; plan: ColumnNormalizationPlan }> {
-    const empty: ColumnNormalizationPlan = { renames: [], missing: [], ignored: [] };
     if (!rows?.length) {
-      return { rows, plan: empty };
+      return { rows, plan: { renames: [], missing: [], ignored: [] } };
     }
-    let equivalences = await this.getForModels(modelIds);
-    if (builtIn?.equivalences?.length) {
-      equivalences = mergeBuiltInEquivalences(equivalences, builtIn.equivalences, builtIn.modelColumns);
-    }
-    if (!equivalences.length) {
-      return { rows, plan: empty };
-    }
-    equivalences = expandConditionValuesWithMappings(equivalences, valueMappings);
-    // Un plan par jeu d'en-têtes : des lignes issues de plusieurs fichiers (en-têtes différents)
-    // sont toutes normalisées, pas seulement celles qui ressemblent à la première ligne.
-    return normalizeRowsByHeaderSet(rows, equivalences, templateColumns, { yieldFn });
+    // Même normalisation que le traitement serveur (traitement-modele.pipeline.ts).
+    return normaliserLignesVersModele(rows, await this.getForModels(modelIds), templateColumns, builtIn, valueMappings, yieldFn);
   }
 }

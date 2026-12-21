@@ -42,6 +42,13 @@ public class BigQueryQueryEntity {
     @Column(name = "bo_file_prefix", nullable = false, length = 100)
     private String boFilePrefix;
 
+    /**
+     * Modèle de traitement appliqué au résultat avant de le ranger pour la réconciliation
+     * (identifiant de l'écran : modelId, sinon identifiant base). Null = fichier brut.
+     */
+    @Column(name = "model_id", length = 255)
+    private String modelId;
+
     @Column(name = "enabled", nullable = false)
     private Boolean enabled = true;
 

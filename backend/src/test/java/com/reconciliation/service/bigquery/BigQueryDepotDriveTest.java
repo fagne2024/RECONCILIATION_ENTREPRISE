@@ -39,11 +39,12 @@ class BigQueryDepotDriveTest {
                         List.of("PAYS", "SERVICE", "ENV", "MOIS"))));
         service = new BigQueryReconciliationService(mock(BigQueryConfigRepository.class), queries,
                 mock(BigQueryExtractRepository.class), mock(BigQueryClient.class), mock(SecretCipher.class),
-                mock(EntrepriseWatchFolderService.class), drive, mock(JdbcTemplate.class), false, "target/bq-test");
+                mock(EntrepriseWatchFolderService.class), drive, mock(JdbcTemplate.class),
+                mock(TraitementModeleServeur.class), false, "target/bq-test");
     }
 
     private static QueryRequest req(Long onglet, String pays, String env, String svc, Boolean auto) {
-        return new QueryRequest("Transactions", SQL, "trxbo", true, onglet, pays, env, svc, auto);
+        return new QueryRequest("Transactions", SQL, "trxbo", true, onglet, pays, env, svc, auto, null);
     }
 
     @Test

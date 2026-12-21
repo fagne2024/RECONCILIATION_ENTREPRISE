@@ -82,8 +82,15 @@
       <ul class="bq-list" *ngIf="extracts.length">
         <li *ngFor="let e of extracts">
           <div class="info">
-            <b>{{ e.libelle }}</b>
+            <b>{{ e.libelle }}
+              <span class="jour" [class.a-reconcilier]="e.aReconcilier"
+                    [title]="(e.aReconcilier ? 'LNC.bq.jourAReconcilier' : 'LNC.bq.jourVerification') | translate">{{ e.jour }}</span>
+              <span class="jour-date">{{ e.dateParam | date:'dd/MM/yyyy' }}</span></b>
             <span>{{ e.fileName }} · {{ 'LNC.bq.rows' | translate: { count: e.rowCount } }} · {{ formatSize(e.fileBytes) }}</span>
+            <small *ngIf="e.modeleNom" [title]="e.traitementMessage || ''">
+              <i class="fas fa-wand-magic-sparkles"></i>
+              {{ 'LNC.bq.traiteModele' | translate: { modele: e.modeleNom, extraites: e.lignesExtraites ?? e.rowCount } }}
+            </small>
             <small>{{ 'LNC.bq.preparedAt' | translate }} {{ e.preparedAt | date:'dd/MM/yyyy HH:mm' }}
               ({{ (e.declencheur === 'AUTO' ? 'LNC.bq.auto' : 'LNC.bq.manual') | translate }})</small>
             <small *ngIf="e.driveStatus === 'OK'" [title]="e.driveChemin || ''">

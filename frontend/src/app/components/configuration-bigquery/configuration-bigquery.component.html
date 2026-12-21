@@ -94,6 +94,7 @@
           <span>{{ 'CFG.bigquery.subfolder' | translate }}</span>
           <input type="text" [(ngModel)]="form.partnerSubfolder" maxlength="100">
           <small *ngIf="config?.dossierPartenaires">{{ 'CFG.bigquery.subfolderHint' | translate: { path: config?.dossierPartenaires } }}</small>
+          <small *ngIf="config?.dossierFichiers">{{ 'CFG.bigquery.fichiersHint' | translate: { path: config?.dossierFichiers } }}</small>
         </label>
         <label class="fld">
           <span>{{ 'CFG.bigquery.maxRows' | translate }}</span>
@@ -125,6 +126,14 @@
         <label class="fld">
           <span>{{ 'CFG.bigquery.label' | translate }}</span>
           <input type="text" name="libelle" [(ngModel)]="editing.libelle" maxlength="150" placeholder="Transactions BO" required>
+        </label>
+        <label class="fld">
+          <span>{{ 'CFG.bigquery.modele' | translate }}</span>
+          <select name="modelId" [(ngModel)]="editing.modelId" (ngModelChange)="onModeleChange()">
+            <option [ngValue]="null">{{ 'CFG.bigquery.modeleAucun' | translate }}</option>
+            <option *ngFor="let m of modeles" [ngValue]="m.id">{{ m.nom }}{{ m.filePattern ? ' (' + m.filePattern + ')' : '' }}</option>
+          </select>
+          <small>{{ 'CFG.bigquery.modeleHint' | translate }}</small>
         </label>
         <label class="fld">
           <span>{{ 'CFG.bigquery.prefix' | translate }}</span>
@@ -182,6 +191,7 @@
         <label class="fld span-all">
           <span>{{ 'CFG.bigquery.sql' | translate }}</span>
           <textarea name="sqlText" rows="9" class="mono" [(ngModel)]="editing.sqlText" spellcheck="false" required></textarea>
+          <small class="warn" *ngIf="sansParametreDate(editing.sqlText)"><i class="fas fa-triangle-exclamation"></i> {{ 'CFG.bigquery.sansDate' | translate }}</small>
           <small>{{ 'CFG.bigquery.sqlHint' | translate }}</small>
         </label>
         <div class="acts span-all">
@@ -213,8 +223,10 @@
             </thead>
             <tbody>
               <tr *ngFor="let q of queries" [class.disabled]="!q.enabled">
-                <td><b>{{ q.libelle }}</b> <span class="tag" *ngIf="!q.enabled">{{ 'CFG.bigquery.inactive' | translate }}</span></td>
-                <td><code>{{ q.boFilePrefix }}_BQ_aaaammjj.csv</code></td>
+                <td><b>{{ q.libelle }}</b> <span class="tag" *ngIf="!q.enabled">{{ 'CFG.bigquery.inactive' | translate }}</span>
+                  <span class="tag warn" *ngIf="sansParametreDate(q.sqlText)" [title]="'CFG.bigquery.sansDate' | translate">{{ 'CFG.bigquery.sansDateTag' | translate }}</span></td>
+                <td><code>{{ q.boFilePrefix }}_BQ_aaaammjj.csv</code>
+                  <div class="muted" *ngIf="q.modelId">{{ 'CFG.bigquery.modeleTag' | translate: { nom: modele(q.modelId)?.nom || q.modelId } }}</div></td>
                 <td>
                   <ng-container *ngIf="driveLabel(q) as dl; else noDrive">
                     {{ dl }}
@@ -288,10 +300,11 @@
                 <div class="muted" *ngIf="h.declencheur !== 'AUTO' && h.utilisateur">{{ h.utilisateur }}</div></td>
               <td>{{ h.queryLibelle || '—' }}</td>
               <td>{{ h.dateParam ? (h.dateParam | date:'dd/MM/yyyy') : '—' }}</td>
-              <td class="num"><b>{{ h.rowCount }}</b></td>
+              <td class="num"><b>{{ h.rowCount }}</b>
+                <div class="muted" *ngIf="h.modeleNom && h.lignesExtraites != null" [title]="h.modeleNom">{{ 'CFG.bigquery.extraites' | translate: { n: h.lignesExtraites } }}</div></td>
               <td>
                 <span class="status" [class.ok]="h.status === 'OK'" [class.ko]="h.status === 'ERREUR'">{{ h.status }}</span>
-                <div class="msg" [title]="h.message || ''">{{ h.message || h.fileName }}</div>
+                <div class="msg" [title]="(h.message || '') + (h.traitementMessage ? '\n' + h.traitementMessage : '')">{{ h.message || h.fileName }}</div>
               </td>
               <td>
                 <ng-container *ngIf="h.driveStatus; else noDep">
