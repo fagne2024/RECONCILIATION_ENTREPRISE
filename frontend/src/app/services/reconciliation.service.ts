@@ -69,6 +69,7 @@ export interface ProgressUpdate {
 })
 export class ReconciliationService implements OnInit, OnDestroy {
     private static readonly MAX_429_RETRIES = 4;
+    private static readonly MAX_CHUNK_429_RETRIES = 10;
     private static readonly LAUNCH_WATCHDOG_MS = 30_000;
     private static readonly LAUNCH_WATCHDOG_MAX_MS = 600_000;
     private static readonly LIVE_PROGRESS_POLL_MS = 1_500;
@@ -120,13 +121,17 @@ export class ReconciliationService implements OnInit, OnDestroy {
     constructor(private http: HttpClient, private appStateService: AppStateService) {
     }
 
-    private with429Retry<T>(factory: () => Observable<T>, attempt = 0): Observable<T> {
+    private with429Retry<T>(
+        factory: () => Observable<T>,
+        attempt = 0,
+        maxRetries = ReconciliationService.MAX_429_RETRIES
+    ): Observable<T> {
         return factory().pipe(
             catchError((error: HttpErrorResponse | any) => {
-                if (error?.status === 429 && attempt < ReconciliationService.MAX_429_RETRIES) {
+                if (error?.status === 429 && attempt < maxRetries) {
                     const delayMs = Math.min(3000 * Math.pow(2, attempt), 30000);
                     return timer(delayMs).pipe(
-                        switchMap(() => this.with429Retry(factory, attempt + 1))
+                        switchMap(() => this.with429Retry(factory, attempt + 1, maxRetries))
                     );
                 }
 
@@ -2572,11 +2577,20 @@ export class ReconciliationService implements OnInit, OnDestroy {
                                (error.error && error.error.message && error.error.message.includes('timeout'));
                     };
                     
-                    chunkRequestSub = this.http.post<ReconciliationResponse>(`${this.apiUrl}/reconcile`, chunkRequest, {
-                        headers: new HttpHeaders({
-                            'Content-Type': 'application/json'
-                        })
-                    }).pipe(
+                    // 429 = verrou « une réconciliation par utilisateur » tenu par une autre requête
+                    // (ex. la magique lance plusieurs services en parallèle) : on attend et on renvoie
+                    // le chunk. Sans cela le chunk entier finissait en écarts BO (prod 21/12,
+                    // GA_PAIEMENTMARCHAND_AIRTEL : 50 000 lignes BO comptées en écarts).
+                    // 3+6+12+24+30×6 s ≈ 4 min d'attente maximum.
+                    chunkRequestSub = this.with429Retry(
+                        () => this.http.post<ReconciliationResponse>(`${this.apiUrl}/reconcile`, chunkRequest, {
+                            headers: new HttpHeaders({
+                                'Content-Type': 'application/json'
+                            })
+                        }),
+                        0,
+                        ReconciliationService.MAX_CHUNK_429_RETRIES
+                    ).pipe(
                         timeout(RECONCILIATION_TIMEOUT),
                         retry({
                             count: 0,
@@ -2705,21 +2719,14 @@ export class ReconciliationService implements OnInit, OnDestroy {
                                 }, backoffDelay);
                             } else {
                                 
-                                if (isTimeout) {
-                                } else {
-                                }
-                                
-                                // En cas d'erreur, ajouter le chunk comme "bo-only"
-                                chunkResults.set(chunkIndex, {
-                                    matches: [],
-                                    boOnly: boChunk,
-                                    matchedKeyCounts: new Map()
-                                });
-
-                                // Chunk en échec : arrêter son suivi temps réel
+                                // Chunk en échec définitif : on ARRÊTE la réconciliation. Avant, le
+                                // chunk entier était rangé en écarts BO sans avertissement, ce qui
+                                // produisait un résultat faux (ex. 50 000 écarts BO + 50 000 écarts
+                                // partenaire pour un chunk refusé par le verrou, HTTP 429).
                                 activeChunkSessions.delete(chunkIndex);
                                 chunkBackendProgress.delete(chunkIndex);
-                                emitCombinedChunkProgress();
+                                stopLiveProgressPolling();
+                                runState.cancelled = true;
 
                                 // Libérer le cache backend de la session même en cas d'échec :
                                 // le job a pu être créé côté serveur avant l'erreur, sinon sans effet.
@@ -2730,7 +2737,27 @@ export class ReconciliationService implements OnInit, OnDestroy {
                                         error: (e: any) => console.warn(`[reconcile] Échec libération backend session ${chunkSessionId}:`, e)
                                     });
                                 
-                                processChunkResults().then(() => resolve()).catch(reject);
+                                const raison = error?.status === 429
+                                    ? I18nService.t('MSG.chunkEchecVerrou')
+                                    : isTimeout
+                                        ? I18nService.t('MSG.chunkEchecDelai')
+                                        : I18nService.t('MSG.chunkEchecServeur', {
+                                            statut: error?.status ? `(HTTP ${error.status})` : ''
+                                        });
+                                const message = I18nService.t('MSG.chunkEchecMessage', {
+                                    partie: chunkIndex + 1,
+                                    total: boChunks.length,
+                                    lignes: boChunk.length,
+                                    raison
+                                });
+                                console.error(`[reconcile] ${message}`, error);
+                                if (!observer.closed) {
+                                    observer.error(Object.assign(new Error(message), {
+                                        status: error?.status,
+                                        error: { message }
+                                    }));
+                                }
+                                resolve();
                             }
                         }
                     });

@@ -3640,7 +3640,11 @@
       "keep": "conserver",
       "end": "fin",
       "position": "position {{n}}"
-    }
+    },
+    "chunkEchecMessage": "Réconciliation interrompue : la partie {{partie}}/{{total}} ({{lignes}} lignes BO) n'a pas pu être traitée — {{raison}}. Aucun résultat partiel n'est affiché. Relancez la réconciliation.",
+    "chunkEchecVerrou": "une autre réconciliation de votre compte occupe le serveur",
+    "chunkEchecDelai": "le serveur n'a pas répondu à temps",
+    "chunkEchecServeur": "erreur serveur {{statut}}"
   },
   "NAV": {
     "accounting": "Comptabilité",

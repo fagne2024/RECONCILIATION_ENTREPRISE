@@ -3640,7 +3640,11 @@
       "keep": "keep",
       "end": "end",
       "position": "position {{n}}"
-    }
+    },
+    "chunkEchecMessage": "Reconciliation stopped: part {{partie}}/{{total}} ({{lignes}} BO rows) could not be processed — {{raison}}. No partial result is shown. Please run the reconciliation again.",
+    "chunkEchecVerrou": "another reconciliation of your account is using the server",
+    "chunkEchecDelai": "the server did not respond in time",
+    "chunkEchecServeur": "server error {{statut}}"
   },
   "NAV": {
     "accounting": "Accounting",
