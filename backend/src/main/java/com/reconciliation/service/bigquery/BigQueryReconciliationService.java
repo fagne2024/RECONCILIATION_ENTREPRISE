@@ -445,7 +445,10 @@ public class BigQueryReconciliationService {
             long finales = rows;
             String erreurTraitement = null;
             if (q.getModelId() != null && rows > 0) {
-                TraitementModeleServeur.Resultat r = traitement.traiter(q.getModelId(), brut, finalTmp, null, null);
+                // Colonnes ENV / Pays du modèle remplies avec la destination drive, comme l'écran
+                // Traitement quand on y choisit le pays et l'environnement.
+                TraitementModeleServeur.Resultat r = traitement.traiter(q.getModelId(), brut, finalTmp,
+                        q.getDriveEnv(), q.getDrivePays());
                 e.setModeleNom(limit(traitement.modele(q.getModelId()).map(TraitementModeleServeur.ModeleDisponible::nom)
                         .orElse(q.getModelId()), 255));
                 e.setTraitementMessage(limit(String.join("\n", r.messages()), 4000));

@@ -262,11 +262,30 @@ export class ConfigurationBigqueryComponent implements OnInit, OnDestroy {
     return p ? p.toUpperCase() : null;
   }
 
-  /** Choix du modèle : le nom du fichier suit le modèle (ex. TRXGU1_BQ_aaaammjj.csv). */
+  /**
+   * Choix du modèle : le nom du fichier suit le modèle (ex. TRXGU1_BQ_aaaammjj.csv) et, sans
+   * destination drive, l'onglet « Modèles transaction » du même nom est proposé avec le dépôt
+   * automatique (reste à choisir le pays / l'environnement).
+   */
   onModeleChange(): void {
     if (!this.editing) return;
     const prefixe = ConfigurationBigqueryComponent.prefixeDuModele(this.modele(this.editing.modelId)?.filePattern);
-    if (prefixe) this.editing.boFilePrefix = prefixe;
+    if (!prefixe) return;
+    this.editing.boFilePrefix = prefixe;
+    if (this.editing.driveOngletId == null) {
+      const onglet = this.ongletDuModele(prefixe);
+      if (onglet) {
+        this.editing.driveOngletId = onglet.id;
+        this.editing.driveAuto = true;
+      }
+    }
+  }
+
+  /** Onglet BO du drive dont le dossier (ou le libellé) porte le nom du modèle : TRXGU1, USSDGU1… */
+  ongletDuModele(prefixe: string): BigQueryDriveDestination | undefined {
+    const p = prefixe.toUpperCase();
+    return this.destinations.find(d => d.roleFichiers === 'BO'
+      && ((d.dossier || '').toUpperCase() === p || (d.libelle || '').toUpperCase() === p));
   }
 
   /** Sans @date, les extractions J et J-1 renverraient les mêmes lignes. */
