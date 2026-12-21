@@ -3088,7 +3088,8 @@
       "templateExcelAvecMacrosXltm": "Template Excel avec macros (.xltm)",
       "lancerLaCertification": "Lancer la certification",
       "lancerLaReconciliationAutomatique": "🔄 Lancer la Réconciliation Automatique",
-      "modeleSelectionneParDefaut": "Modèle sélectionné par défaut : {{p0}}"
+      "modeleSelectionneParDefaut": "Modèle sélectionné par défaut : {{p0}}",
+      "unSeulPartenaireAssiste": "Le mode assisté réconcilie un seul fichier partenaire : « {{p0}} » est utilisé. Pour plusieurs partenaires à la fois, utilisez la réconciliation magique."
     }
   },
   "LNC": {
@@ -3259,7 +3260,8 @@
       "depositDone": "Fichier déposé sur le drive : {{path}}",
       "jourAReconcilier": "Journée complète à réconcilier",
       "jourVerification": "Données pour vérification (journée en cours ou plus ancienne)",
-      "traiteModele": "Traité par {{modele}} ({{extraites}} lignes extraites)"
+      "traiteModele": "Traité par {{modele}} ({{extraites}} lignes extraites)",
+      "usePartner": "Utiliser comme fichier partenaire"
     }
   },
   "LBL": {

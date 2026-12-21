@@ -51,7 +51,7 @@
           <ul class="bq-list" *ngIf="g.partenaires.length">
             <li *ngFor="let f of g.partenaires">
               <label class="drive-pick">
-                <input type="checkbox" [(ngModel)]="f.selected">
+                <input type="checkbox" [(ngModel)]="f.selected" (ngModelChange)="choisirPartenaire(f, g.partenaires)">
                 <span class="info">
                   <b>{{ f.fichier }}<i class="fas fa-folder" *ngIf="f.dossier" [title]="'LNC.bq.driveFolder' | translate"></i></b>
                   <span>{{ driveTag(f) }}</span>
@@ -64,7 +64,7 @@
             <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" (click)="utiliserDrive(g, false)" [disabled]="loadingFiles || extracting">
               {{ 'LNC.bq.driveLoad' | translate }}
             </button>
-            <button type="button" class="ds-btn ds-btn--primary ds-btn--sm" (click)="utiliserDrive(g, true)"
+            <button type="button" class="ds-btn ds-btn--primary ds-btn--sm" *ngIf="!assisted" (click)="utiliserDrive(g, true)"
                     [disabled]="loadingFiles || extracting || !g.boJeton || !partenairesCoches(g)"
                     [title]="'LNC.bq.driveOneClickHint' | translate">
               <i class="fas" [ngClass]="loadingFiles ? 'fa-spinner fa-spin' : 'fa-bolt'"></i>
@@ -112,7 +112,7 @@
             <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" (click)="useExtract(e)" [disabled]="loadingFiles || extracting">
               {{ 'LNC.bq.useAsBo' | translate }}
             </button>
-            <button type="button" class="ds-btn ds-btn--primary ds-btn--sm" (click)="useExtract(e, true)"
+            <button type="button" class="ds-btn ds-btn--primary ds-btn--sm" *ngIf="!assisted" (click)="useExtract(e, true)"
                     [disabled]="loadingFiles || extracting || !selectedPartnerCount"
                     [title]="'LNC.bq.oneClickHint' | translate">
               <i class="fas" [ngClass]="loadingFiles ? 'fa-spinner fa-spin' : 'fa-bolt'"></i>
@@ -149,14 +149,14 @@
       <p class="hint err" *ngIf="partnerError">{{ partnerError }}</p>
       <p class="hint" *ngIf="!partnerError && !partnerFiles.length">{{ 'LNC.bq.noPartner' | translate }}</p>
       <ng-container *ngIf="partnerFiles.length">
-        <div class="bq-row small">
+        <div class="bq-row small" *ngIf="!assisted">
           <button type="button" class="link" (click)="toggleAll(true)">{{ 'LNC.bq.all' | translate }}</button>
           <button type="button" class="link" (click)="toggleAll(false)">{{ 'LNC.bq.none' | translate }}</button>
         </div>
         <ul class="bq-files">
           <li *ngFor="let f of partnerFiles">
             <label>
-              <input type="checkbox" [(ngModel)]="f.selected">
+              <input type="checkbox" [(ngModel)]="f.selected" (ngModelChange)="choisirPartenaire(f, partnerFiles)">
               <span class="n">{{ f.fileName }}</span>
               <span class="z">{{ formatSize(f.size) }} · {{ f.lastModified | date:'dd/MM HH:mm' }}</span>
             </label>
@@ -164,7 +164,7 @@
         </ul>
         <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" (click)="addSelectedPartners()"
                 [disabled]="loadingFiles || !selectedPartnerCount">
-          {{ 'LNC.bq.addPartners' | translate: { count: selectedPartnerCount } }}
+          {{ (assisted ? 'LNC.bq.usePartner' : 'LNC.bq.addPartners') | translate: { count: selectedPartnerCount } }}
         </button>
       </ng-container>
     </div>

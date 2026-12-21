@@ -3088,7 +3088,8 @@
       "templateExcelAvecMacrosXltm": "Excel template with macros (.xltm)",
       "lancerLaCertification": "Run the certification",
       "lancerLaReconciliationAutomatique": "🔄 Run the automatic reconciliation",
-      "modeleSelectionneParDefaut": "Default model selected: {{p0}}"
+      "modeleSelectionneParDefaut": "Default model selected: {{p0}}",
+      "unSeulPartenaireAssiste": "Assisted mode reconciles a single partner file: \"{{p0}}\" is used. For several partners at once, use the magic reconciliation."
     }
   },
   "LNC": {
@@ -3259,7 +3260,8 @@
       "depositDone": "File uploaded to the drive: {{path}}",
       "jourAReconcilier": "Full day to reconcile",
       "jourVerification": "Data for checks (current or older day)",
-      "traiteModele": "Processed by {{modele}} ({{extraites}} rows extracted)"
+      "traiteModele": "Processed by {{modele}} ({{extraites}} rows extracted)",
+      "usePartner": "Use as partner file"
     }
   },
   "LBL": {

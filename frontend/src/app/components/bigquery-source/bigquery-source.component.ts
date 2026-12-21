@@ -57,6 +57,11 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
   /** Date (aaaa-mm-jj) et pays du lien « réconciliation prête » : recherche lancée à l'ouverture. */
   @Input() driveDate: string | null = null;
   @Input() drivePays: string | null = null;
+  /**
+   * Mode assisté : un seul fichier partenaire à la fois (choix unique) et pas de lancement en un
+   * clic ; les fichiers choisis remplissent les emplacements BO / partenaire de l'écran.
+   */
+  @Input() assisted = false;
 
   private destroy$ = new Subject<void>();
 
@@ -141,8 +146,9 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
         const since = this.extractDate();
         this.partnerFiles = (files || []).map(f => ({
           ...f,
-          // Présélection : fichiers déposés depuis la date des opérations extraites
-          selected: !since || (f.lastModified || '').slice(0, 10) >= since
+          // Présélection : fichiers déposés depuis la date des opérations extraites (aucune en
+          // mode assisté, où l'utilisateur choisit son unique fichier partenaire)
+          selected: !this.assisted && (!since || (f.lastModified || '').slice(0, 10) >= since)
         }));
         this.partnerError = null;
         this.cdr.markForCheck();
@@ -167,6 +173,14 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
 
   toggleAll(value: boolean): void {
     this.partnerFiles.forEach(f => f.selected = value);
+  }
+
+  /** Mode assisté : cocher un fichier partenaire décoche les autres (un seul partenaire). */
+  choisirPartenaire(f: { selected: boolean }, liste: { selected: boolean }[]): void {
+    if (this.assisted && f.selected) {
+      liste.forEach(autre => { if (autre !== f) autre.selected = false; });
+    }
+    this.cdr.markForCheck();
   }
 
   /** Extraction à l'instant T, puis utilisation comme fichier BO. */
@@ -260,7 +274,7 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$)).subscribe({
         next: listing => {
           this.driveListing = listing;
-          this.driveGroupes = BigquerySourceComponent.grouper(listing);
+          this.driveGroupes = BigquerySourceComponent.grouper(listing, this.assisted);
           this.driveLoading = false;
           this.cdr.markForCheck();
         },
@@ -274,7 +288,7 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
       });
   }
 
-  private static grouper(listing: DriveListing): DriveGroupe[] {
+  private static grouper(listing: DriveListing, unPartenaire = false): DriveGroupe[] {
     const pays = new Map<string, DriveGroupe>();
     const groupe = (code: string) => {
       let g = pays.get(code);
@@ -287,19 +301,27 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
     listing.bo.forEach(f => groupe(f.pays).bo.push(f));
     listing.partenaires.forEach(f => groupe(f.pays).partenaires.push({ ...f, selected: true }));
     const out = [...pays.values()].sort((a, b) => a.pays.localeCompare(b.pays));
-    out.forEach(g => BigquerySourceComponent.choisirBo(g, g.bo[0]?.jeton ?? null));
+    out.forEach(g => BigquerySourceComponent.choisirBo(g, g.bo[0]?.jeton ?? null, unPartenaire));
     return out;
   }
 
-  /** BO choisi ; les partenaires du même environnement (ou sans environnement) sont cochés. */
-  static choisirBo(g: DriveGroupe, jeton: string | null): void {
+  /**
+   * BO choisi ; les partenaires du même environnement (ou sans environnement) sont cochés, ou
+   * seulement le premier d'entre eux avec {@code unPartenaire} (mode assisté).
+   */
+  static choisirBo(g: DriveGroupe, jeton: string | null, unPartenaire = false): void {
     g.boJeton = jeton;
     const env = (g.bo.find(b => b.jeton === jeton)?.env || '').toUpperCase();
-    g.partenaires.forEach(p => p.selected = !env || !p.env || p.env.toUpperCase() === env);
+    let premier = true;
+    g.partenaires.forEach(p => {
+      const memeEnv = !env || !p.env || p.env.toUpperCase() === env;
+      p.selected = memeEnv && (!unPartenaire || premier);
+      if (p.selected) premier = false;
+    });
   }
 
   selectBo(g: DriveGroupe, jeton: string): void {
-    BigquerySourceComponent.choisirBo(g, jeton);
+    BigquerySourceComponent.choisirBo(g, jeton, this.assisted);
     this.cdr.markForCheck();
   }
 

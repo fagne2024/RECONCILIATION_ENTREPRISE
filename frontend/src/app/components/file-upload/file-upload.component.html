@@ -818,6 +818,9 @@
 
     <!-- Mode Automatique -->
     <div class="auto-reconciliation-area" *ngIf="reconciliationMode === 'automatic'">
+        <!-- Sources BigQuery / drive (comme la réconciliation magique), mode assisté uniquement -->
+        <app-bigquery-source *ngIf="assistedOnly && !certificationMode" [assisted]="true"
+                             (filesReady)="onSourceAutoFiles($event)"></app-bigquery-source>
         <div class="file-upload-area">
             <div class="file-input-container" (click)="autoBoFileInput.click()" [class.has-file]="autoBoFile || autoBoData.length > 0">
                 <div class="file-icon"><i class="fas fa-building"></i></div>

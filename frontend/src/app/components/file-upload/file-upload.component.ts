@@ -9,6 +9,7 @@ import { PaysService, PAYS_TRAITEMENT_PAR_DEFAUT } from '../../services/pays.ser
 import { BoModelHint, PartnerConditionalKeysService } from '../../services/partner-conditional-keys.service';
 import { ModelPreProcessingService } from '../../services/model-preprocessing.service';
 import { colonnesAttenduesModele, collecterColonnesEntree, traiterLignesModele } from '../../traitement-modele/traitement-modele.pipeline';
+import { BigquerySourceComponent, BigQueryLaunchFiles } from '../bigquery-source/bigquery-source.component';
 import { ExportOptimizationService } from '../../services/export-optimization.service';
 import { TraitementBackgroundService } from '../../services/traitement-background.service';
 import { OrangeMoneyUtilsService } from '../../services/orange-money-utils.service';
@@ -166,7 +167,7 @@ const MAX_FILTER_STEP_HISTORY = 30;
 @Component({
     selector: 'app-file-upload',
     standalone: true,
-    imports: [CommonModule, FormsModule, TranslateModule, GroupesMailingPickerComponent],
+    imports: [CommonModule, FormsModule, TranslateModule, GroupesMailingPickerComponent, BigquerySourceComponent],
     templateUrl: './file-upload.component.html',
     styleUrls: ['./file-upload.component.scss']
 })
@@ -7082,15 +7083,46 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     async onAutoBoFileSelected(event: Event): Promise<void> {
         const input = event.target as HTMLInputElement;
         if (input.files?.length) {
-            const file = input.files[0];
-            if (!(await this.verifierModeleConfigurePourFichier(file.name, true))) {
-                this.resetFileInput(this.autoBoFileInputRef);
-                return;
-            }
+            await this.chargerFichierAssiste(input.files[0], true);
+        }
+    }
+
+    /**
+     * Mode assisté : fichier BO ou partenaire placé dans son emplacement (sélection à la main, ou
+     * sources BigQuery / drive), après contrôle du modèle configuré.
+     */
+    private async chargerFichierAssiste(file: File, isBo: boolean): Promise<void> {
+        if (!(await this.verifierModeleConfigurePourFichier(file.name, isBo))) {
+            this.resetFileInput(isBo ? this.autoBoFileInputRef : this.autoPartnerFileInputRef);
+            return;
+        }
+        if (isBo) {
             this.autoBoFile = file;
-            this.autoBoFileName = this.autoBoFile.name; // Conserver le nom du fichier
-            this.cd.detectChanges(); // Forcer la mise à jour de la vue
-            this.parseAutoFile(this.autoBoFile, true);
+            this.autoBoFileName = file.name;
+        } else {
+            this.autoPartnerFile = file;
+            this.autoPartnerFileName = file.name;
+            void this.rememberPartnerModelFromFileName(file.name);
+        }
+        this.cd.detectChanges();
+        this.parseAutoFile(file, isBo);
+    }
+
+    /**
+     * Sources BigQuery / drive (mêmes que la réconciliation magique) en mode assisté : le BO et le
+     * fichier partenaire choisis remplissent les emplacements ; la réconciliation se lance ensuite
+     * comme d'habitude (un seul fichier partenaire en mode assisté).
+     */
+    async onSourceAutoFiles(event: BigQueryLaunchFiles): Promise<void> {
+        if (event.boFile) {
+            await this.chargerFichierAssiste(event.boFile, true);
+        }
+        const partenaires = event.partnerFiles || [];
+        if (partenaires.length > 1) {
+            this.popupService.showWarning(I18nService.t('FU.msg.unSeulPartenaireAssiste', { p0: partenaires[0].name }));
+        }
+        if (partenaires.length) {
+            await this.chargerFichierAssiste(partenaires[0], false);
         }
     }
 
@@ -7126,16 +7158,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     async onAutoPartnerFileSelected(event: Event): Promise<void> {
         const input = event.target as HTMLInputElement;
         if (input.files?.length) {
-            const file = input.files[0];
-            if (!(await this.verifierModeleConfigurePourFichier(file.name, false))) {
-                this.resetFileInput(this.autoPartnerFileInputRef);
-                return;
-            }
-            this.autoPartnerFile = file;
-            this.autoPartnerFileName = this.autoPartnerFile.name;
-            void this.rememberPartnerModelFromFileName(this.autoPartnerFileName);
-            this.cd.detectChanges();
-            this.parseAutoFile(this.autoPartnerFile, false);
+            await this.chargerFichierAssiste(input.files[0], false);
         }
     }
 
