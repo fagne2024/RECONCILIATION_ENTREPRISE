@@ -36,7 +36,7 @@ class RapportBoPartenaireMailServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final PartenaireRapportService partenaires = mock(PartenaireRapportService.class);
     private final RapportBoPartenaireMailService service =
-        new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users, partenaires, null);
+        new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users, partenaires, null, null);
 
     /** PNG 1×1 transparent. */
     private static final String PNG_1X1 =
@@ -302,5 +302,33 @@ class RapportBoPartenaireMailServiceTest {
         assertThat(pj.getValue()).extracting(EmailService.PieceJointe::contentType)
             .containsExactly("application/pdf", RapportBoPartenaireExcel.MIME);
         assertThat(pj.getValue()).allSatisfy(p -> assertThat(p.data()).isNotEmpty());
+    }
+
+    @Test
+    void nomsClientsRemplacentLesCodesAgenceSiOptionCochee() {
+        CodeAgenceClientService codes = mock(CodeAgenceClientService.class);
+        when(codes.nomsParCode()).thenReturn(java.util.Map.of("RN245", "XBET"));
+        RapportBoPartenaireMailService avecNoms =
+            new RapportBoPartenaireMailService(emailService, permissions, entreprises, branding, users, partenaires, null, codes);
+
+        RapportBoPartenaireEnvoiRequest r = requete();
+        r.setClientsFiltres(new java.util.ArrayList<>(List.of("rn245", "INCONNU")));
+        r.setLignesClients(new java.util.ArrayList<>(List.of(client("RN245", "CASHIN", 2, 200), client("INCONNU", "CASHIN", 1, 100))));
+        r.setNomsClients(true);
+        avecNoms.appliquerNomsClients(r);
+        assertThat(r.getClientsFiltres()).containsExactly("XBET (rn245)", "INCONNU");
+        assertThat(r.getLignesClients()).extracting(RapportBoPartenaireEnvoiRequest.LigneClient::getClient)
+            .containsExactly("XBET (RN245)", "INCONNU");
+        // Appliqué deux fois (envoyer → envoyerSansControle) : libellé inchangé.
+        avecNoms.appliquerNomsClients(r);
+        assertThat(r.getLignesClients().get(0).getClient()).isEqualTo("XBET (RN245)");
+
+        String html = avecNoms.construireHtml(r, "agent", false);
+        assertThat(html).contains("XBET (RN245)");
+
+        RapportBoPartenaireEnvoiRequest sansOption = requete();
+        sansOption.setLignesClients(new java.util.ArrayList<>(List.of(client("RN245", "CASHIN", 2, 200))));
+        avecNoms.appliquerNomsClients(sansOption);
+        assertThat(sansOption.getLignesClients().get(0).getClient()).isEqualTo("RN245");
     }
 }

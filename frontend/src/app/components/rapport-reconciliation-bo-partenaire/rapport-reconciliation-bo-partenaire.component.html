@@ -132,10 +132,14 @@
                       noEntriesFoundLabel="{{ 'RBP.filters.noClientFound' | translate }}"
                     ></ngx-mat-select-search>
                   </mat-option>
-                  <mat-option *ngFor="let c of filteredClientsForSelect; trackBy: trackByString" [value]="c">{{ c }}</mat-option>
+                  <mat-option *ngFor="let c of filteredClientsForSelect; trackBy: trackByString" [value]="c">{{ libelleClient(c) }}</mat-option>
                 </mat-select>
               </mat-form-field>
               <span class="rrbp-client-hint" *ngIf="selectedClients.length">{{ 'RBP.filters.clientHint' | translate }}</span>
+              <label class="rrbp-noms-clients" *ngIf="nomsClientsDisponibles" [title]="'RBP.filters.nomsClientsHint' | translate">
+                <input type="checkbox" [ngModel]="nomsClients" (ngModelChange)="onNomsClientsChange($event)" />
+                <span>{{ 'RBP.filters.nomsClients' | translate }}</span>
+              </label>
             </div>
             <button
               type="button"

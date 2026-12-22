@@ -65,6 +65,8 @@ public enum CorbeilleType {
             List.of("service", "agence", "montant_commission", "type_calcul", "pourcentage", "description")),
     PAYS("pays", "pays", PaysEntity.class, Groupe.REFERENTIELS,
             List.of("code", "nom")),
+    CODE_AGENCE_CLIENT("code-agence-client", "code_agence_client", CodeAgenceClientEntity.class, Groupe.REFERENTIELS,
+            List.of("code_agence", "nom_client"), List.of(), null, List.of("code_agence")),
 
     // --- Administration ---------------------------------------------------------
     UTILISATEUR("utilisateur", "user", UserEntity.class, Groupe.ADMINISTRATION,

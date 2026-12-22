@@ -30,6 +30,12 @@ public class RapportBoPartenaireEnvoiRequest {
     private List<String> servicesFiltres = new ArrayList<>();
     /** Clients (codes agence) retenus par le filtre (vide = tous les clients). */
     private List<String> clientsFiltres = new ArrayList<>();
+    /**
+     * Option « Noms des clients » : les codes agence du filtre Client et du détail par opérateur de
+     * jeu sont affichés avec le nom configuré (Configuration › Codes agences), ex. « XBET (RN245) ».
+     * Null / false = codes agence seuls.
+     */
+    private Boolean nomsClients;
 
     private List<Ligne> lignes = new ArrayList<>();
     /** Détail par opérateur de jeu : client (code agence) × service, nombre et volume. */

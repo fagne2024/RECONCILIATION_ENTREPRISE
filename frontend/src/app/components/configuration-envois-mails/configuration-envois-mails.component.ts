@@ -55,6 +55,7 @@ interface EnvoiForm {
   environnement: string;
   services: string[];
   clients: string[];
+  nomsClients: boolean;
 }
 
 /**
@@ -193,7 +194,8 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
       pays: '',
       environnement: '',
       services: [],
-      clients: []
+      clients: [],
+      nomsClients: false
     };
     this.serviceAjout = '';
     this.clientAjout = '';
@@ -219,7 +221,8 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
       pays: e.parametres?.pays || '',
       environnement: e.parametres?.environnement || '',
       services: [...(e.parametres?.services || [])],
-      clients: [...(e.parametres?.clients || [])]
+      clients: [...(e.parametres?.clients || [])],
+      nomsClients: !!e.parametres?.nomsClients
     };
     this.serviceAjout = '';
     this.clientAjout = '';
@@ -295,7 +298,8 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
         pays: f.pays || null,
         environnement: f.environnement || null,
         services: f.services,
-        clients: f.clients
+        clients: f.clients,
+        nomsClients: f.nomsClients || null
       }
     };
     this.saving = true;

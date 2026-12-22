@@ -3736,7 +3736,8 @@
     "bigquery": "BigQuery",
     "trash": "Recycle bin",
     "envoisMails": "Automatic e-mails",
-    "pays": "Countries"
+    "pays": "Countries",
+    "codesAgences": "Agency codes"
   },
   "OPL": {
     "1ligne": "= 1 row",
@@ -6931,7 +6932,9 @@
       "clientPlaceholder": "Search an agency code…",
       "noClientFound": "No client found",
       "resetClients": "Clear the client filter",
-      "clientHint": "Filtered by agency code: manual statement entries (without agency) are not counted."
+      "clientHint": "Filtered by agency code: manual statement entries (without agency) are not counted.",
+      "nomsClients": "Client names",
+      "nomsClientsHint": "Show agency codes with the client name (Configuration › Agency codes), e.g. \"XBET (RN245)\", on screen, in the preview, PDF, Excel and email."
     },
     "kpi": {
       "boTransactions": "BO Transaction counts",
@@ -9473,7 +9476,9 @@
       "periodCol": "Period",
       "recipientsCount": "Recipients",
       "statusCol": "Status",
-      "errUnknown": "Unexpected error."
+      "errUnknown": "Unexpected error.",
+      "nomsClients": "Client names",
+      "nomsClientsHint": "The breakdown by game operator and the Client filter show the name configured in Configuration › Agency codes, e.g. \"XBET (RN245)\"."
     },
     "pays": {
       "title": "Countries",
@@ -9503,6 +9508,36 @@
       "nomRequis": "The country name is required.",
       "gmtInvalide": "Invalid GMT offset: a number of hours between -12 and +14, to the quarter hour (e.g. 1, -3, 5.5).",
       "erreur": "The country operation failed."
+    },
+    "codesAgences": {
+      "title": "Agency codes",
+      "subtitle": "Client name of each agency code (e.g. RN245 → XBET). The BO vs Partner report can show these names instead of the codes (\"Client names\" option); the data is not changed.",
+      "close": "Close",
+      "addTitle": "Add an agency code",
+      "addHint": "The code is compared ignoring case and surrounding spaces.",
+      "code": "Agency code",
+      "nom": "Client name",
+      "add": "Add",
+      "pasteTitle": "Paste from Excel",
+      "pasteHint": "One line per code: two columns copied from Excel (code, name), or \"code ; name\". A code already configured takes the new name.",
+      "pasteCount": "{{count}} line(s) to import",
+      "import": "Import",
+      "importOk": "{{crees}} code(s) added, {{modifies}} updated, {{inchanges}} unchanged.",
+      "collageInvalide": "Lines without a code or a name: {{lignes}}. Fix them and try again.",
+      "collageVide": "No line to import.",
+      "listTitle": "Configured codes ({{count}})",
+      "listHint": "An agency code without a name is shown as is in the reports.",
+      "search": "Search a code or a client",
+      "loading": "Loading agency codes…",
+      "edit": "Edit",
+      "delete": "Delete",
+      "save": "Save",
+      "cancel": "Cancel",
+      "empty": "No agency code configured.",
+      "existe": "Agency code \"{{code}}\" is already configured.",
+      "supprimerTitre": "Delete the agency code",
+      "supprimerConfirm": "Delete code \"{{code}}\" ({{nom}})? It can be restored from Settings › Trash.",
+      "erreur": "The operation on agency codes failed."
     }
   },
   "MOD": {

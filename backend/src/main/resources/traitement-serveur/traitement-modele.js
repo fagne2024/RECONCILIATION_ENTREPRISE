@@ -19127,7 +19127,8 @@ var fr_default = {
       templateExcelAvecMacrosXltm: "Template Excel avec macros (.xltm)",
       lancerLaCertification: "Lancer la certification",
       lancerLaReconciliationAutomatique: "\u{1F504} Lancer la R\xE9conciliation Automatique",
-      modeleSelectionneParDefaut: "Mod\xE8le s\xE9lectionn\xE9 par d\xE9faut : {{p0}}"
+      modeleSelectionneParDefaut: "Mod\xE8le s\xE9lectionn\xE9 par d\xE9faut : {{p0}}",
+      unSeulPartenaireAssiste: "Le mode assist\xE9 r\xE9concilie un seul fichier partenaire : \xAB {{p0}} \xBB est utilis\xE9. Pour plusieurs partenaires \xE0 la fois, utilisez la r\xE9conciliation magique."
     }
   },
   LNC: {
@@ -19298,7 +19299,8 @@ var fr_default = {
       depositDone: "Fichier d\xE9pos\xE9 sur le drive : {{path}}",
       jourAReconcilier: "Journ\xE9e compl\xE8te \xE0 r\xE9concilier",
       jourVerification: "Donn\xE9es pour v\xE9rification (journ\xE9e en cours ou plus ancienne)",
-      traiteModele: "Trait\xE9 par {{modele}} ({{extraites}} lignes extraites)"
+      traiteModele: "Trait\xE9 par {{modele}} ({{extraites}} lignes extraites)",
+      usePartner: "Utiliser comme fichier partenaire"
     }
   },
   LBL: {
@@ -19773,7 +19775,8 @@ var fr_default = {
     bigquery: "BigQuery",
     trash: "Corbeille",
     envoisMails: "Envois de mails automatiques",
-    pays: "Pays"
+    pays: "Pays",
+    codesAgences: "Codes agences"
   },
   OPL: {
     "1ligne": "= 1 ligne",
@@ -22977,7 +22980,9 @@ Confirmez-vous ?`,
       clientPlaceholder: "Rechercher un code agence\u2026",
       noClientFound: "Aucun client trouv\xE9",
       resetClients: "Effacer le filtre client",
-      clientHint: "Filtr\xE9 par code agence : les saisies manuelles du relev\xE9 (sans agence) ne sont pas compt\xE9es."
+      clientHint: "Filtr\xE9 par code agence : les saisies manuelles du relev\xE9 (sans agence) ne sont pas compt\xE9es.",
+      nomsClients: "Noms des clients",
+      nomsClientsHint: "Afficher les codes agence avec le nom du client (Configuration \u203A Codes agences), ex. \xAB XBET (RN245) \xBB, \xE0 l\u2019\xE9cran, dans l\u2019aper\xE7u, le PDF, l\u2019Excel et le mail."
     },
     kpi: {
       boTransactions: "Nombres de Transactions BO",
@@ -25519,7 +25524,9 @@ Confirmez-vous ?`,
       periodCol: "P\xE9riode",
       recipientsCount: "Destinataires",
       statusCol: "Statut",
-      errUnknown: "Erreur inattendue."
+      errUnknown: "Erreur inattendue.",
+      nomsClients: "Noms des clients",
+      nomsClientsHint: "Le d\xE9tail par op\xE9rateur de jeu et le filtre Client affichent le nom configur\xE9 dans Configuration \u203A Codes agences, ex. \xAB XBET (RN245) \xBB."
     },
     pays: {
       title: "Pays",
@@ -25549,6 +25556,36 @@ Confirmez-vous ?`,
       nomRequis: "Le nom du pays est requis.",
       gmtInvalide: "D\xE9calage GMT invalide : un nombre d'heures entre -12 et +14, au quart d'heure pr\xE8s (ex. 1, -3, 5,5).",
       erreur: "L'op\xE9ration sur le pays a \xE9chou\xE9."
+    },
+    codesAgences: {
+      title: "Codes agences",
+      subtitle: "Nom du client de chaque code agence (ex. RN245 \u2192 XBET). Le rapport BO vs Partenaire peut afficher ces noms \xE0 la place des codes (option \xAB Noms des clients \xBB) ; les donn\xE9es ne sont pas modifi\xE9es.",
+      close: "Fermer",
+      addTitle: "Ajouter un code agence",
+      addHint: "Le code est compar\xE9 sans tenir compte des majuscules ni des espaces autour.",
+      code: "Code agence",
+      nom: "Nom du client",
+      add: "Ajouter",
+      pasteTitle: "Coller depuis Excel",
+      pasteHint: "Une ligne par code : deux colonnes copi\xE9es d'Excel (code, nom), ou \xAB code ; nom \xBB. Un code d\xE9j\xE0 configur\xE9 prend le nouveau nom.",
+      pasteCount: "{{count}} ligne(s) \xE0 importer",
+      import: "Importer",
+      importOk: "{{crees}} code(s) ajout\xE9(s), {{modifies}} mis \xE0 jour, {{inchanges}} inchang\xE9(s).",
+      collageInvalide: "Lignes sans code ou sans nom : {{lignes}}. Corrigez-les puis r\xE9essayez.",
+      collageVide: "Aucune ligne \xE0 importer.",
+      listTitle: "Codes configur\xE9s ({{count}})",
+      listHint: "Un code agence sans nom reste affich\xE9 tel quel dans les rapports.",
+      search: "Rechercher un code ou un client",
+      loading: "Chargement des codes agences\u2026",
+      edit: "Modifier",
+      delete: "Supprimer",
+      save: "Enregistrer",
+      cancel: "Annuler",
+      empty: "Aucun code agence configur\xE9.",
+      existe: "Le code agence \xAB {{code}} \xBB est d\xE9j\xE0 configur\xE9.",
+      supprimerTitre: "Supprimer le code agence",
+      supprimerConfirm: "Supprimer le code \xAB {{code}} \xBB ({{nom}}) ? Il reste restaurable depuis Param\xE8tre \u203A Corbeille.",
+      erreur: "L'op\xE9ration sur les codes agences a \xE9chou\xE9."
     }
   },
   MOD: {

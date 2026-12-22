@@ -33,6 +33,7 @@ import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
 
@@ -80,6 +81,8 @@ public class RapportBoPartenaireMailService {
     private final PartenaireRapportService partenaireRapportService;
     /** Groupes de diffusion (« groupe:<id> » dans À / Cc) ; null dans les tests unitaires. */
     private final GroupeMailingService groupes;
+    /** Noms des clients par code agence (option « Noms des clients ») ; null dans les tests unitaires. */
+    private final CodeAgenceClientService codesAgences;
 
     /** Logo de l'application (icône « flèches circulaires » de ReconciliApp), lu une fois. */
     private volatile Image logoApplication;
@@ -111,7 +114,8 @@ public class RapportBoPartenaireMailService {
         EntrepriseBrandingRepository brandingRepository,
         UserRepository userRepository,
         PartenaireRapportService partenaireRapportService,
-        GroupeMailingService groupes
+        GroupeMailingService groupes,
+        CodeAgenceClientService codesAgences
     ) {
         this.emailService = emailService;
         this.permissionCheckService = permissionCheckService;
@@ -120,17 +124,20 @@ public class RapportBoPartenaireMailService {
         this.userRepository = userRepository;
         this.partenaireRapportService = partenaireRapportService;
         this.groupes = groupes;
+        this.codesAgences = codesAgences;
     }
 
     /** Aperçu (page HTML complète, identique au corps du mail sans message d'introduction). */
     public String apercu(RapportBoPartenaireEnvoiRequest req, String username) {
         validerContenu(req);
+        appliquerNomsClients(req);
         return construireHtml(req, username, false);
     }
 
     /** PDF A4 du rapport. */
     public byte[] pdf(RapportBoPartenaireEnvoiRequest req, String username) {
         validerContenu(req);
+        appliquerNomsClients(req);
         return rendrePdf(construireHtml(req, username, false));
     }
 
@@ -141,6 +148,7 @@ public class RapportBoPartenaireMailService {
     /** Rapport au format Excel « présentation » (Rapport, Synthèse, Infos), téléchargé depuis l'écran. */
     public byte[] excel(RapportBoPartenaireEnvoiRequest req, String username) {
         validerContenu(req);
+        appliquerNomsClients(req);
         return RapportBoPartenaireExcel.generer(req, username);
     }
 
@@ -168,6 +176,7 @@ public class RapportBoPartenaireMailService {
      */
     public int envoyerSansControle(RapportBoPartenaireEnvoiRequest req, String emetteur, String replyTo) {
         validerContenu(req);
+        appliquerNomsClients(req);
         List<String> a = adressesValides(developper(req.getDestinataires()), "destinataire");
         List<String> cc = adressesValides(developper(req.getCopie()), "copie");
         cc.removeIf(a::contains);
@@ -270,6 +279,33 @@ public class RapportBoPartenaireMailService {
         return o.length() > MAX_OBJET ? o.substring(0, MAX_OBJET) : o;
     }
 
+    /**
+     * Option « Noms des clients » : remplace, dans la requête, les codes agence du filtre Client et
+     * du détail par opérateur de jeu par leur libellé (« XBET (RN245) »), avant tout rendu (HTML,
+     * PDF, Excel, objet du mail). Un code sans nom configuré reste tel quel ; un libellé déjà
+     * appliqué n'est pas retouché (il ne correspond à aucun code).
+     */
+    void appliquerNomsClients(RapportBoPartenaireEnvoiRequest req) {
+        if (req == null || !Boolean.TRUE.equals(req.getNomsClients()) || codesAgences == null) {
+            return;
+        }
+        Map<String, String> noms = codesAgences.nomsParCode();
+        if (noms.isEmpty()) {
+            return;
+        }
+        if (req.getClientsFiltres() != null) {
+            req.setClientsFiltres(new ArrayList<>(req.getClientsFiltres().stream()
+                .map(c -> CodeAgenceClientService.libelle(c, noms)).toList()));
+        }
+        if (req.getLignesClients() != null) {
+            for (LigneClient l : req.getLignesClients()) {
+                if (l != null) {
+                    l.setClient(CodeAgenceClientService.libelle(l.getClient(), noms));
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ rendu
 
     String construireHtml(RapportBoPartenaireEnvoiRequest req, String username, boolean pourMail) {
@@ -362,7 +398,7 @@ public class RapportBoPartenaireMailService {
             }
             h.append("</tr>");
         }
-        ligneFiltre(h, "Clients (codes agence)", req.getClientsFiltres());
+        ligneFiltre(h, Boolean.TRUE.equals(req.getNomsClients()) ? "Clients" : "Clients (codes agence)", req.getClientsFiltres());
         ligneFiltre(h, "Services filtrés", req.getServicesFiltres());
         h.append("</table>");
 

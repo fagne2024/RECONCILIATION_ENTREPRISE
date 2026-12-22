@@ -2,6 +2,7 @@ package com.reconciliation.controller;
 
 import com.reconciliation.dto.RapportBoPartenaireEnvoiRequest;
 import com.reconciliation.exception.ControleInterneAccessDeniedException;
+import com.reconciliation.service.CodeAgenceClientService;
 import com.reconciliation.service.RapportBoPartenaireExcel;
 import com.reconciliation.service.RapportBoPartenaireMailService;
 import com.reconciliation.util.RequestContextUtil;
@@ -10,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,9 +30,20 @@ import java.util.Map;
 public class RapportBoPartenaireController {
 
     private final RapportBoPartenaireMailService service;
+    private final CodeAgenceClientService codesAgences;
 
-    public RapportBoPartenaireController(RapportBoPartenaireMailService service) {
+    public RapportBoPartenaireController(RapportBoPartenaireMailService service, CodeAgenceClientService codesAgences) {
         this.service = service;
+        this.codesAgences = codesAgences;
+    }
+
+    /**
+     * Noms des clients par code agence (Configuration › Codes agences), pour l'option « Noms des
+     * clients » de l'écran : clé = code en majuscules. Lecture seule, avec les droits du rapport.
+     */
+    @GetMapping("/noms-clients")
+    public Map<String, String> nomsClients() {
+        return codesAgences.nomsParCode();
     }
 
     @PostMapping(value = "/apercu", produces = MediaType.TEXT_HTML_VALUE)

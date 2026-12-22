@@ -46,6 +46,7 @@ import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
 import { I18nService } from '../../services/i18n/i18n.service';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { libelleCodeAgence } from '../../services/code-agence-client.service';
 import {
   RapportBoPartenaireEnvoi,
   RapportBoPartenaireLigne,
@@ -186,6 +187,15 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
   /** Vide = tous les clients. */
   selectedClients: string[] = [];
   clientSearchCtrl = new FormControl<string>('', { nonNullable: true });
+  /**
+   * Option « Noms des clients » (mémorisée sur le poste) : codes agence affichés avec le nom
+   * configuré dans Configuration › Codes agences, ex. « XBET (RN245) », à l'écran, dans l'aperçu,
+   * le PDF, l'Excel et le mail. Les filtres et les calculs restent sur les codes agence.
+   */
+  nomsClients = RapportReconciliationBoPartenaireComponent.lireOptionNomsClients();
+  /** Nom du client par code agence (clé = code en majuscules) ; vide = aucun nom configuré. */
+  nomsParCode: Record<string, string> = {};
+  private static readonly CLE_NOMS_CLIENTS = 'rbp.nomsClients';
 
   commentaire = '';
   /** Téléchargement en cours de l'Excel « présentation » (généré par le serveur). */
@@ -302,6 +312,12 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
   private displayT = (key: string): string => this.t(key);
 
   ngOnInit(): void {
+    this.subs.add(
+      this.rapportMailService.nomsClients().pipe(catchError(() => of({} as Record<string, string>))).subscribe((noms) => {
+        this.nomsParCode = noms || {};
+        this.cdr.markForCheck();
+      })
+    );
     const def = this.toYmd(this.addCalendarDays(new Date(), -1));
     this.dateDebut = def;
     this.dateFin = def;
@@ -496,7 +512,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       : r.start === r.end
         ? this.formatFrShort(r.start)
         : `${this.formatFrShort(r.start)} – ${this.formatFrShort(r.end)}`;
-    const clients = this.selectedClients.length ? ` – ${this.t('RBP.filters.client')} ${this.selectedClients.join(', ')}` : '';
+    const clients = this.selectedClients.length ? ` – ${this.t('RBP.filters.client')} ${this.clientsSelectionnesLibelle}` : '';
     return `${pays} – ${periode} – ${env}${clients}`;
   }
 
@@ -671,6 +687,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
       dateFin: r?.end ?? '',
       servicesFiltres: [...this.selectedServices],
       clientsFiltres: [...this.selectedClients],
+      nomsClients: this.nomsClientsActifs,
       lignes: this.lignesRapportEnvoi,
       lignesClients: this.lignesClientsEnvoi,
       total: {
@@ -773,7 +790,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
         })
       : this.t('RBP.subtitle.noRange', { country: pays, env });
     return this.selectedClients.length
-      ? `${base} · ${this.t('RBP.filters.client')} : ${this.selectedClients.join(', ')}`
+      ? `${base} · ${this.t('RBP.filters.client')} : ${this.clientsSelectionnesLibelle}`
       : base;
   }
 
@@ -2288,14 +2305,51 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     return this.ecartAll.filter((e) => this.selectedClients.some((c) => this.strEqual(c, e.agence)));
   }
 
-  /** Options du filtre Client, selon la recherche (les clients cochés restent visibles). */
+  /** Des noms de clients sont configurés (Configuration › Codes agences) : l'option est proposée. */
+  get nomsClientsDisponibles(): boolean {
+    return Object.keys(this.nomsParCode).length > 0;
+  }
+
+  /** Option cochée et noms configurés. */
+  get nomsClientsActifs(): boolean {
+    return this.nomsClients && this.nomsClientsDisponibles;
+  }
+
+  /** Libellé d'un code agence : « XBET (RN245) » si l'option est cochée et le nom configuré. */
+  libelleClient(code: string): string {
+    return this.nomsClientsActifs ? libelleCodeAgence(code, this.nomsParCode) : code;
+  }
+
+  get clientsSelectionnesLibelle(): string {
+    return this.selectedClients.map((c) => this.libelleClient(c)).join(', ');
+  }
+
+  onNomsClientsChange(actif: boolean): void {
+    this.nomsClients = actif;
+    try {
+      localStorage.setItem(RapportReconciliationBoPartenaireComponent.CLE_NOMS_CLIENTS, actif ? '1' : '0');
+    } catch {
+      // Stockage indisponible (navigation privée) : l'option vaut pour la session de l'écran.
+    }
+    this.cdr.markForCheck();
+  }
+
+  private static lireOptionNomsClients(): boolean {
+    try {
+      return localStorage.getItem(RapportReconciliationBoPartenaireComponent.CLE_NOMS_CLIENTS) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  /** Options du filtre Client, selon la recherche sur le code ou le nom affiché (les clients cochés restent visibles). */
   get filteredClientsForSelect(): string[] {
     const q = (this.clientSearchCtrl.value || '').trim().toLowerCase();
     if (!q) {
       return this.availableClients;
     }
     return this.availableClients.filter(
-      (c) => c.toLowerCase().includes(q) || this.selectedClients.some((s) => this.strEqual(s, c))
+      (c) => this.libelleClient(c).toLowerCase().includes(q) || this.selectedClients.some((s) => this.strEqual(s, c))
     );
   }
 
@@ -2668,7 +2722,7 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
             this.selectedServices.length > 0
               ? this.selectedServices.join(', ')
               : 'Tous (périmètre)',
-          Clients: this.selectedClients.length > 0 ? this.selectedClients.join(', ') : 'Tous',
+          Clients: this.selectedClients.length > 0 ? this.clientsSelectionnesLibelle : 'Tous',
           Commentaire: this.commentaire || ''
         }
       ];

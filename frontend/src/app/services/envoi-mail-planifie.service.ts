@@ -8,6 +8,8 @@ export interface EnvoiMailParametres {
   environnement: string | null;
   services: string[];
   clients: string[];
+  /** Option « Noms des clients » (Configuration › Codes agences) : codes agence affichés avec leur nom. */
+  nomsClients?: boolean | null;
 }
 
 export type EnvoiMailFrequence = 'QUOTIDIENNE' | 'HEBDOMADAIRE' | 'MENSUELLE';

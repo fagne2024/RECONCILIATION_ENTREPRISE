@@ -503,6 +503,7 @@ export const APP_NAVIGATION_CATALOG: AppNavigationGroup[] = [
       { key: 'param-modeles', label: 'NAV.models', route: '/auto-processing-models', moduleName: 'Modèles', apiPathPrefixes: ['/api/auto-processing-models'], icon: 'fa-cogs', adminOnly: true },
       { key: 'param-niveaux-validation-reco', label: 'NAV.niveauValidationReco', route: '/configuration/niveaux-validation-reco', moduleName: 'NiveauValidationReco', icon: 'fa-list-ol' },
       { key: 'param-pays', label: 'Pays', labelKey: 'NAV.pays', route: '/configuration/pays', moduleName: 'Profil', icon: 'fa-flag', adminOnly: true },
+      { key: 'param-codes-agences', label: 'Codes agences', labelKey: 'NAV.codesAgences', route: '/configuration/codes-agences', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/codes-agences'], icon: 'fa-store', adminOnly: true },
       { key: 'param-renommer', label: 'Renommer', labelKey: 'NAV.rename', route: '/configuration/renommer', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/rename'], icon: 'fa-edit', adminOnly: true },
       { key: 'param-calcul', label: 'Calcul', labelKey: 'NAV.calcul', route: '/configuration/calcul', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/calcul'], icon: 'fa-calculator', adminOnly: true },
       { key: 'param-normalisation-modele', label: 'Normalisation modèle', labelKey: 'NAV.modelNormalization', route: '/configuration/normalisation-modele', moduleName: 'Configuration', apiPathPrefixes: ['/api/configuration/normalisation'], icon: 'fa-random', adminOnly: true },

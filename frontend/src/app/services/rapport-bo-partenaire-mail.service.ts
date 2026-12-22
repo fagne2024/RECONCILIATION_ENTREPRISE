@@ -58,6 +58,11 @@ export interface RapportBoPartenaireEnvoi {
   servicesFiltres: string[];
   /** Codes agence (clients) retenus par le filtre (vide = tous). */
   clientsFiltres: string[];
+  /**
+   * Option « Noms des clients » : le serveur affiche les codes agence avec le nom configuré
+   * (Configuration › Codes agences), ex. « XBET (RN245) ».
+   */
+  nomsClients?: boolean;
   lignes: RapportBoPartenaireLigne[];
   /** Détail par opérateur de jeu (clients), section 3 du rapport. */
   lignesClients: RapportBoPartenaireLigneClient[];
@@ -90,6 +95,11 @@ export class RapportBoPartenaireMailService {
   /** Rapport Excel « présentation » (onglets Rapport, Synthèse, Infos ; totaux en formules). */
   excel(payload: RapportBoPartenaireEnvoi): Observable<Blob> {
     return this.http.post(`${this.baseUrl}/excel`, payload, { responseType: 'blob' });
+  }
+
+  /** Nom du client par code agence (clé = code en majuscules), avec les droits du rapport. */
+  nomsClients(): Observable<Record<string, string>> {
+    return this.http.get<Record<string, string>>(`${this.baseUrl}/noms-clients`);
   }
 
   envoyer(payload: RapportBoPartenaireEnvoi): Observable<{ message: string; destinataires: number }> {

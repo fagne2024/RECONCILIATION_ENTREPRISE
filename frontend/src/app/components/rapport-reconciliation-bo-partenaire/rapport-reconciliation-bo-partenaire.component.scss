@@ -1189,3 +1189,19 @@
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
+
+/* Option « Noms des clients » sous le filtre Client */
+.rrbp-noms-clients {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  cursor: pointer;
+
+  input {
+    margin: 0;
+    accent-color: var(--color-accent);
+  }
+}

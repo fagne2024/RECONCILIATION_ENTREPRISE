@@ -129,6 +129,13 @@
         </div>
         <small>{{ 'CFG.envoisMails.clientsHint' | translate }}</small>
       </div>
+      <label class="row toggle span-all">
+        <span class="row-text">
+          <b>{{ 'CFG.envoisMails.nomsClients' | translate }}</b>
+          <small>{{ 'CFG.envoisMails.nomsClientsHint' | translate }}</small>
+        </span>
+        <input type="checkbox" name="nomsClients" [(ngModel)]="editing.nomsClients">
+      </label>
 
       <!-- Mail -->
       <div class="em-section span-all"><i class="fas fa-at"></i> {{ 'CFG.envoisMails.mailTitle' | translate }}</div>

@@ -62,6 +62,8 @@ public class EnvoiMailPlanifieService {
         public String environnement;
         public List<String> services = new ArrayList<>();
         public List<String> clients = new ArrayList<>();
+        /** Option « Noms des clients » (Configuration › Codes agences) ; null = codes agence seuls. */
+        public Boolean nomsClients;
     }
 
     /** Création / modification d'un envoi. */
@@ -297,6 +299,7 @@ public class EnvoiMailPlanifieService {
             ? null : texte(p.environnement);
         propre.services = listePropre(p.services);
         propre.clients = listePropre(p.clients);
+        propre.nomsClients = Boolean.TRUE.equals(p.nomsClients) ? Boolean.TRUE : null;
 
         e.setLibelle(libelle);
         e.setTypeEnvoi(type);
@@ -329,6 +332,7 @@ public class EnvoiMailPlanifieService {
             ParametresRapport p = lire(e.getParametres());
             RapportBoPartenaireEnvoiRequest req = calculService.calculer(new RapportBoPartenaireCalculService.Perimetre(
                 p.pays, p.environnement, periode.debut(), periode.fin(), p.services, p.clients));
+            req.setNomsClients(p.nomsClients);
             if (req.getLignes() == null || req.getLignes().isEmpty()) {
                 statut = EnvoiMailPlanifieEntity.STATUT_VIDE;
                 message = "Aucune donnée de rapport sur la période : rien n'a été envoyé.";
