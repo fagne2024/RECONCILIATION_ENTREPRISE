@@ -100,7 +100,14 @@ interface NormalizedRegularisationRule {
 }
 
 /** Mode de régularisation côté BO, piloté par la configuration du modèle. */
-export type AggregationBoMode = 'MONTANT_FRAIS' | 'MONTANT' | 'FRAIS' | 'SIMPLE' | 'NONE';
+export type AggregationBoMode =
+  | 'MONTANT_FRAIS'
+  | 'MONTANT'
+  | 'FRAIS'
+  | 'MONTANT_COMMISSION'
+  | 'COMMISSION'
+  | 'SIMPLE'
+  | 'NONE';
 
 /** Mode de régularisation côté partenaire, piloté par la configuration du modèle. */
 export type AggregationPartnerMode = 'MONTANT' | 'FRAIS' | 'ZERO' | 'NONE';
@@ -712,8 +719,11 @@ export class CertificationSoldeService {
         : Math.abs(montant);
       const tsopInclureFrais = this.calcul.getNumber('CERTIF.TSOP_INCLURE_FRAIS', 1) !== 0;
       // Commission (versement de commission) : source dédiée (service + agence), toujours positive.
+      // Les modes « Montant + com » et « Com seul » demandent explicitement la commission :
+      // elle est alors calculée même si la règle CERTIF.TSOP_INCLURE_COMMISSION l'exclut.
+      const modeCommission = mode === 'MONTANT_COMMISSION' || mode === 'COMMISSION';
       const tsopInclureCommission = this.calcul.getNumber('CERTIF.TSOP_INCLURE_COMMISSION', 1) !== 0;
-      const commission = tsopInclureCommission
+      const commission = tsopInclureCommission || modeCommission
         ? this.calculateCommission(commissionConfigs, service, agence, montant)
         : 0;
 
@@ -722,7 +732,14 @@ export class CertificationSoldeService {
       let category: EcartCategory = 'TSOP';
       const commentKey = this.normalizeOperationType(comment);
       const isTrxSansFrais = this.isTrxSansFraisComment(commentKey, trxsfTokens);
-      if (mode === 'FRAIS' || isTrxSansFrais) {
+      if (mode === 'COMMISSION') {
+        // Commission seule régularisée : le montant OPPART ne sert qu'au calcul de la commission.
+        montantDetail = montant;
+        montantARegulariser = commission;
+      } else if (mode === 'MONTANT_COMMISSION') {
+        // Montant OPPART + commission, sans les frais.
+        montantARegulariser = montantOppart + commission;
+      } else if (mode === 'FRAIS' || isTrxSansFrais) {
         // Frais seuls régularisés : le montant OPPART ne sert qu'au calcul des frais.
         // Règle métier : pour TRX SANS FRAIS, uniquement les frais sont à régulariser.
         montantDetail = montant;
@@ -885,7 +902,7 @@ export class CertificationSoldeService {
       } else {
         buildBoDetail(descriptor, comment || descriptor.commentBo || '', record);
       }
-      if (descriptor.boMode === 'FRAIS' && guKey) {
+      if ((descriptor.boMode === 'FRAIS' || descriptor.boMode === 'COMMISSION') && guKey) {
         noDoubleCountGuKeys.add(guKey);
       }
     }
@@ -1058,7 +1075,9 @@ export class CertificationSoldeService {
 
   private normalizeBoMode(value: string | undefined): AggregationBoMode {
     const normalized = String(value ?? '').trim().toUpperCase();
-    if (normalized === 'MONTANT_FRAIS' || normalized === 'MONTANT' || normalized === 'FRAIS' || normalized === 'SIMPLE' || normalized === 'NONE') {
+    if (normalized === 'MONTANT_FRAIS' || normalized === 'MONTANT' || normalized === 'FRAIS'
+      || normalized === 'MONTANT_COMMISSION' || normalized === 'COMMISSION'
+      || normalized === 'SIMPLE' || normalized === 'NONE') {
       return normalized as AggregationBoMode;
     }
     return 'MONTANT_FRAIS';

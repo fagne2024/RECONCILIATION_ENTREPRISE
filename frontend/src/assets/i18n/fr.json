@@ -178,6 +178,8 @@
     "AggModeMontantFrais": "Montant + frais",
     "AggModeMontant": "Montant",
     "AggModeFrais": "Frais seuls",
+    "AggModeMontantCommission": "Montant + com",
+    "AggModeCommission": "Com seul",
     "AggModeSimple": "Simple (montant, sans détail)",
     "AggModeZero": "Aucun montant (déjà régularisé)",
     "AggModeNone": "Aucun",

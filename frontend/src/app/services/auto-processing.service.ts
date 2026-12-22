@@ -427,7 +427,7 @@ export interface TrxboAggregationType {
   boLabel?: string;
   /** Libellé de l'agrégat partenaire. */
   partnerLabel?: string;
-  /** MONTANT_FRAIS | MONTANT | FRAIS | SIMPLE | NONE */
+  /** MONTANT_FRAIS | MONTANT | FRAIS | MONTANT_COMMISSION | COMMISSION | SIMPLE | NONE */
   boMode?: string;
   /** MONTANT | FRAIS | ZERO | NONE */
   partnerMode?: string;

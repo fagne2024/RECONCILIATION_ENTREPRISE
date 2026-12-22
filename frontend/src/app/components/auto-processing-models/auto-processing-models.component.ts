@@ -1940,6 +1940,8 @@ export class AutoProcessingModelsComponent implements OnInit {
       { value: 'MONTANT_FRAIS', label: 'APM.AggModeMontantFrais' },
       { value: 'MONTANT', label: 'APM.AggModeMontant' },
       { value: 'FRAIS', label: 'APM.AggModeFrais' },
+      { value: 'MONTANT_COMMISSION', label: 'APM.AggModeMontantCommission' },
+      { value: 'COMMISSION', label: 'APM.AggModeCommission' },
       { value: 'SIMPLE', label: 'APM.AggModeSimple' },
       { value: 'NONE', label: 'APM.AggModeNone' }
     ];

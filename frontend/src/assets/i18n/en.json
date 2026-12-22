@@ -178,6 +178,8 @@
     "AggModeMontantFrais": "Amount + fees",
     "AggModeMontant": "Amount",
     "AggModeFrais": "Fees only",
+    "AggModeMontantCommission": "Amount + commission",
+    "AggModeCommission": "Commission only",
     "AggModeSimple": "Simple (amount, no detail)",
     "AggModeZero": "No amount (already regularised)",
     "AggModeNone": "None",

@@ -16293,6 +16293,8 @@ var fr_default = {
     AggModeMontantFrais: "Montant + frais",
     AggModeMontant: "Montant",
     AggModeFrais: "Frais seuls",
+    AggModeMontantCommission: "Montant + com",
+    AggModeCommission: "Com seul",
     AggModeSimple: "Simple (montant, sans d\xE9tail)",
     AggModeZero: "Aucun montant (d\xE9j\xE0 r\xE9gularis\xE9)",
     AggModeNone: "Aucun",

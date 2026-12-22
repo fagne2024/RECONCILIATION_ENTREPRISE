@@ -58,6 +58,8 @@ public class TrxboOppartConfig {
     public static final String BO_MODE_MONTANT_FRAIS = "MONTANT_FRAIS";
     public static final String BO_MODE_MONTANT = "MONTANT";
     public static final String BO_MODE_FRAIS = "FRAIS";
+    public static final String BO_MODE_MONTANT_COMMISSION = "MONTANT_COMMISSION";
+    public static final String BO_MODE_COMMISSION = "COMMISSION";
     public static final String BO_MODE_SIMPLE = "SIMPLE";
     public static final String BO_MODE_NONE = "NONE";
 
@@ -229,7 +231,8 @@ public class TrxboOppartConfig {
      * comment il est libellé et comment il est régularisé de chaque côté.
      *
      * <p>Modes BO : {@code MONTANT_FRAIS} (montant + frais + commission), {@code MONTANT}
-     * (montant seul), {@code FRAIS} (frais seuls), {@code SIMPLE} (agrégat simple sans
+     * (montant seul), {@code FRAIS} (frais seuls), {@code MONTANT_COMMISSION} (montant +
+     * commission, sans frais), {@code COMMISSION} (commission seule), {@code SIMPLE} (agrégat simple sans
      * détail, volume = montant), {@code NONE} (aucun agrégat BO).</p>
      * <p>Modes partenaire : {@code MONTANT} (montant seul), {@code FRAIS} (frais seuls,
      * agrégat simple), {@code ZERO} (détail affiché, montant à régulariser = 0),
