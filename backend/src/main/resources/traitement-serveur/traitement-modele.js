@@ -12367,6 +12367,16 @@ function formatCompactDateTime(val) {
 
 // src/app/services/model-preprocessing.service.ts
 var PREPROCESS_INLINE_THRESHOLD = 2e4;
+var TYPE_OPERATION_COLUMN_ALIASES = [
+  "Type",
+  "Type Op\xE9ration",
+  "Type Operation",
+  "Type d'op\xE9ration",
+  "Type_OP",
+  "Type OP",
+  "TypeOp",
+  "Operation Type"
+];
 var OPERATION_BANCAIRE_TEMPLATE_COLUMNS = [
   "ID Op\xE9ration",
   "Type Op\xE9ration",
@@ -13579,7 +13589,14 @@ var ModelPreProcessingService = class {
     const sampleRow = rows.find((r) => Object.keys(r).length > 0) || rows[0];
     let dedupColumns = this.resolveDedupColumnKeysInRows(sampleRow, configuredColumns);
     if (!dedupColumns.length && model) {
-      dedupColumns = this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels);
+      if (this.ratioAdmetCleRepetee(model)) {
+        return this.deduplicateRowsByAllColumns(rows);
+      }
+      dedupColumns = this.avecColonnesType(
+        model,
+        sampleRow,
+        this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels)
+      );
     }
     if (!dedupColumns.length && model?.bankModel) {
       return { uniqueRows: rows, duplicatesRemoved: 0, dedupColumns: [] };
@@ -13599,12 +13616,71 @@ var ModelPreProcessingService = class {
     if (model.bankModel) {
       return { uniqueRows: rows, duplicatesRemoved: 0, dedupColumns: [] };
     }
+    if (this.ratioAdmetCleRepetee(model)) {
+      return this.deduplicateRowsByAllColumns(rows);
+    }
     const sampleRow = rows.find((r) => Object.keys(r).length > 0) || rows[0];
-    const dedupColumns = this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels);
+    const dedupColumns = this.avecColonnesType(
+      model,
+      sampleRow,
+      this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels)
+    );
     if (!dedupColumns.length) {
       return this.deduplicateRowsByAllColumns(rows);
     }
     return this.deduplicateRowsByResolvedColumns(rows, dedupColumns);
+  }
+  /**
+   * Ratio du modèle (Configuration › Modèles, logique « SPECIAL_RATIO ») : vrai si une ligne de
+   * l'autre côté peut correspondre à plusieurs lignes de ce fichier (1:2, 1:3, 2:1…), donc si
+   * un même ID de réconciliation peut légitimement se répéter. Logique standard ou 1:1 : faux.
+   */
+  ratioAdmetCleRepetee(model) {
+    let logic = model?.reconciliationLogic;
+    if (typeof logic === "string") {
+      try {
+        logic = JSON.parse(logic);
+      } catch {
+        return false;
+      }
+    }
+    if (!logic || String(logic.type || "").toUpperCase() !== "SPECIAL_RATIO") {
+      return false;
+    }
+    const ratio = String(logic.parameters?.expectedRatio ?? "").trim();
+    const m = ratio.match(/^(\d+)\s*[:\/x-]\s*(\d+)$/i);
+    if (!m) {
+      return true;
+    }
+    return Number(m[1]) > 1 || Number(m[2]) > 1;
+  }
+  /**
+   * Ajoute à la clé de dédoublonnage la colonne du type d'opération quand le fichier en a une :
+   * deux lignes de même ID mais de type différent (ex. IMPACT_COMPTE_GENERAL et
+   * FRAIS_TRANSACTION) ne sont pas des doublons. Colonnes : celles déclarées par le modèle
+   * (logique TRXBO/OPPART), puis les noms usuels.
+   */
+  avecColonnesType(model, sampleRow, cles) {
+    if (!cles.length || !sampleRow) {
+      return cles;
+    }
+    let logic = model?.reconciliationLogic;
+    if (typeof logic === "string") {
+      try {
+        logic = JSON.parse(logic);
+      } catch {
+        logic = null;
+      }
+    }
+    const declarees = Array.isArray(logic?.parameters?.trxboOppart?.typeColumns) ? logic.parameters.trxboOppart.typeColumns : [];
+    const resultat = [...cles];
+    for (const candidat of [...declarees, ...TYPE_OPERATION_COLUMN_ALIASES]) {
+      const cle = candidat ? resolveColumnKeyInRow(sampleRow, candidat) : null;
+      if (cle && !resultat.includes(cle)) {
+        resultat.push(cle);
+      }
+    }
+    return resultat;
   }
   deduplicateRowsByResolvedColumns(rows, dedupColumns) {
     const seen = /* @__PURE__ */ new Set();

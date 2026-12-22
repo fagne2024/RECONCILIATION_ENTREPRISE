@@ -89,3 +89,77 @@ describe('ModelPreProcessingService – dédoublonnage d\'un modèle BO sans cl�
     expect(res.uniqueRows).toHaveLength(3);
   });
 });
+
+/**
+ * Type d'opération et ratio du modèle : même ID mais type différent = pas un doublon ; ratio 1:N
+ * = l'ID peut se répéter (seules les lignes strictement identiques sont retirées).
+ */
+describe('ModelPreProcessingService – dédoublonnage selon le type et le ratio', () => {
+  const service = new ModelPreProcessingService();
+  const modele = (logic?: any, typeColumns?: string[]) => ({
+    name: 'Modèle basé sur OPPART.csv',
+    filePattern: '*OPPART*.csv',
+    reconciliationKeys: { partnerKeys: ['numeroTransGU'], boKeys: [] },
+    reconciliationLogic: logic ?? (typeColumns
+      ? { type: 'STANDARD', parameters: { trxboOppart: { typeColumns } } }
+      : undefined)
+  } as unknown as AutoProcessingModel);
+  const ligne = (id: string, type: string, montant: string) => ({ numeroTransGU: id, 'Type Opération': type, Montant: montant });
+
+  it('1:1 : même ID et type différent conservés, même ID et même type retiré', () => {
+    const rows = [
+      ligne('GU1', 'IMPACT_COMPTE_GENERAL', '1000'),
+      ligne('GU1', 'FRAIS_TRANSACTION', '50'),
+      ligne('GU1', 'FRAIS_TRANSACTION', '60'),
+      ligne('GU2', 'IMPACT_COMPTE_GENERAL', '500')
+    ];
+    const res = service.deduplicateRowsByReconciliationKey(modele(), rows);
+    expect(res.dedupColumns).toEqual(['numeroTransGU', 'Type Opération']);
+    expect(res.uniqueRows.map(r => r.Montant)).toEqual(['1000', '50', '500']);
+    expect(res.duplicatesRemoved).toBe(1);
+  });
+
+  it('utilise la colonne de type déclarée par le modèle', () => {
+    const rows = [{ numeroTransGU: 'GU1', Nature: 'IMPACT' }, { numeroTransGU: 'GU1', Nature: 'FRAIS' }];
+    const res = service.deduplicateRowsByReconciliationKey(modele(undefined, ['Nature']), rows);
+    expect(res.dedupColumns).toEqual(['numeroTransGU', 'Nature']);
+    expect(res.uniqueRows).toHaveLength(2);
+  });
+
+  it('sans colonne de type : clé seule, comme avant', () => {
+    const rows = [{ numeroTransGU: 'GU1', Montant: '1' }, { numeroTransGU: 'GU1', Montant: '2' }];
+    const res = service.deduplicateRowsByReconciliationKey(modele(), rows);
+    expect(res.dedupColumns).toEqual(['numeroTransGU']);
+    expect(res.uniqueRows).toHaveLength(1);
+  });
+
+  it('ratio 1:2 : un même ID et un même type sont gardés, seules les lignes identiques sont retirées', () => {
+    const logic = { type: 'SPECIAL_RATIO', parameters: { expectedRatio: '1:2' } };
+    const rows = [
+      ligne('GU1', 'IMPACT_COMPTE_GENERAL', '1000'),
+      ligne('GU1', 'FRAIS_TRANSACTION', '50'),
+      ligne('GU1', 'FRAIS_TRANSACTION', '60'),
+      ligne('GU1', 'FRAIS_TRANSACTION', '60')
+    ];
+    const res = service.deduplicateRowsByReconciliationKey(modele(logic), rows);
+    expect(res.uniqueRows.map(r => r.Montant)).toEqual(['1000', '50', '60']);
+    expect(res.duplicatesRemoved).toBe(1);
+  });
+
+  it('reconnaît les ratios : 1:1 et standard non, 1:3 / 2:1 / ratio illisible oui', () => {
+    const r = (logic: any) => service.ratioAdmetCleRepetee(modele(logic));
+    expect(r(undefined)).toBe(false);
+    expect(r({ type: 'STANDARD', parameters: { expectedRatio: '1:2' } })).toBe(false);
+    expect(r({ type: 'SPECIAL_RATIO', parameters: { expectedRatio: '1:1' } })).toBe(false);
+    expect(r({ type: 'SPECIAL_RATIO', parameters: { expectedRatio: '1:3' } })).toBe(true);
+    expect(r({ type: 'SPECIAL_RATIO', parameters: { expectedRatio: '2:1' } })).toBe(true);
+    expect(r({ type: 'SPECIAL_RATIO', parameters: {} })).toBe(true);
+    expect(r(JSON.stringify({ type: 'SPECIAL_RATIO', parameters: { expectedRatio: '1:4' } }))).toBe(true);
+  });
+
+  it('colonnes choisies à l\'écran : respectées telles quelles', () => {
+    const rows = [ligne('GU1', 'IMPACT_COMPTE_GENERAL', '1000'), ligne('GU1', 'FRAIS_TRANSACTION', '50')];
+    const res = service.deduplicateRowsByConfiguredColumns(rows, ['numeroTransGU'], modele());
+    expect(res.uniqueRows).toHaveLength(1);
+  });
+});

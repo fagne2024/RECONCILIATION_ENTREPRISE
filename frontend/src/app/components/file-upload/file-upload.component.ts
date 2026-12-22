@@ -1815,13 +1815,22 @@ export class FileUploadComponent implements OnInit, OnDestroy {
             return;
         }
 
+        // Ratio 1:2, 1:3… : un même ID se répète légitimement (ex. impact + frais OPPART) ; aucune
+        // colonne par défaut, le fichier final ne retire alors que les lignes strictement identiques.
+        if (this.modelPreProcessingService.ratioAdmetCleRepetee(model)) {
+            this.traitementDedupColumns = [];
+            this.cd.detectChanges();
+            return;
+        }
+
         const sampleRow = Object.fromEntries(
             this.traitementOutputColumns.map(col => [col, ''])
         ) as Record<string, string>;
-        const fromModel = this.modelPreProcessingService.resolveReconciliationDedupColumnKeys(
+        // Clé du modèle + colonne du type d'opération : même ID, type différent = pas un doublon.
+        const fromModel = this.modelPreProcessingService.avecColonnesType(
             model,
             sampleRow,
-            this.traitementAllModels
+            this.modelPreProcessingService.resolveReconciliationDedupColumnKeys(model, sampleRow, this.traitementAllModels)
         );
         const selected: string[] = [];
 

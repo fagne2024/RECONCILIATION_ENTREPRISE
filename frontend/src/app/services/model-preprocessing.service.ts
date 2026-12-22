@@ -77,6 +77,14 @@ import { formatCompactDateTime } from '../utils/date-format.util';
 /** Aligné sur COLUMN_RULES_SYNC_THRESHOLD : pas de micro-lots ni yield en dessous. */
 const PREPROCESS_INLINE_THRESHOLD = 20000;
 
+/**
+ * Colonnes du type d'opération prises dans la clé de dédoublonnage : deux lignes de même ID mais
+ * de type différent ne sont pas des doublons (comparaison sans casse ni accents).
+ */
+export const TYPE_OPERATION_COLUMN_ALIASES: readonly string[] = [
+  'Type', 'Type Opération', 'Type Operation', "Type d'opération", 'Type_OP', 'Type OP', 'TypeOp', 'Operation Type'
+];
+
 /** Colonnes du fichier opérations bancaires (OPBO / OPPART), en français. */
 const OPERATION_BANCAIRE_TEMPLATE_COLUMNS: string[] = [
   'ID Opération', 'Type Opération', 'Montant', 'Solde avant', 'Solde après',
@@ -1703,7 +1711,13 @@ export class ModelPreProcessingService {
     let dedupColumns = this.resolveDedupColumnKeysInRows(sampleRow, configuredColumns);
 
     if (!dedupColumns.length && model) {
-      dedupColumns = this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels);
+      // Pas de colonne choisie à l'écran : clé du modèle, avec la même règle que le fichier
+      // final (type d'opération dans la clé, ID répété admis pour un ratio 1:N).
+      if (this.ratioAdmetCleRepetee(model)) {
+        return this.deduplicateRowsByAllColumns(rows);
+      }
+      dedupColumns = this.avecColonnesType(model, sampleRow,
+        this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels));
     }
 
     // Modèle banque sans colonnes de dédoublonnage choisies : aucune ligne n'est supprimée.
@@ -1739,14 +1753,79 @@ export class ModelPreProcessingService {
       return { uniqueRows: rows, duplicatesRemoved: 0, dedupColumns: [] };
     }
 
+    // Ratio 1:2, 1:3… (ex. OPPART : impact compte général + frais d'une même transaction) : un
+    // même ID est attendu sur plusieurs lignes ; seules les lignes strictement identiques sont
+    // des doublons.
+    if (this.ratioAdmetCleRepetee(model)) {
+      return this.deduplicateRowsByAllColumns(rows);
+    }
+
     const sampleRow = rows.find(r => Object.keys(r).length > 0) || rows[0];
-    const dedupColumns = this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels);
+    const dedupColumns = this.avecColonnesType(model, sampleRow,
+      this.resolveReconciliationDedupColumnKeys(model, sampleRow, allModels));
 
     if (!dedupColumns.length) {
       return this.deduplicateRowsByAllColumns(rows);
     }
 
     return this.deduplicateRowsByResolvedColumns(rows, dedupColumns);
+  }
+
+  /**
+   * Ratio du modèle (Configuration › Modèles, logique « SPECIAL_RATIO ») : vrai si une ligne de
+   * l'autre côté peut correspondre à plusieurs lignes de ce fichier (1:2, 1:3, 2:1…), donc si
+   * un même ID de réconciliation peut légitimement se répéter. Logique standard ou 1:1 : faux.
+   */
+  ratioAdmetCleRepetee(model: AutoProcessingModel): boolean {
+    let logic: any = model?.reconciliationLogic;
+    if (typeof logic === 'string') {
+      try {
+        logic = JSON.parse(logic);
+      } catch {
+        return false;
+      }
+    }
+    if (!logic || String(logic.type || '').toUpperCase() !== 'SPECIAL_RATIO') {
+      return false;
+    }
+    const ratio = String(logic.parameters?.expectedRatio ?? '').trim();
+    const m = ratio.match(/^(\d+)\s*[:\/x-]\s*(\d+)$/i);
+    if (!m) {
+      // Ratio spécial illisible : l'ID peut se répéter, on ne supprime que les lignes identiques.
+      return true;
+    }
+    return Number(m[1]) > 1 || Number(m[2]) > 1;
+  }
+
+  /**
+   * Ajoute à la clé de dédoublonnage la colonne du type d'opération quand le fichier en a une :
+   * deux lignes de même ID mais de type différent (ex. IMPACT_COMPTE_GENERAL et
+   * FRAIS_TRANSACTION) ne sont pas des doublons. Colonnes : celles déclarées par le modèle
+   * (logique TRXBO/OPPART), puis les noms usuels.
+   */
+  avecColonnesType(model: AutoProcessingModel, sampleRow: Record<string, string>, cles: string[]): string[] {
+    if (!cles.length || !sampleRow) {
+      return cles;
+    }
+    let logic: any = model?.reconciliationLogic;
+    if (typeof logic === 'string') {
+      try {
+        logic = JSON.parse(logic);
+      } catch {
+        logic = null;
+      }
+    }
+    const declarees: string[] = Array.isArray(logic?.parameters?.trxboOppart?.typeColumns)
+      ? logic.parameters.trxboOppart.typeColumns
+      : [];
+    const resultat = [...cles];
+    for (const candidat of [...declarees, ...TYPE_OPERATION_COLUMN_ALIASES]) {
+      const cle = candidat ? resolveColumnKeyInRow(sampleRow, candidat) : null;
+      if (cle && !resultat.includes(cle)) {
+        resultat.push(cle);
+      }
+    }
+    return resultat;
   }
 
   private deduplicateRowsByResolvedColumns(
