@@ -9537,7 +9537,15 @@
       "existe": "Agency code \"{{code}}\" is already configured.",
       "supprimerTitre": "Delete the agency code",
       "supprimerConfirm": "Delete code \"{{code}}\" ({{nom}})? It can be restored from Settings › Trash.",
-      "erreur": "The operation on agency codes failed."
+      "erreur": "The operation on agency codes failed.",
+      "refresh": "Refresh",
+      "listTitleShort": "Configured codes",
+      "countCodes": "{{count}} code(s)",
+      "countClients": "{{count}} client(s)",
+      "emptyHint": "Add a code above or paste a list from Excel.",
+      "noMatch": "No code or client matches \"{{q}}\".",
+      "actions": "Actions",
+      "itemLabel": "codes"
     }
   },
   "MOD": {

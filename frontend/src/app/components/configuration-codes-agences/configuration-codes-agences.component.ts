@@ -9,6 +9,11 @@ import {
   lireCollageCodesAgences
 } from '../../services/code-agence-client.service';
 import { PopupService } from '../../services/popup.service';
+import { DsPageHeaderComponent } from '../../shared/ui/page-header/ds-page-header.component';
+import { DsPaginationComponent } from '../../shared/ui/pagination/ds-pagination.component';
+import { DsStateComponent } from '../../shared/ui/state/ds-state.component';
+
+type ColonneTri = 'code' | 'nom';
 
 /**
  * Configuration › Codes agences : nom du client de chaque code agence (ex. RN245 → XBET).
@@ -20,7 +25,7 @@ import { PopupService } from '../../services/popup.service';
 @Component({
   selector: 'app-configuration-codes-agences',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, DsPageHeaderComponent, DsPaginationComponent, DsStateComponent],
   templateUrl: './configuration-codes-agences.component.html',
   styleUrls: ['./configuration-codes-agences.component.scss']
 })
@@ -37,6 +42,15 @@ export class ConfigurationCodesAgencesComponent implements OnInit {
 
   collage = '';
 
+  /** Pagination (côté écran : la liste complète est chargée une fois). */
+  page = 1;
+  taille = 25;
+  readonly tailles = [10, 25, 50, 100];
+  tri: ColonneTri = 'code';
+  triDecroissant = false;
+  /** Code mis en évidence après un ajout ou une modification. */
+  dernierCode: string | null = null;
+
   constructor(
     private service: CodeAgenceClientService,
     private popupService: PopupService,
@@ -49,11 +63,62 @@ export class ConfigurationCodesAgencesComponent implements OnInit {
     this.charger();
   }
 
+  /** Codes filtrés par la recherche (code ou nom), dans l'ordre de tri choisi. */
   get codesFiltres(): CodeAgenceClient[] {
     const q = this.recherche.trim().toLowerCase();
-    if (!q) return this.codes;
-    return this.codes.filter(c =>
-      (c.codeAgence || '').toLowerCase().includes(q) || (c.nomClient || '').toLowerCase().includes(q));
+    const liste = q
+      ? this.codes.filter(c =>
+        (c.codeAgence || '').toLowerCase().includes(q) || (c.nomClient || '').toLowerCase().includes(q))
+      : [...this.codes];
+    const cle = (c: CodeAgenceClient) => (this.tri === 'code' ? c.codeAgence : c.nomClient) || '';
+    const sens = this.triDecroissant ? -1 : 1;
+    return liste.sort((a, b) =>
+      sens * (cle(a).localeCompare(cle(b), 'fr', { numeric: true, sensitivity: 'base' })
+        || (a.codeAgence || '').localeCompare(b.codeAgence || '', 'fr', { numeric: true })));
+  }
+
+  get pageCount(): number {
+    return Math.max(1, Math.ceil(this.codesFiltres.length / this.taille));
+  }
+
+  /** Lignes de la page affichée. */
+  get codesPage(): CodeAgenceClient[] {
+    const page = Math.min(this.page, this.pageCount);
+    return this.codesFiltres.slice((page - 1) * this.taille, page * this.taille);
+  }
+
+  /** Nombre de clients distincts (un client peut avoir plusieurs codes agence). */
+  get nombreClients(): number {
+    return new Set(this.codes.map(c => (c.nomClient || '').trim().toLowerCase()).filter(Boolean)).size;
+  }
+
+  onRecherche(): void {
+    this.page = 1;
+  }
+
+  changerPage(page: number): void {
+    this.page = page;
+    this.enEdition = null;
+  }
+
+  changerTaille(taille: number): void {
+    this.taille = taille;
+    this.page = 1;
+    this.enEdition = null;
+  }
+
+  trier(colonne: ColonneTri): void {
+    this.triDecroissant = this.tri === colonne ? !this.triDecroissant : false;
+    this.tri = colonne;
+    this.page = 1;
+  }
+
+  ariaTri(colonne: ColonneTri): 'ascending' | 'descending' | null {
+    return this.tri !== colonne ? null : this.triDecroissant ? 'descending' : 'ascending';
+  }
+
+  estDernier(c: CodeAgenceClient): boolean {
+    return !!this.dernierCode && this.memeCode(c.codeAgence, this.dernierCode);
   }
 
   /** Lignes valides du collage (aperçu du nombre avant import). */
@@ -84,6 +149,7 @@ export class ConfigurationCodesAgencesComponent implements OnInit {
       await firstValueFrom(this.service.creer(valeurs));
       this.nouveau = { codeAgence: '', nomClient: '' };
       await this.charger();
+      this.allerAuCode(valeurs.codeAgence);
     });
   }
 
@@ -105,6 +171,7 @@ export class ConfigurationCodesAgencesComponent implements OnInit {
       await firstValueFrom(this.service.modifier(id, valeurs));
       this.enEdition = null;
       await this.charger();
+      this.allerAuCode(valeurs.codeAgence);
     });
   }
 
@@ -118,6 +185,7 @@ export class ConfigurationCodesAgencesComponent implements OnInit {
     await this.executer(async () => {
       await firstValueFrom(this.service.supprimer(c.id!));
       await this.charger();
+      this.page = Math.min(this.page, this.pageCount);
     });
   }
 
@@ -156,6 +224,18 @@ export class ConfigurationCodesAgencesComponent implements OnInit {
       this.saving = false;
       this.cdr.markForCheck();
     }
+  }
+
+  /** Affiche la page du code (recherche effacée si elle le masque) et le met en évidence. */
+  private allerAuCode(code: string): void {
+    if (!this.codesFiltres.some(c => this.memeCode(c.codeAgence, code))) {
+      this.recherche = '';
+    }
+    const index = this.codesFiltres.findIndex(c => this.memeCode(c.codeAgence, code));
+    if (index >= 0) {
+      this.page = Math.floor(index / this.taille) + 1;
+    }
+    this.dernierCode = code;
   }
 
   private propre(saisie: CodeAgenceClient): CodeAgenceClient | null {

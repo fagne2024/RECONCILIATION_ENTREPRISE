@@ -1,126 +1,155 @@
-<div class="config-codes-agences-page">
-  <header class="top">
-    <div class="top-text">
-      <h1>{{ 'CFG.codesAgences.title' | translate }}</h1>
-      <p>{{ 'CFG.codesAgences.subtitle' | translate }}</p>
-    </div>
-    <div class="top-acts">
-      <button type="button" class="icon-btn" (click)="close()" [attr.aria-label]="'CFG.codesAgences.close' | translate"
-              [title]="'CFG.codesAgences.close' | translate">
-        <i class="fas fa-times"></i>
-      </button>
-    </div>
-  </header>
+<div class="cca-page">
+  <ds-page-header
+    [title]="'CFG.codesAgences.title' | translate"
+    [subtitle]="'CFG.codesAgences.subtitle' | translate">
+    <button dsPageHeaderActions type="button" class="ds-btn ds-btn--secondary" (click)="charger()" [disabled]="loading || saving">
+      <i class="fas" [ngClass]="loading ? 'fa-spinner fa-spin' : 'fa-sync-alt'" aria-hidden="true"></i>
+      {{ 'CFG.codesAgences.refresh' | translate }}
+    </button>
+    <button dsPageHeaderActions type="button" class="ds-btn ds-btn--ghost" (click)="close()"
+            [attr.aria-label]="'CFG.codesAgences.close' | translate" [title]="'CFG.codesAgences.close' | translate">
+      <i class="fas fa-times" aria-hidden="true"></i>
+    </button>
+  </ds-page-header>
 
-  <!-- Ajout -->
-  <section class="card">
-    <div class="card-head">
-      <span class="ico"><i class="fas fa-plus"></i></span>
-      <div>
-        <h2>{{ 'CFG.codesAgences.addTitle' | translate }}</h2>
-        <p>{{ 'CFG.codesAgences.addHint' | translate }}</p>
-      </div>
-    </div>
-    <form class="add-form" (ngSubmit)="ajouter()">
-      <label class="field">
-        <span>{{ 'CFG.codesAgences.code' | translate }} *</span>
-        <input class="ds-input" name="code" maxlength="100" autocomplete="off" placeholder="RN245"
-               [(ngModel)]="nouveau.codeAgence" [disabled]="saving">
-      </label>
-      <label class="field grow">
-        <span>{{ 'CFG.codesAgences.nom' | translate }} *</span>
-        <input class="ds-input" name="nom" maxlength="150" autocomplete="off" placeholder="XBET"
-               [(ngModel)]="nouveau.nomClient" [disabled]="saving">
-      </label>
-      <button type="submit" class="btn p" [disabled]="saving || !nouveau.codeAgence.trim() || !nouveau.nomClient.trim()">
-        <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-plus'"></i>
-        {{ 'CFG.codesAgences.add' | translate }}
-      </button>
-    </form>
-  </section>
+  <!-- Saisie : ajout unitaire et collage depuis Excel, côte à côte -->
+  <div class="cca-saisie">
+    <section class="cca-card">
+      <header class="cca-card__head">
+        <span class="cca-card__ico" aria-hidden="true"><i class="fas fa-plus"></i></span>
+        <div>
+          <h2>{{ 'CFG.codesAgences.addTitle' | translate }}</h2>
+          <p>{{ 'CFG.codesAgences.addHint' | translate }}</p>
+        </div>
+      </header>
+      <form class="cca-add" (ngSubmit)="ajouter()">
+        <label class="ds-field">
+          <span class="ds-label">{{ 'CFG.codesAgences.code' | translate }} *</span>
+          <input class="ds-input" name="code" maxlength="100" autocomplete="off" placeholder="RN245"
+                 [(ngModel)]="nouveau.codeAgence" [disabled]="saving">
+        </label>
+        <label class="ds-field">
+          <span class="ds-label">{{ 'CFG.codesAgences.nom' | translate }} *</span>
+          <input class="ds-input" name="nom" maxlength="150" autocomplete="off" placeholder="XBET"
+                 [(ngModel)]="nouveau.nomClient" [disabled]="saving">
+        </label>
+        <button type="submit" class="ds-btn ds-btn--primary" [disabled]="saving || !nouveau.codeAgence.trim() || !nouveau.nomClient.trim()">
+          <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-plus'" aria-hidden="true"></i>
+          {{ 'CFG.codesAgences.add' | translate }}
+        </button>
+      </form>
+    </section>
 
-  <!-- Collage depuis Excel -->
-  <section class="card">
-    <div class="card-head">
-      <span class="ico"><i class="fas fa-paste"></i></span>
-      <div>
-        <h2>{{ 'CFG.codesAgences.pasteTitle' | translate }}</h2>
-        <p>{{ 'CFG.codesAgences.pasteHint' | translate }}</p>
+    <section class="cca-card">
+      <header class="cca-card__head">
+        <span class="cca-card__ico" aria-hidden="true"><i class="fas fa-paste"></i></span>
+        <div>
+          <h2>{{ 'CFG.codesAgences.pasteTitle' | translate }}</h2>
+          <p>{{ 'CFG.codesAgences.pasteHint' | translate }}</p>
+        </div>
+      </header>
+      <textarea class="ds-textarea cca-paste" [(ngModel)]="collage" [disabled]="saving" rows="4"
+                [attr.aria-label]="'CFG.codesAgences.pasteTitle' | translate"
+                placeholder="RN245&#9;XBET&#10;RN300;1XBET"></textarea>
+      <div class="cca-paste__acts">
+        <span class="cca-muted" *ngIf="collage.trim()">{{ 'CFG.codesAgences.pasteCount' | translate: { count: lignesCollees } }}</span>
+        <button type="button" class="ds-btn ds-btn--primary" (click)="importer()" [disabled]="saving || !collage.trim()">
+          <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-file-import'" aria-hidden="true"></i>
+          {{ 'CFG.codesAgences.import' | translate }}
+        </button>
       </div>
-    </div>
-    <textarea class="ds-input paste-area" [(ngModel)]="collage" [disabled]="saving"
-              [attr.aria-label]="'CFG.codesAgences.pasteTitle' | translate"
-              placeholder="RN245&#9;XBET&#10;RN300;1XBET"></textarea>
-    <div class="paste-acts">
-      <button type="button" class="btn p" (click)="importer()" [disabled]="saving || !collage.trim()">
-        <i class="fas" [ngClass]="saving ? 'fa-spinner fa-spin' : 'fa-file-import'"></i>
-        {{ 'CFG.codesAgences.import' | translate }}
-      </button>
-      <span class="count" *ngIf="collage.trim()">{{ 'CFG.codesAgences.pasteCount' | translate: { count: lignesCollees } }}</span>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <!-- Liste -->
-  <section class="card">
-    <div class="card-head">
-      <span class="ico"><i class="fas fa-store"></i></span>
-      <div class="grow">
-        <h2>{{ 'CFG.codesAgences.listTitle' | translate: { count: codes.length } }}</h2>
-        <p>{{ 'CFG.codesAgences.listHint' | translate }}</p>
+  <section class="cca-card cca-liste">
+    <header class="cca-liste__barre">
+      <div class="cca-liste__titre">
+        <h2>{{ 'CFG.codesAgences.listTitleShort' | translate }}</h2>
+        <span class="ds-badge ds-num">{{ 'CFG.codesAgences.countCodes' | translate: { count: codes.length } }}</span>
+        <span class="ds-badge ds-num">{{ 'CFG.codesAgences.countClients' | translate: { count: nombreClients } }}</span>
       </div>
-      <input class="ds-input search" type="search" [(ngModel)]="recherche"
-             [placeholder]="'CFG.codesAgences.search' | translate" [attr.aria-label]="'CFG.codesAgences.search' | translate">
+      <div class="cca-search">
+        <i class="fas fa-search" aria-hidden="true"></i>
+        <input class="ds-input" type="search" [(ngModel)]="recherche" (ngModelChange)="onRecherche()"
+               [placeholder]="'CFG.codesAgences.search' | translate" [attr.aria-label]="'CFG.codesAgences.search' | translate">
+      </div>
+    </header>
+    <p class="cca-muted cca-liste__hint">{{ 'CFG.codesAgences.listHint' | translate }}</p>
+
+    <ds-state *ngIf="loading && !codes.length" kind="loading" [title]="'CFG.codesAgences.loading' | translate"></ds-state>
+    <ds-state *ngIf="!loading && !codes.length" kind="empty" icon="fa-store"
+              [title]="'CFG.codesAgences.empty' | translate"
+              [message]="'CFG.codesAgences.emptyHint' | translate"></ds-state>
+    <ds-state *ngIf="codes.length && !codesFiltres.length" kind="empty" icon="fa-search"
+              [title]="'CFG.codesAgences.noMatch' | translate: { q: recherche.trim() }"></ds-state>
+
+    <div class="ds-table-scroll" *ngIf="codesFiltres.length">
+      <table class="ds-table cca-table">
+        <thead>
+          <tr>
+            <th class="cca-col-code" [attr.aria-sort]="ariaTri('code')">
+              <button type="button" class="cca-tri" (click)="trier('code')">
+                {{ 'CFG.codesAgences.code' | translate }}
+                <i class="fas" aria-hidden="true"
+                   [ngClass]="tri !== 'code' ? 'fa-sort' : triDecroissant ? 'fa-sort-down' : 'fa-sort-up'"></i>
+              </button>
+            </th>
+            <th [attr.aria-sort]="ariaTri('nom')">
+              <button type="button" class="cca-tri" (click)="trier('nom')">
+                {{ 'CFG.codesAgences.nom' | translate }}
+                <i class="fas" aria-hidden="true"
+                   [ngClass]="tri !== 'nom' ? 'fa-sort' : triDecroissant ? 'fa-sort-down' : 'fa-sort-up'"></i>
+              </button>
+            </th>
+            <th class="cca-col-acts"><span class="cca-sr">{{ 'CFG.codesAgences.actions' | translate }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let c of codesPage; trackBy: trackById" [class.cca-row--nouveau]="estDernier(c)"
+              [class.cca-row--edition]="enEdition === c">
+            <ng-container *ngIf="enEdition !== c; else ligneEdition">
+              <td class="cca-col-code"><span class="cca-code">{{ c.codeAgence }}</span></td>
+              <td class="cca-nom">{{ c.nomClient }}</td>
+              <td class="cca-col-acts">
+                <button type="button" class="ds-btn ds-btn--ghost ds-btn--sm" (click)="modifier(c)" [disabled]="saving || !!enEdition"
+                        [title]="'CFG.codesAgences.edit' | translate" [attr.aria-label]="'CFG.codesAgences.edit' | translate">
+                  <i class="fas fa-pen" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="ds-btn ds-btn--ghost ds-btn--sm cca-danger" (click)="supprimer(c)" [disabled]="saving || !!enEdition"
+                        [title]="'CFG.codesAgences.delete' | translate" [attr.aria-label]="'CFG.codesAgences.delete' | translate">
+                  <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                </button>
+              </td>
+            </ng-container>
+            <ng-template #ligneEdition>
+              <td class="cca-col-code"><input class="ds-input" maxlength="100" [(ngModel)]="edition.codeAgence" [disabled]="saving"
+                         (keydown.enter)="enregistrer()" (keydown.escape)="annulerEdition()"
+                         [attr.aria-label]="'CFG.codesAgences.code' | translate"></td>
+              <td><input class="ds-input" maxlength="150" [(ngModel)]="edition.nomClient" [disabled]="saving"
+                         (keydown.enter)="enregistrer()" (keydown.escape)="annulerEdition()"
+                         [attr.aria-label]="'CFG.codesAgences.nom' | translate"></td>
+              <td class="cca-col-acts">
+                <button type="button" class="ds-btn ds-btn--primary ds-btn--sm" (click)="enregistrer()" [disabled]="saving"
+                        [title]="'CFG.codesAgences.save' | translate" [attr.aria-label]="'CFG.codesAgences.save' | translate">
+                  <i class="fas fa-check" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="ds-btn ds-btn--ghost ds-btn--sm" (click)="annulerEdition()" [disabled]="saving"
+                        [title]="'CFG.codesAgences.cancel' | translate" [attr.aria-label]="'CFG.codesAgences.cancel' | translate">
+                  <i class="fas fa-undo" aria-hidden="true"></i>
+                </button>
+              </td>
+            </ng-template>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
-    <div class="loading" *ngIf="loading">
-      <i class="fas fa-spinner fa-spin"></i> {{ 'CFG.codesAgences.loading' | translate }}
-    </div>
-
-    <table class="codes-table" *ngIf="!loading">
-      <thead>
-        <tr>
-          <th>{{ 'CFG.codesAgences.code' | translate }}</th>
-          <th>{{ 'CFG.codesAgences.nom' | translate }}</th>
-          <th class="acts"></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let c of codesFiltres; trackBy: trackById">
-          <ng-container *ngIf="enEdition !== c; else ligneEdition">
-            <td class="code">{{ c.codeAgence }}</td>
-            <td>{{ c.nomClient }}</td>
-            <td class="acts">
-              <button type="button" class="icon-btn" (click)="modifier(c)" [disabled]="saving || !!enEdition"
-                      [title]="'CFG.codesAgences.edit' | translate" [attr.aria-label]="'CFG.codesAgences.edit' | translate">
-                <i class="fas fa-pen"></i>
-              </button>
-              <button type="button" class="icon-btn danger" (click)="supprimer(c)" [disabled]="saving || !!enEdition"
-                      [title]="'CFG.codesAgences.delete' | translate" [attr.aria-label]="'CFG.codesAgences.delete' | translate">
-                <i class="fas fa-trash-alt"></i>
-              </button>
-            </td>
-          </ng-container>
-          <ng-template #ligneEdition>
-            <td><input class="ds-input" maxlength="100" [(ngModel)]="edition.codeAgence" [disabled]="saving"
-                       [attr.aria-label]="'CFG.codesAgences.code' | translate"></td>
-            <td><input class="ds-input" maxlength="150" [(ngModel)]="edition.nomClient" [disabled]="saving"
-                       [attr.aria-label]="'CFG.codesAgences.nom' | translate"></td>
-            <td class="acts">
-              <button type="button" class="icon-btn" (click)="enregistrer()" [disabled]="saving"
-                      [title]="'CFG.codesAgences.save' | translate" [attr.aria-label]="'CFG.codesAgences.save' | translate">
-                <i class="fas fa-check"></i>
-              </button>
-              <button type="button" class="icon-btn" (click)="annulerEdition()" [disabled]="saving"
-                      [title]="'CFG.codesAgences.cancel' | translate" [attr.aria-label]="'CFG.codesAgences.cancel' | translate">
-                <i class="fas fa-undo"></i>
-              </button>
-            </td>
-          </ng-template>
-        </tr>
-        <tr *ngIf="!codesFiltres.length">
-          <td colspan="3" class="empty">{{ 'CFG.codesAgences.empty' | translate }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <ds-pagination *ngIf="codesFiltres.length"
+                   [page]="page" [pageCount]="pageCount"
+                   [totalItems]="codesFiltres.length" [pageSize]="taille" [pageSizes]="tailles"
+                   [itemLabel]="'CFG.codesAgences.itemLabel' | translate"
+                   (pageChange)="changerPage($event)"
+                   (pageSizeChange)="changerTaille($event)"></ds-pagination>
   </section>
 </div>

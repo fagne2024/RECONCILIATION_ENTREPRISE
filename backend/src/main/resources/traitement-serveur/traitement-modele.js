@@ -25585,7 +25585,15 @@ Confirmez-vous ?`,
       existe: "Le code agence \xAB {{code}} \xBB est d\xE9j\xE0 configur\xE9.",
       supprimerTitre: "Supprimer le code agence",
       supprimerConfirm: "Supprimer le code \xAB {{code}} \xBB ({{nom}}) ? Il reste restaurable depuis Param\xE8tre \u203A Corbeille.",
-      erreur: "L'op\xE9ration sur les codes agences a \xE9chou\xE9."
+      erreur: "L'op\xE9ration sur les codes agences a \xE9chou\xE9.",
+      refresh: "Actualiser",
+      listTitleShort: "Codes configur\xE9s",
+      countCodes: "{{count}} code(s)",
+      countClients: "{{count}} client(s)",
+      emptyHint: "Ajoutez un code ci-dessus ou collez une liste depuis Excel.",
+      noMatch: "Aucun code ni client ne correspond \xE0 \xAB {{q}} \xBB.",
+      actions: "Actions",
+      itemLabel: "codes"
     }
   },
   MOD: {

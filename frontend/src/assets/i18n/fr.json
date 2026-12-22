@@ -9537,7 +9537,15 @@
       "existe": "Le code agence « {{code}} » est déjà configuré.",
       "supprimerTitre": "Supprimer le code agence",
       "supprimerConfirm": "Supprimer le code « {{code}} » ({{nom}}) ? Il reste restaurable depuis Paramètre › Corbeille.",
-      "erreur": "L'opération sur les codes agences a échoué."
+      "erreur": "L'opération sur les codes agences a échoué.",
+      "refresh": "Actualiser",
+      "listTitleShort": "Codes configurés",
+      "countCodes": "{{count}} code(s)",
+      "countClients": "{{count}} client(s)",
+      "emptyHint": "Ajoutez un code ci-dessus ou collez une liste depuis Excel.",
+      "noMatch": "Aucun code ni client ne correspond à « {{q}} ».",
+      "actions": "Actions",
+      "itemLabel": "codes"
     }
   },
   "MOD": {
