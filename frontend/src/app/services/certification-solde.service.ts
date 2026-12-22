@@ -110,7 +110,13 @@ export type AggregationBoMode =
   | 'NONE';
 
 /** Mode de régularisation côté partenaire, piloté par la configuration du modèle. */
-export type AggregationPartnerMode = 'MONTANT' | 'FRAIS' | 'ZERO' | 'NONE';
+export type AggregationPartnerMode =
+  | 'MONTANT'
+  | 'FRAIS'
+  | 'MONTANT_COMMISSION'
+  | 'COMMISSION'
+  | 'ZERO'
+  | 'NONE';
 
 /** Descripteur normalisé d'un type d'agrégat d'écart, dérivé de la configuration du modèle. */
 export interface AggregationTypeDescriptor {
@@ -337,6 +343,10 @@ export class CertificationSoldeService {
     const ecartPartenaireDetails = regularisationDetails
       .filter(d => d.category === 'PARTNER' && this.isEcartPartenaireRetenu(d));
     const montantEcartPartenaire = ecartPartenaireDetails.reduce((s, d) => s + d.montant, 0);
+    // Montant à régulariser de l'écart partenaire : égal au montant OPPART, sauf pour les
+    // types en « Montant + com » (montant + commission) ou « Com seul » (commission).
+    const montantARegulariserEcartPartenaire = ecartPartenaireDetails
+      .reduce((s, d) => s + d.montantARegulariser, 0);
 
     // Détail de régularisation : on écarte les lignes écart partenaire hors périmètre
     // (compense, approvisionnement, ajustement, régularisation de solde).
@@ -346,7 +356,7 @@ export class CertificationSoldeService {
 
     // Agrégat Écart partenaire restreint au périmètre retenu (hors compense et autres opérations).
     const aggregatesRetenues = this.filterEcartPartenaireAggregate(aggregates, ecartPartenaireDetails);
-    const totalRegularisation = this.sumTotalARegulariser(aggregatesRetenues, montantEcartPartenaire);
+    const totalRegularisation = this.sumTotalARegulariser(aggregatesRetenues, montantARegulariserEcartPartenaire);
 
     // Montant écarts Partenaire : même périmètre que l'Écart partenaire (compense exclue).
     const volumeEcartPartner = this.sumVolumeEcartPartner(aggregatesRetenues);
@@ -976,7 +986,10 @@ export class CertificationSoldeService {
         partnerLabel,
         regularisationRules,
         boByTransGu,
-        fraisConfigs
+        fraisConfigs,
+        true,
+        descriptor.partnerMode,
+        commissionConfigs
       );
     }
 
@@ -1085,7 +1098,9 @@ export class CertificationSoldeService {
 
   private normalizePartnerMode(value: string | undefined): AggregationPartnerMode {
     const normalized = String(value ?? '').trim().toUpperCase();
-    if (normalized === 'MONTANT' || normalized === 'FRAIS' || normalized === 'ZERO' || normalized === 'NONE') {
+    if (normalized === 'MONTANT' || normalized === 'FRAIS'
+      || normalized === 'MONTANT_COMMISSION' || normalized === 'COMMISSION'
+      || normalized === 'ZERO' || normalized === 'NONE') {
       return normalized as AggregationPartnerMode;
     }
     return 'MONTANT';
@@ -1140,7 +1155,9 @@ export class CertificationSoldeService {
     regularisationRules: Map<string, NormalizedRegularisationRule>,
     boByTransGu: Map<string, Record<string, string>>,
     fraisConfigs: FraisTransaction[],
-    applyRegularisationRules = true
+    applyRegularisationRules = true,
+    mode: AggregationPartnerMode = 'MONTANT',
+    commissionConfigs: CommissionTransaction[] = []
   ): void {
     const montant = this.parseAmount(record);
     const service = this.extractField(record, ['Service', 'service', 'Type Opération', 'Type Operation']);
@@ -1151,6 +1168,8 @@ export class CertificationSoldeService {
     const typeOperation = this.getTypeValue(record);
 
     const rule = applyRegularisationRules ? this.findRegularisationRule(regularisationRules, commentaire) : null;
+    const boRecord = this.findBoRecord(boByTransGu, numeroTransGu);
+    const boService = boRecord ? this.extractField(boRecord, ['Service', 'service']) : '';
     let detailMontant = montant;
     let regularisationExclue = false;
     if (rule && rule.hasOppartComponents) {
@@ -1158,15 +1177,25 @@ export class CertificationSoldeService {
         c => c.source === 'OPPART_TYPE' && c.type === this.normalizeOperationType(typeOperation)
       );
       if (component) {
-        const boRecord = this.findBoRecord(boByTransGu, numeroTransGu);
-        const boService = boRecord
-          ? this.extractField(boRecord, ['Service', 'service'])
-          : service;
         detailMontant = this.applyComponentSign(montant, component, boService || service);
       } else {
         regularisationExclue = true;
         detailMontant = 0;
       }
+    }
+
+    // « Montant + com » / « Com seul » : commission de la ligne (service BO si la ligne BO est
+    // retrouvée par numéro GU, sinon service partenaire), toujours positive.
+    const modeCommission = mode === 'MONTANT_COMMISSION' || mode === 'COMMISSION';
+    const commission = modeCommission && !regularisationExclue
+      ? this.calculateCommission(commissionConfigs, boService || service, agence, montant)
+      : 0;
+    let montantARegulariser = detailMontant;
+    if (mode === 'COMMISSION') {
+      // Commission seule régularisée : le montant partenaire ne sert qu'au calcul de la commission.
+      montantARegulariser = commission;
+    } else if (mode === 'MONTANT_COMMISSION') {
+      montantARegulariser = detailMontant + commission;
     }
 
     const detail: EcartDetailLine = {
@@ -1178,7 +1207,8 @@ export class CertificationSoldeService {
       montant: detailMontant,
       montantBo: null,
       frais: 0,
-      montantARegulariser: detailMontant,
+      commission: modeCommission ? commission : undefined,
+      montantARegulariser,
       date: this.extractField(record, ['Date opération', 'Date operation', 'Date', 'date']),
       idTransaction: this.extractField(record, ['ID Transaction', 'IDTransaction', 'idTransaction']),
       numeroTransGu,
@@ -1192,7 +1222,7 @@ export class CertificationSoldeService {
     const row = map.get(code) ?? this.emptyAggregate(code, label, 'PARTNER');
     row.count += 1;
     row.volume += detailMontant;
-    row.montantARegulariser += detailMontant;
+    row.montantARegulariser += montantARegulariser;
     row.details.push(detail);
     map.set(code, row);
   }

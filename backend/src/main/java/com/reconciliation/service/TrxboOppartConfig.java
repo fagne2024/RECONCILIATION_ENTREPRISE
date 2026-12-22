@@ -66,6 +66,8 @@ public class TrxboOppartConfig {
     /* Modes de régularisation côté partenaire. */
     public static final String PARTNER_MODE_MONTANT = "MONTANT";
     public static final String PARTNER_MODE_FRAIS = "FRAIS";
+    public static final String PARTNER_MODE_MONTANT_COMMISSION = "MONTANT_COMMISSION";
+    public static final String PARTNER_MODE_COMMISSION = "COMMISSION";
     public static final String PARTNER_MODE_ZERO = "ZERO";
     public static final String PARTNER_MODE_NONE = "NONE";
 
@@ -235,7 +237,8 @@ public class TrxboOppartConfig {
      * commission, sans frais), {@code COMMISSION} (commission seule), {@code SIMPLE} (agrégat simple sans
      * détail, volume = montant), {@code NONE} (aucun agrégat BO).</p>
      * <p>Modes partenaire : {@code MONTANT} (montant seul), {@code FRAIS} (frais seuls,
-     * agrégat simple), {@code ZERO} (détail affiché, montant à régulariser = 0),
+     * agrégat simple), {@code MONTANT_COMMISSION} (montant + commission), {@code COMMISSION}
+     * (commission seule), {@code ZERO} (détail affiché, montant à régulariser = 0),
      * {@code NONE} (aucun agrégat partenaire).</p>
      */
     public static class AggregationType {

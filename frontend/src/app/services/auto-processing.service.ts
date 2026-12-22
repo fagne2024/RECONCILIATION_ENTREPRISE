@@ -429,7 +429,7 @@ export interface TrxboAggregationType {
   partnerLabel?: string;
   /** MONTANT_FRAIS | MONTANT | FRAIS | MONTANT_COMMISSION | COMMISSION | SIMPLE | NONE */
   boMode?: string;
-  /** MONTANT | FRAIS | ZERO | NONE */
+  /** MONTANT | FRAIS | MONTANT_COMMISSION | COMMISSION | ZERO | NONE */
   partnerMode?: string;
 }
 
