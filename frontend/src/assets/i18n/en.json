@@ -6725,6 +6725,7 @@
     "bulk.selectDateMessage": "Select the date to apply to all {{count}} row(s):",
     "bulk.selectDateTitle": "Date selection for all rows",
     "bulk.selectEnvMessage": "Select the environment to apply to all {{count}} row(s):",
+    "bulk.selectEnvMessageSansEnv": "The BO file gives no environment for {{count}} row(s). Select the one to apply to them (the other rows keep the file's environment):",
     "bulk.noSelectionTitle": "Selection required",
     "bulk.noSelection": "Please select at least one row before saving.",
     "bulk.nothingToSaveTitle": "No row to save",

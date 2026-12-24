@@ -6725,6 +6725,7 @@
     "bulk.selectDateMessage": "Veuillez sélectionner la date à appliquer à toutes les {{count}} ligne(s) :",
     "bulk.selectDateTitle": "Sélection de la date pour toutes les lignes",
     "bulk.selectEnvMessage": "Sélectionnez l'environnement à appliquer à toutes les {{count}} ligne(s) :",
+    "bulk.selectEnvMessageSansEnv": "Le fichier BO n'indique pas l'environnement de {{count}} ligne(s). Sélectionnez celui à leur appliquer (les autres lignes gardent l'environnement du fichier) :",
     "bulk.noSelectionTitle": "Sélection requise",
     "bulk.noSelection": "Veuillez sélectionner au moins une ligne avant de sauvegarder.",
     "bulk.nothingToSaveTitle": "Aucune ligne à sauvegarder",

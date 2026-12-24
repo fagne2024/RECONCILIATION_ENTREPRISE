@@ -138,6 +138,11 @@ export interface ReconciliationReportData {
     __ecartDecalageAgenceApplique?: string;
     /** Ligne Multiagence d'écarts partenaires ramenée à 0 par une retranche manuelle : supprimée du rapport. */
     __ecartPartenaireSoldeManuellement?: boolean;
+    /**
+     * Environnement lu dans la colonne ENV du fichier des transactions BO (en mémoire) :
+     * la sauvegarde ne demande alors pas l'environnement.
+     */
+    __envFichierBo?: boolean;
 }
 
 /** Valeurs d'origine d'une ligne Multiagence avant déduction des correspondances enregistrées. */
@@ -6027,6 +6032,7 @@ reportData: ReconciliationReportData[] = [];
             this.collapseReportToServiceSummary();
         }
 
+        this.appliquerEnvironnementFichierBo(this.reportData);
         this.syncLastSavedGlpiValues(this.reportData);
     }
 
@@ -6415,6 +6421,7 @@ reportData: ReconciliationReportData[] = [];
             this.reportDayScope = null;
         }
         this.reportData = all;
+        this.appliquerEnvironnementFichierBo(this.reportData);
         this.multiDateDays = Array.from(new Set(all.map(row => this.summaryDay(row?.date)).filter(Boolean))).sort();
         this.syncLastSavedGlpiValues(this.reportData);
     }
@@ -7668,8 +7675,107 @@ reportData: ReconciliationReportData[] = [];
         service: ['Service', 'serv'],
         country: ['GRX', 'Pays provenance', 'Pays', 'country', 'groupe de réseau'],
         date: ['Date', 'Date opération', 'dateTransaction', 'jour'],
-        volume: ['Montant', 'amount', 'volume']
+        volume: ['Montant', 'amount', 'volume'],
+        /** Colonne ENV ajoutée par le modèle de traitement (ENV_COLUMN_NAME). */
+        env: ['ENV', 'Environnement', 'Environment', 'env_code']
     };
+
+    private envFichierBoCache: {
+        source: ReturnType<ReconciliationReportComponent['getDetailDatasets']>;
+        parLigne: Map<string, Set<string>>;
+        parService: Map<string, Set<string>>;
+        global: Set<string>;
+    } | null = null;
+
+    /** Valeur ENV du fichier BO ramenée à la liste du rapport ('' si vide ou hors liste). */
+    private envOptionFichierBo(brut: string | null | undefined): string {
+        const texte = (brut ?? '').toString().trim();
+        if (!texte) {
+            return '';
+        }
+        const cle = this.normalizeReleveEnvKey(texte).toUpperCase();
+        return this.envOptions.find(option => option.toUpperCase() === cle) || '';
+    }
+
+    private static cleEnvLigne(agency: string, service: string, country: string): string {
+        return [agency, service, country].map(v => (v || '').toString().trim().toUpperCase()).join('|');
+    }
+
+    /** Environnements présents dans les transactions BO, par agence/service/pays, par service et au total. */
+    private indexerEnvironnementsFichierBo() {
+        const datasets = this.getDetailDatasets();
+        const cached = this.envFichierBoCache;
+        if (cached && cached.source === datasets) {
+            return cached;
+        }
+        const parLigne = new Map<string, Set<string>>();
+        const parService = new Map<string, Set<string>>();
+        const global = new Set<string>();
+        const ajouter = (map: Map<string, Set<string>>, cle: string, env: string) => {
+            let set = map.get(cle);
+            if (!set) {
+                set = new Set<string>();
+                map.set(cle, set);
+            }
+            set.add(env);
+        };
+        const lire = (record: Record<string, string> | undefined) => {
+            if (!record) {
+                return;
+            }
+            const env = this.envOptionFichierBo(
+                this.pickRecordField(record, ReconciliationReportComponent.BO_FIELD_KEYS.env)
+            );
+            if (!env) {
+                return;
+            }
+            const info = this.readBoInfo(record);
+            ajouter(parLigne, ReconciliationReportComponent.cleEnvLigne(info.agency, info.service, info.country), env);
+            ajouter(parService, (info.service || '').trim().toUpperCase(), env);
+            global.add(env);
+        };
+        datasets.filteredMatches.forEach(match => lire(match?.boData));
+        datasets.filteredBoOnly.forEach(lire);
+        datasets.filteredMismatches.forEach(lire);
+        this.envFichierBoCache = { source: datasets, parLigne, parService, global };
+        return this.envFichierBoCache;
+    }
+
+    /**
+     * Renseigne l'environnement des lignes du rapport à partir de la colonne ENV du fichier BO :
+     * celui de l'agence/service/pays, sinon du service (lignes Multiagence), sinon du fichier.
+     * Plusieurs environnements au premier niveau trouvé : ambigu, la ligne reste à choisir.
+     * Une ligne qui a déjà un environnement (base, saisie) n'est pas modifiée.
+     */
+    private appliquerEnvironnementFichierBo(rows: ReconciliationReportData[] | null | undefined): void {
+        if (!rows?.length) {
+            return;
+        }
+        const index = this.indexerEnvironnementsFichierBo();
+        if (index.global.size === 0) {
+            return;
+        }
+        for (const row of rows) {
+            // Ligne enregistrée (id) : l'environnement est celui de la base.
+            if (!row || row.id || row.__envFichierBo || (row.env || '').trim() !== '') {
+                continue;
+            }
+            const service = (row.service || '').trim().toUpperCase();
+            const candidats =
+                index.parLigne.get(ReconciliationReportComponent.cleEnvLigne(row.agency, row.service, row.country))
+                ?? index.parService.get(service)
+                ?? index.global;
+            if (candidats.size === 1) {
+                row.env = candidats.values().next().value as string;
+                row.__envFichierBo = true;
+            }
+        }
+    }
+
+    /** Environnement de la ligne venant du fichier BO ('' : à demander à l'utilisateur). */
+    private envConnuDuFichierBo(item: ReconciliationReportData): string {
+        return item?.__envFichierBo ? this.envOptionFichierBo(item.env) : '';
+    }
 
     private static normalizeFieldKey(key: string): string {
         return (key || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s_-]+/g, '');
@@ -7929,7 +8035,9 @@ reportData: ReconciliationReportData[] = [];
             const dateB = new Date(b.date).getTime();
             return dateB - dateA; // Décroissant (plus récent en premier)
         });
-        
+
+        this.appliquerEnvironnementFichierBo(this.reportData);
+
         // Mettre à jour la pagination après génération des données
         this.updatePagination();
 
@@ -10747,25 +10855,31 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        // 1) Sélectionner l'environnement pour cette ligne
-        const envOptions = this.envOptions;
-        const itemEnvNorm = this.normalizeReleveEnvKey(item.env);
-        const currentEnv = envOptions.includes(itemEnvNorm)
-            ? itemEnvNorm
-            : (envOptions.includes(this.normalizeReleveEnvKey(this.releveEnv))
-                  ? this.normalizeReleveEnvKey(this.releveEnv)
-                  : 'TOTAL');
-        const selectedEnv = await this.popupService.showSelectInput(
-            this.translateKey('RPT.ticket.envMessage'),
-            this.translateKey('RPT.ticket.envLabel'),
-            envOptions,
-            currentEnv
-        );
-        if (!selectedEnv) {
-            // Annulation du choix => on annule la sauvegarde
-            return;
+        // 1) Environnement : celui du fichier BO (colonne ENV), sinon demandé pour cette ligne
+        this.appliquerEnvironnementFichierBo([item]);
+        const envFichierBo = this.envConnuDuFichierBo(item);
+        if (envFichierBo) {
+            item.env = envFichierBo;
+        } else {
+            const envOptions = this.envOptions;
+            const itemEnvNorm = this.normalizeReleveEnvKey(item.env);
+            const currentEnv = envOptions.includes(itemEnvNorm)
+                ? itemEnvNorm
+                : (envOptions.includes(this.normalizeReleveEnvKey(this.releveEnv))
+                      ? this.normalizeReleveEnvKey(this.releveEnv)
+                      : 'TOTAL');
+            const selectedEnv = await this.popupService.showSelectInput(
+                this.translateKey('RPT.ticket.envMessage'),
+                this.translateKey('RPT.ticket.envLabel'),
+                envOptions,
+                currentEnv
+            );
+            if (!selectedEnv) {
+                // Annulation du choix => on annule la sauvegarde
+                return;
+            }
+            item.env = selectedEnv;
         }
-        item.env = selectedEnv;
 
         // 2) Confirmation finale de la sauvegarde
         const message = this.translateKey('RPT.row.saveConfirm', {
@@ -11078,23 +11192,39 @@ reportData: ReconciliationReportData[] = [];
             return;
         }
 
-        // Sélectionner l'environnement à appliquer à toutes les lignes
-        const envOptions = this.envOptions;
-        const releveNorm = this.normalizeReleveEnvKey(this.releveEnv);
-        const defaultEnvAll = envOptions.includes(releveNorm) ? releveNorm : 'TOTAL';
-        const selectedEnvAll = await this.popupService.showSelectInput(
-            this.translateKey('RPT.bulk.selectEnvMessage', { count: rowsSource.length }),
-            I18nService.t('RPT.msg.environnementPourToutesLesLignes'),
-            envOptions,
-            defaultEnvAll
-        );
-        if (!selectedEnvAll) {
-            // Annulation du choix d'environnement
-            return;
+        // Environnement : celui du fichier BO (colonne ENV) ; demandé seulement pour les lignes qui n'en ont pas
+        this.appliquerEnvironnementFichierBo(rowsSource);
+        const lignesSansEnv = rowsSource.filter(item => !this.envConnuDuFichierBo(item));
+        let selectedEnvAll = '';
+        if (lignesSansEnv.length > 0) {
+            const envOptions = this.envOptions;
+            const releveNorm = this.normalizeReleveEnvKey(this.releveEnv);
+            const defaultEnvAll = envOptions.includes(releveNorm) ? releveNorm : 'TOTAL';
+            const toutesSansEnv = lignesSansEnv.length === rowsSource.length;
+            const choix = await this.popupService.showSelectInput(
+                this.translateKey(
+                    toutesSansEnv ? 'RPT.bulk.selectEnvMessage' : 'RPT.bulk.selectEnvMessageSansEnv',
+                    { count: lignesSansEnv.length }
+                ),
+                toutesSansEnv
+                    ? I18nService.t('RPT.msg.environnementPourToutesLesLignes')
+                    : this.translateKey('RPT.ticket.envLabel'),
+                envOptions,
+                defaultEnvAll
+            );
+            if (!choix) {
+                // Annulation du choix d'environnement
+                return;
+            }
+            selectedEnvAll = choix;
         }
-        
+        const envDeLigne = new Map<ReconciliationReportData, string>(
+            rowsSource.map(item => [item, this.envConnuDuFichierBo(item) || selectedEnvAll])
+        );
+        const envsResume = Array.from(new Set(envDeLigne.values())).join(', ');
+
         const confirmed = await this.popupService.showConfirm(
-            I18nService.t('RPT.msg.confirmerLaSauvegardeDeLigneS', { p0: rowsSource.length, p1: selectedDate, p2: selectedEnvAll }), 
+            I18nService.t('RPT.msg.confirmerLaSauvegardeDeLigneS', { p0: rowsSource.length, p1: selectedDate, p2: envsResume }),
             I18nService.t('RPT.msg.confirmationDeSauvegardeEnMasse')
         );
         if (!confirmed) return;
@@ -11118,7 +11248,8 @@ reportData: ReconciliationReportData[] = [];
         };
         const prepared: Array<PreparedCreate | PreparedUpdate> = rowsSource.map((item) => {
             // Mettre à jour l'environnement sur l'item en mémoire
-            item.env = selectedEnvAll;
+            const envLigne = envDeLigne.get(item) || selectedEnvAll;
+            item.env = envLigne;
 
             const ecartBoHintPreRecalc = this.normalizeNumericValue(item.boOnly) || 0;
 
@@ -11128,7 +11259,7 @@ reportData: ReconciliationReportData[] = [];
                     sourceItem: item,
                     newPartnerOnly: this.normalizeNumericValue(item.partnerOnly),
                     newComment: (item.comment ?? '').toString(),
-                    env: selectedEnvAll,
+                    env: envLigne,
                     ecartBoHintPreRecalc
                 };
             }
@@ -11146,7 +11277,7 @@ reportData: ReconciliationReportData[] = [];
                     agency: recalculatedData.agency,
                     service: recalculatedData.service,
                     country: recalculatedData.country,
-                    env: selectedEnvAll,
+                    env: envLigne,
                     glpiId: recalculatedData.glpiId || '',
                     totalTransactions: recalculatedData.totalTransactions,
                     totalVolume: recalculatedData.totalVolume,
@@ -11265,7 +11396,7 @@ reportData: ReconciliationReportData[] = [];
                 skippedDuplicates += bulkConflicts.length - aFusionner.length;
                 // Données de la ligne source (p.sourceItem), qui porte toutes les modifications
                 const mergeOutcome = await this.putResult8RecBulk(
-                    aFusionner.map(c => ({ id: c.existing.id, item: c.prepared.sourceItem, env: selectedEnvAll }))
+                    aFusionner.map(c => ({ id: c.existing.id, item: c.prepared.sourceItem, env: envDeLigne.get(c.prepared.sourceItem) || selectedEnvAll }))
                 );
                 updatedCount += mergeOutcome.updated;
                 for (const c of aFusionner) {
