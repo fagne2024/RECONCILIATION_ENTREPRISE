@@ -61,6 +61,11 @@ export interface EcartBoSummaryPendingLine {
   date: string;
   statut: string;
   nombreTransactions: number;
+  /**
+   * Environnement lu dans la colonne ENV du fichier BO ('' = TOTAL) ;
+   * absent : la ligne prend l'ENV choisi à l'ouverture du résumé.
+   */
+  env?: string;
 }
 
 @Injectable({

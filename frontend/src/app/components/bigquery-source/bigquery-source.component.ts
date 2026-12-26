@@ -62,6 +62,8 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
    * clic ; les fichiers choisis remplissent les emplacements BO / partenaire de l'écran.
    */
   @Input() assisted = false;
+  /** Section repliée à l'ouverture (l'utilisateur la déplie au besoin). */
+  @Input() replieParDefaut = false;
 
   private destroy$ = new Subject<void>();
 
@@ -96,6 +98,7 @@ export class BigquerySourceComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.expanded = !this.replieParDefaut;
     if (this.driveDate) this.driveJour = this.driveDate;
     if (this.drivePays) this.drivePaysFiltre = this.drivePays.toUpperCase();
     this.refresh();

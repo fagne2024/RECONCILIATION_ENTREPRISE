@@ -22,6 +22,7 @@ import {
   TypeDecalage,
   TYPES_DECALAGE
 } from '../../utils/releve-totaux.util';
+import { lireEnvFichierBo } from '../../utils/ecart-bo-pending-lines.util';
 import { PopupService } from '../../services/popup.service';
 import { ReconciliationTabsService } from '../../services/reconciliation-tabs.service';
 import { ReconciliationService } from '../../services/reconciliation.service';
@@ -74,10 +75,15 @@ type SummaryGroupAccumulator = {
   service: string;
   pays: string;
   date: string;
+  /** ENV lu dans la colonne ENV du fichier BO ('' = TOTAL, null = non renseigné). */
+  env: string | null;
   recordCount: number;
   totalMontant: number;
   multiAgenceRecords?: Record<string, string>[];
 };
+
+/** Part des écarts dont le fichier BO indique l'ENV (colonne ENV), connue avant le choix de l'ENV. */
+type EnvFichierBoCouverture = 'tous' | 'partiel' | 'aucun' | 'inconnu';
 
 @Component({
   selector: 'app-ecart-bo-summary',
@@ -218,6 +224,8 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
   pendingEnvSelection = '';
   /** ENV appliqué aux lignes générées (réconciliation / pending) et défaut du formulaire Ajouter. */
   sessionDefaultEnvCode = '';
+  /** Écarts dont l'ENV est donné par le fichier BO : le choix ne vaut alors que pour les autres. */
+  envFichierBoCouverture: EnvFichierBoCouverture = 'inconnu';
   private pendingLinesBuffer: EcartBoSummaryPendingLine[] | null = null;
   private prefillBuffer: EcartBoSummaryPrefill | null = null;
   private selectionKeyCounter = 0;
@@ -274,26 +282,20 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
         if (pendingLines && pendingLines.length > 0) {
           this.pendingLinesBuffer = pendingLines;
           this.prefillBuffer = prefill;
-          this.awaitingEnvChoice = true;
-          this.pendingEnvSelection = this.sessionDefaultEnvCode || '';
-          this.cdr.markForCheck();
+          this.demanderEnvOuCharger(this.couvertureEnvLignes(pendingLines));
           return;
         }
         if (response) {
           this.response = this.slimResponseForEcarts(response);
           this.prefillBuffer = prefill;
-          this.awaitingEnvChoice = true;
-          this.pendingEnvSelection = this.sessionDefaultEnvCode || '';
-          this.cdr.markForCheck();
+          this.demanderEnvOuCharger(prefill ? 'inconnu' : this.couvertureEnvReponse(this.response));
           return;
         }
         const responseFromTabs = this.buildResponseFromTabsService();
         if (responseFromTabs) {
           this.response = this.slimResponseForEcarts(responseFromTabs);
           this.prefillBuffer = prefill;
-          this.awaitingEnvChoice = true;
-          this.pendingEnvSelection = this.sessionDefaultEnvCode || '';
-          this.cdr.markForCheck();
+          this.demanderEnvOuCharger(prefill ? 'inconnu' : this.couvertureEnvReponse(this.response));
           return;
         }
         this.loadSavedSummaryData();
@@ -309,6 +311,57 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
         }
       })
     );
+  }
+
+  /**
+   * Toutes les lignes ont l'ENV du fichier BO : chargement direct, sans demander l'ENV.
+   * Sinon, panneau de choix (l'ENV choisi ne s'appliquera qu'aux lignes sans ENV).
+   */
+  private demanderEnvOuCharger(couverture: EnvFichierBoCouverture): void {
+    this.envFichierBoCouverture = couverture;
+    if (couverture === 'tous' && !this.prefillBuffer) {
+      this.pendingEnvSelection = this.sessionDefaultEnvCode || '';
+      this.confirmEnvAndLoadData();
+      return;
+    }
+    this.awaitingEnvChoice = true;
+    this.pendingEnvSelection = this.sessionDefaultEnvCode || '';
+    this.cdr.markForCheck();
+  }
+
+  private static couverture(avecEnv: number, total: number): EnvFichierBoCouverture {
+    if (total === 0) return 'inconnu';
+    if (avecEnv === 0) return 'aucun';
+    return avecEnv === total ? 'tous' : 'partiel';
+  }
+
+  private couvertureEnvLignes(lines: EcartBoSummaryPendingLine[]): EnvFichierBoCouverture {
+    return EcartBoSummaryComponent.couverture(lines.filter(l => l.env !== undefined).length, lines.length);
+  }
+
+  /** Écarts BO présents en mémoire ; résultats paginés (non chargés) : couverture inconnue. */
+  private couvertureEnvReponse(response: ReconciliationResponse | null): EnvFichierBoCouverture {
+    const records = [...(response?.boOnly ?? []), ...(response?.mismatches ?? [])];
+    const attendus = (response?.totalBoOnly ?? 0) + (response?.totalMismatches ?? 0);
+    if (records.length === 0 || response?.resultsPaginated || records.length < attendus) {
+      return 'inconnu';
+    }
+    return EcartBoSummaryComponent.couverture(
+      records.filter(r => lireEnvFichierBo(r) !== null).length,
+      records.length
+    );
+  }
+
+  /** Texte du panneau ENV quand le fichier BO indique l'ENV de tout ou partie des écarts. */
+  get envFichierBoHint(): string {
+    switch (this.envFichierBoCouverture) {
+      case 'partiel':
+        return I18nService.t('EBS.msg.envFichierBoPartiel');
+      case 'inconnu':
+        return I18nService.t('EBS.msg.envFichierBoSiPresent');
+      default:
+        return '';
+    }
   }
 
   get envPreloadHint(): string {
@@ -334,8 +387,9 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
       const lines = this.pendingLinesBuffer;
       this.pendingLinesBuffer = null;
       this.applyPendingLinesFromEcartBo(lines);
+      const envs = Array.from(new Set(this.summaryItems.map(item => item.envCode || I18nService.t('EBS.msg.tENonRenseigne'))));
       this.popupService.showSuccess(
-        I18nService.t('EBS.msg.ligneSPretesEnvUtilisezSauvegarder', { p0: lines.length, p1: this.sessionDefaultEnvCode || I18nService.t('EBS.msg.tENonRenseigne') })
+        I18nService.t('EBS.msg.ligneSPretesEnvUtilisezSauvegarder', { p0: lines.length, p1: envs.join(', ') || I18nService.t('EBS.msg.tENonRenseigne') })
       );
     } else if (this.response && prefill) {
       // Depuis /matches : ne pas agréger les milliers d'écarts BO — uniquement la ligne de correspondances.
@@ -365,8 +419,14 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** Lignes générées : env_code = choix session (vide = agrégat TOTAL côté relevé). */
-  private getEnvCodeForNewRows(): string | undefined {
+  /**
+   * Lignes générées : env_code = ENV du fichier BO s'il est connu, sinon choix session
+   * (vide = agrégat TOTAL côté relevé).
+   */
+  private getEnvCodeForNewRows(envFichierBo?: string | null): string | undefined {
+    if (envFichierBo !== undefined && envFichierBo !== null) {
+      return envFichierBo.trim() || undefined;
+    }
     const v = this.sessionDefaultEnvCode?.trim();
     return v || undefined;
   }
@@ -391,7 +451,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
       montant: line.montant ?? 0,
       statut: 'en cours' as const,
       env: defaultEnv as 'BO' | 'PARTENAIRE',
-      envCode: this.getEnvCodeForNewRows(),
+      envCode: this.getEnvCodeForNewRows(line.env),
       originalRecords: [],
       token: undefined
     } as EcartBoSummaryItem));
@@ -763,7 +823,8 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
     const date = getValue(record, BILINGUAL_COLUMN_ALIASES.date) || '';
     const montantStr = getValue(record, BILINGUAL_COLUMN_ALIASES.montant);
     const montant = montantStr ? parseFloat(montantStr.toString().replace(',', '.')) : 0;
-    const key = `${agence}|${service}|${pays}`;
+    const env = lireEnvFichierBo(record);
+    const key = `${agence}|${service}|${pays}|${env ?? '?'}`;
     const isMultiAgence = agence === 'multiAgence';
 
     let group = groupedByAgence.get(key);
@@ -773,6 +834,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
         service,
         pays,
         date,
+        env,
         recordCount: 0,
         totalMontant: 0,
         ...(isMultiAgence ? { multiAgenceRecords: [] } : {})
@@ -812,7 +874,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
             montant,
             statut: 'en cours',
             env: 'BO',
-            envCode: this.getEnvCodeForNewRows(),
+            envCode: this.getEnvCodeForNewRows(group.env),
             originalRecords: [],
             token: undefined
           } as EcartBoSummaryItem);
@@ -828,7 +890,7 @@ export class EcartBoSummaryComponent implements OnInit, OnDestroy {
           montant: group.totalMontant,
           statut: 'en cours',
           env: 'BO',
-          envCode: this.getEnvCodeForNewRows(),
+          envCode: this.getEnvCodeForNewRows(group.env),
           originalRecords: [],
           token: undefined
         } as EcartBoSummaryItem);

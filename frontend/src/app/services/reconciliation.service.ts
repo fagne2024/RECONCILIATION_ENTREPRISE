@@ -1118,6 +1118,7 @@ export class ReconciliationService implements OnInit, OnDestroy {
                     montant?: number;
                     statut?: string;
                     nombreTransactions?: number;
+                    env?: string | null;
                 }>;
             }>(`${this.apiUrl}/results/ecart-bo-summary-lines?sessionId=${encodeURIComponent(sessionId)}`));
 
@@ -1129,7 +1130,8 @@ export class ReconciliationService implements OnInit, OnDestroy {
                     date: String(line.date ?? ''),
                     montant: Number(line.montant) || 0,
                     statut: String(line.statut ?? 'EN_COURS'),
-                    nombreTransactions: Number(line.nombreTransactions) || 1
+                    nombreTransactions: Number(line.nombreTransactions) || 1,
+                    ...(line.env != null ? { env: String(line.env) } : {})
                 }));
                 this.ecartBoSummaryLinesCache.set(sessionId, lines);
                 return lines;

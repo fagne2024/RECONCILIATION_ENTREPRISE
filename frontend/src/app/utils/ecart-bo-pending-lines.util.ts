@@ -1,11 +1,34 @@
 import { EcartBoSummaryPendingLine } from '../services/ecart-bo-summary.service';
 import { BILINGUAL_COLUMN_ALIASES, getRecordValueByAliases } from './bilingual-column.util';
+import { RECONCILIATION_ENV_OPTIONS } from '../constants/reconciliation-env-options';
+
+/** Colonne ENV ajoutée par le modèle de traitement au fichier BO (ENV_COLUMN_NAME). */
+export const ECART_BO_ENV_ALIASES: readonly string[] = ['ENV', 'env', 'Environnement', 'Environment', 'env_code'];
+
+/**
+ * Environnement d'une transaction BO lu dans sa colonne ENV, ramené à la liste du résumé :
+ * '' pour TOTAL (agrégat, env_code vide), null si la colonne est absente, vide ou hors liste.
+ */
+export function lireEnvFichierBo(record: Record<string, string> | null | undefined): string | null {
+  if (!record) {
+    return null;
+  }
+  const brut = (getRecordValueByAliases(record, ECART_BO_ENV_ALIASES) || '').toString().trim().toUpperCase();
+  if (!brut) {
+    return null;
+  }
+  if (brut === 'TOTAL' || brut === 'T-E' || brut === 'TE') {
+    return '';
+  }
+  return RECONCILIATION_ENV_OPTIONS.find(option => option.toUpperCase() === brut) ?? null;
+}
 
 type GroupAccumulator = {
   agence: string;
   service: string;
   pays: string;
   date: string;
+  env: string | null;
   recordCount: number;
   totalMontant: number;
   multiAgenceRecords?: Record<string, string>[];
@@ -13,6 +36,7 @@ type GroupAccumulator = {
 
 /**
  * Agrège des enregistrements BO (boOnly + mismatches) en lignes prêtes pour ecart-bo-summary.
+ * Les transactions d'environnements différents (colonne ENV) donnent des lignes distinctes.
  */
 export function buildEcartBoPendingLinesFromRecords(
   records: Record<string, string>[]
@@ -26,7 +50,8 @@ export function buildEcartBoPendingLinesFromRecords(
     const date = getRecordValueByAliases(record, BILINGUAL_COLUMN_ALIASES.date) || '';
     const montantStr = getRecordValueByAliases(record, BILINGUAL_COLUMN_ALIASES.montant);
     const montant = montantStr ? parseFloat(String(montantStr).replace(',', '.')) : 0;
-    const key = `${agence}|${service}|${pays}`;
+    const env = lireEnvFichierBo(record);
+    const key = `${agence}|${service}|${pays}|${env ?? '?'}`;
     const isMultiAgence = agence === 'multiAgence';
 
     let group = grouped.get(key);
@@ -36,6 +61,7 @@ export function buildEcartBoPendingLinesFromRecords(
         service,
         pays,
         date,
+        env,
         recordCount: 0,
         totalMontant: 0,
         ...(isMultiAgence ? { multiAgenceRecords: [] } : {})
@@ -71,7 +97,8 @@ export function buildEcartBoPendingLinesFromRecords(
           date: date || new Date().toISOString().split('T')[0],
           montant,
           statut: 'EN_COURS',
-          nombreTransactions: 1
+          nombreTransactions: 1,
+          ...(group.env !== null ? { env: group.env } : {})
         });
       }
       continue;
@@ -84,7 +111,8 @@ export function buildEcartBoPendingLinesFromRecords(
       date: group.date || new Date().toISOString().split('T')[0],
       montant: group.totalMontant,
       statut: 'EN_COURS',
-      nombreTransactions: group.recordCount
+      nombreTransactions: group.recordCount,
+      ...(group.env !== null ? { env: group.env } : {})
     });
   }
 

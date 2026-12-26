@@ -20,6 +20,10 @@ public class ReconciliationEcartBoLinesService {
     private static final String[] PAYS_KEYS = {"Pays", "pays", "PAYS", "country", "Country", "GRX", "grx", "Pays provenance", "pays provenance"};
     private static final String[] DATE_KEYS = {"Date", "date", "DATE", "jour", "Jour", "JOUR", "dateTransaction", "DateTransaction", "Date opération", "dateOperation"};
     private static final String[] AMOUNT_KEYS = {"montant", "Montant", "MONTANT", "amount", "Amount", "AMOUNT", "volume", "Volume", "VOLUME"};
+    /** Colonne ENV ajoutée par le modèle de traitement au fichier BO. */
+    private static final String[] ENV_KEYS = {"ENV", "Environnement", "Environment", "env_code"};
+    /** Liste ENV du résumé (frontend : RECONCILIATION_ENV_OPTIONS) ; TOTAL = env_code vide. */
+    private static final List<String> ENV_OPTIONS = List.of("BET", "HT", "HUBAO", "TOP20", "GU3");
 
     public Map<String, Object> buildSummaryLines(
         List<Map<String, String>> boOnly,
@@ -55,6 +59,9 @@ public class ReconciliationEcartBoLinesService {
             line.put("montant", group.totalMontant);
             line.put("statut", "EN_COURS");
             line.put("nombreTransactions", group.recordCount);
+            if (group.env != null) {
+                line.put("env", group.env);
+            }
             lines.add(line);
         }
 
@@ -92,6 +99,9 @@ public class ReconciliationEcartBoLinesService {
         line.put("montant", montant);
         line.put("statut", "EN_COURS");
         line.put("nombreTransactions", 1);
+        if (group.env != null) {
+            line.put("env", group.env);
+        }
         return line;
     }
 
@@ -110,7 +120,8 @@ public class ReconciliationEcartBoLinesService {
         }
         String date = extractValue(record, DATE_KEYS);
         double montant = parseAmount(extractValue(record, AMOUNT_KEYS));
-        String key = agence + "|" + service + "|" + pays;
+        String env = lireEnv(record);
+        String key = agence + "|" + service + "|" + pays + "|" + (env != null ? env : "?");
         boolean isMultiAgence = "multiAgence".equals(agence);
 
         final String agenceFinal = agence;
@@ -123,6 +134,7 @@ public class ReconciliationEcartBoLinesService {
             created.service = serviceFinal;
             created.pays = paysFinal;
             created.date = dateFinal;
+            created.env = env;
             if (isMultiAgence) {
                 created.multiAgenceRecords = new ArrayList<>();
             }
@@ -138,6 +150,21 @@ public class ReconciliationEcartBoLinesService {
         if ((group.date == null || group.date.isBlank()) && date != null && !date.isBlank()) {
             group.date = date;
         }
+    }
+
+    /**
+     * ENV de la transaction lu dans la colonne ENV : "" pour TOTAL (agrégat),
+     * null si la colonne est absente, vide ou hors liste (l'ENV est alors choisi à l'écran).
+     */
+    static String lireEnv(Map<String, String> record) {
+        String brut = extractValue(record, ENV_KEYS).toUpperCase(Locale.ROOT);
+        if (brut.isEmpty()) {
+            return null;
+        }
+        if ("TOTAL".equals(brut) || "T-E".equals(brut) || "TE".equals(brut)) {
+            return "";
+        }
+        return ENV_OPTIONS.contains(brut) ? brut : null;
     }
 
     private static int countRecords(List<Map<String, String>> records) {
@@ -178,6 +205,8 @@ public class ReconciliationEcartBoLinesService {
         private String service;
         private String pays;
         private String date;
+        /** ENV du fichier BO ("" = TOTAL, null = non renseigné). */
+        private String env;
         private int recordCount;
         private double totalMontant;
         private List<Map<String, String>> multiAgenceRecords;

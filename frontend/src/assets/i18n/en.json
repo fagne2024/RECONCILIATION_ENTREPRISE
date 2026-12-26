@@ -2399,6 +2399,8 @@
     },
     "msg": {
       "donneesPretesLeFormulaireEcartBo": "Data ready. The D-1, D+1 offset form will be pre-filled; you can edit it and add the row.",
+      "envFichierBoPartiel": "The BO file gives the ENV of some of the gaps (ENV column): those rows keep it, the ENV chosen here only applies to the others.",
+      "envFichierBoSiPresent": "If the BO file has an ENV column, each row keeps its ENV; the ENV chosen here only applies to rows without one.",
       "ligneSPretesEnvUtilisezSauvegarder": "{{p0}} row(s) ready (ENV: {{p1}}). Use “Save” to store them.",
       "saisissezUnTokenPourRechercher": "❌ Enter a token to search.",
       "ligneSTrouveeSPourLe": "✅ {{p0}} row(s) found for the token.",

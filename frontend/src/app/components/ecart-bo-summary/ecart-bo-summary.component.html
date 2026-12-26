@@ -39,6 +39,9 @@
     <div class="env-preload-card">
       <h2 class="env-preload-title">{{ 'EBS.Environnementenv' | translate }}</h2>
       <p class="env-preload-text">{{ envPreloadHint }}</p>
+      <p *ngIf="envFichierBoHint" class="env-preload-text">
+        <i class="fas fa-info-circle" aria-hidden="true"></i> {{ envFichierBoHint }}
+      </p>
       <p class="env-preload-sub">
         {{ 'EBS.Sélectionnezlenvavantdechargerletableauilseraappliquéàchaquelignegénéréeetproposépardéfautdansleformulaireajouter' | translate }}
       </p>
