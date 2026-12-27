@@ -192,3 +192,37 @@ tr.disabled td {
   padding: 2px 8px;
   font-size: 12px;
 }
+
+.status.warn {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.em-notif {
+  td {
+    vertical-align: top;
+  }
+
+  select {
+    min-width: 120px;
+  }
+
+  .row-inline input[type="text"] {
+    min-width: 140px;
+  }
+}
+
+.em-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+  }
+}

@@ -84,6 +84,14 @@ public class RapportBoPartenaireMailService {
     /** Noms des clients par code agence (option « Noms des clients ») ; null dans les tests unitaires. */
     private final CodeAgenceClientService codesAgences;
 
+    /** Notifications de l'application (envois manuels) ; null dans les tests unitaires. */
+    private NotificationService notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifications(NotificationService notifications) {
+        this.notifications = notifications;
+    }
+
     /** Logo de l'application (icône « flèches circulaires » de ReconciliApp), lu une fois. */
     private volatile Image logoApplication;
 
@@ -166,7 +174,47 @@ public class RapportBoPartenaireMailService {
             .map(u -> u.getEmail())
             .filter(e -> e != null && !e.isBlank())
             .orElse(null);
-        return envoyerSansControle(req, username, replyTo);
+        // Rapport non clôturé : refus direct à l'écran, ce n'est pas un échec d'envoi à notifier.
+        verifierCloture(req);
+        int n;
+        try {
+            n = envoyerSansControle(req, username, replyTo);
+        } catch (RuntimeException e) {
+            if (notifications != null && !(e instanceof IllegalArgumentException)) {
+                notifications.notifier(NotificationService.CAT_RAPPORT_BO_PARTENAIRE, NotificationService.Evenement.ECHEC,
+                    "Rapport BO vs Partenaire non envoyé – " + perimetre(req),
+                    "Envoi manuel par " + username + " en échec : " + e.getMessage(),
+                    "/rapport-reconciliation-bo-partenaire", username);
+            }
+            throw e;
+        }
+        if (notifications != null) {
+            notifications.notifier(NotificationService.CAT_RAPPORT_BO_PARTENAIRE, NotificationService.Evenement.SUCCES,
+                "Rapport BO vs Partenaire envoyé – " + perimetre(req),
+                "Envoi manuel par " + username + " à " + n + " destinataire(s).",
+                "/rapport-reconciliation-bo-partenaire", username);
+        }
+        return n;
+    }
+
+    /**
+     * Le rapport n'est envoyé que si la réconciliation est terminée : chaque service doit avoir
+     * le statut « Validé & clôturé ». Lève une {@link IllegalArgumentException} sinon.
+     */
+    static void verifierCloture(RapportBoPartenaireEnvoiRequest req) {
+        if (req == null || req.getLignes() == null) return;
+        List<String> enCours = RapportBoPartenaireCalculService.servicesNonClotures(req.getLignes());
+        if (!enCours.isEmpty()) {
+            throw new IllegalArgumentException(messageNonCloture(enCours));
+        }
+    }
+
+    /** Message « rapport non envoyé » : services pas encore validés et clôturés (10 au plus cités). */
+    public static String messageNonCloture(List<String> enCours) {
+        String liste = String.join(", ", enCours.subList(0, Math.min(10, enCours.size())))
+            + (enCours.size() > 10 ? " (+" + (enCours.size() - 10) + ")" : "");
+        return "Le rapport n'est envoyé que lorsque la réconciliation est terminée (statut « Validé & clôturé »). "
+            + enCours.size() + " service(s) pas encore validé(s) et clôturé(s) : " + liste + ".";
     }
 
     /**
@@ -176,6 +224,7 @@ public class RapportBoPartenaireMailService {
      */
     public int envoyerSansControle(RapportBoPartenaireEnvoiRequest req, String emetteur, String replyTo) {
         validerContenu(req);
+        verifierCloture(req);
         appliquerNomsClients(req);
         List<String> a = adressesValides(developper(req.getDestinataires()), "destinataire");
         List<String> cc = adressesValides(developper(req.getCopie()), "copie");

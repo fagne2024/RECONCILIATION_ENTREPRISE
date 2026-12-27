@@ -1,0 +1,54 @@
+<div class="nb">
+  <button type="button" class="nb-trigger" (click)="basculer()" [class.open]="ouvert"
+          [attr.aria-expanded]="ouvert" aria-haspopup="dialog"
+          [attr.aria-label]="'NOTIF.ariaBell' | translate: { n: nonLues }">
+    <span class="nb-icon">
+      <i class="fas fa-bell"></i>
+      <span class="nb-badge" *ngIf="nonLues > 0">{{ nonLues > 99 ? '99+' : nonLues }}</span>
+    </span>
+  </button>
+
+  <div class="nb-panel" *ngIf="ouvert" role="dialog" [attr.aria-label]="'NOTIF.title' | translate">
+    <header class="nb-head">
+      <h3>{{ 'NOTIF.title' | translate }}</h3>
+      <button type="button" class="nb-link" (click)="toutLu()" [disabled]="nonLues === 0">
+        <i class="fas fa-check-double"></i> {{ 'NOTIF.markAllRead' | translate }}
+      </button>
+      <button type="button" class="nb-close" (click)="fermer()" [attr.aria-label]="'NOTIF.close' | translate">
+        <i class="fas fa-times"></i>
+      </button>
+    </header>
+    <div class="nb-tabs" role="tablist">
+      <button type="button" role="tab" [class.active]="!nonLuesSeulement" [attr.aria-selected]="!nonLuesSeulement" (click)="filtrer(false)">
+        {{ 'NOTIF.all' | translate }}
+      </button>
+      <button type="button" role="tab" [class.active]="nonLuesSeulement" [attr.aria-selected]="nonLuesSeulement" (click)="filtrer(true)">
+        {{ 'NOTIF.unread' | translate }}<ng-container *ngIf="nonLues > 0"> ({{ nonLues }})</ng-container>
+      </button>
+    </div>
+
+    <div class="nb-body">
+      <p class="nb-state" *ngIf="chargement && !notifications.length"><i class="fas fa-spinner fa-spin"></i> {{ 'NOTIF.loading' | translate }}</p>
+      <p class="nb-state" *ngIf="erreur">{{ 'NOTIF.loadError' | translate }}</p>
+      <p class="nb-state" *ngIf="!chargement && !erreur && !notifications.length">
+        <i class="fas fa-bell-slash"></i>
+        {{ (nonLuesSeulement ? 'NOTIF.emptyUnread' : 'NOTIF.empty') | translate }}
+      </p>
+      <ul class="nb-list" *ngIf="notifications.length">
+        <li *ngFor="let n of notifications; trackBy: trackById">
+          <button type="button" class="nb-item" [class.unread]="!n.lue" [ngClass]="'nb-item--' + n.niveau" (click)="ouvrir(n)">
+            <i class="fas nb-item-icon" [ngClass]="icone(n)" aria-hidden="true"></i>
+            <span class="nb-item-text">
+              <span class="nb-item-title">{{ n.titre }}</span>
+              <span class="nb-item-msg" *ngIf="n.message" [title]="n.message">{{ n.message }}</span>
+              <span class="nb-item-meta">
+                {{ ('NOTIF.category.' + n.categorie) | translate }} · {{ n.creeLe | date:'dd/MM/yyyy HH:mm' }}
+              </span>
+            </span>
+            <span class="nb-dot" *ngIf="!n.lue" [attr.aria-label]="'NOTIF.unreadOne' | translate"></span>
+          </button>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>

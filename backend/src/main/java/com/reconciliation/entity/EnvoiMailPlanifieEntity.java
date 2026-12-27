@@ -37,6 +37,8 @@ public class EnvoiMailPlanifieEntity {
     public static final String STATUT_ENVOYE = "ENVOYE";
     public static final String STATUT_VIDE = "VIDE";
     public static final String STATUT_ERREUR = "ERREUR";
+    /** Rapport non envoyé : réconciliation pas encore « Validé & clôturé » ; revérifié à intervalle régulier. */
+    public static final String STATUT_EN_ATTENTE = "EN_ATTENTE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -113,6 +115,21 @@ public class EnvoiMailPlanifieEntity {
 
     @Column(name = "dernier_message", length = 1000)
     private String dernierMessage;
+
+    /** Début de l'attente de clôture (null : aucun rapport en attente). */
+    @Column(name = "attente_depuis")
+    private LocalDateTime attenteDepuis;
+
+    /** Jour du créneau en attente (base de la période relative du rapport). */
+    @Column(name = "attente_jour")
+    private java.time.LocalDate attenteJour;
+
+    /** Dernière vérification / relance du rapport en attente (verrou entre instances). */
+    @Column(name = "derniere_relance")
+    private LocalDateTime derniereRelance;
+
+    @Column(name = "nb_relances", nullable = false)
+    private Integer nbRelances = 0;
 
     @Column(name = "cree_par", length = 255)
     private String creePar;

@@ -15,6 +15,7 @@ import {
   UtilisateurMail
 } from '../../services/envoi-mail-planifie.service';
 import { PopupService } from '../../services/popup.service';
+import { NotificationConfig, NotificationService } from '../../services/notification.service';
 import { LogoService } from '../../services/logo.service';
 import { ACCEPT_LOGO, convertirEnPng, logoAffichableDansRapport, preparerLogoRapport } from '../../utils/logo-rapport.util';
 
@@ -101,6 +102,12 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
   groupeEdite: GroupeForm | null = null;
   membreAjout = '';
 
+  /** Notifications de l'application par catégorie d'envoi de mail. */
+  notifConfigs: NotificationConfig[] = [];
+  notifModifiees = new Set<string>();
+  notifUtilisateurAjout: Record<string, string> = {};
+  readonly intervallesRelance = [5, 15, 30, 60, 120, 240, 480, 720, 1440];
+
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -109,7 +116,8 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
     private translate: TranslateService,
     private location: Location,
     private cdr: ChangeDetectorRef,
-    private logoService: LogoService
+    private logoService: LogoService,
+    private notificationService: NotificationService
   ) {}
 
   ngOnInit(): void {
@@ -120,6 +128,7 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
     });
     this.loadPartenaires();
     this.loadGroupes();
+    this.loadNotifications();
   }
 
   ngOnDestroy(): void {
@@ -350,7 +359,7 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
     })).subscribe({
       next: res => {
         if (res.statut === 'ENVOYE') this.popupService.showSuccess(res.message);
-        else if (res.statut === 'VIDE') this.popupService.showWarning(res.message);
+        else if (res.statut === 'VIDE' || res.statut === 'EN_ATTENTE') this.popupService.showWarning(res.message);
         else this.popupService.showError(res.message);
         this.load();
       },
@@ -630,7 +639,76 @@ export class ConfigurationEnvoisMailsComponent implements OnInit, OnDestroy {
   }
 
   statutClasse(statut: string | null): string {
-    return statut === 'ENVOYE' ? 'ok' : statut === 'ERREUR' ? 'ko' : '';
+    return statut === 'ENVOYE' ? 'ok' : statut === 'ERREUR' ? 'ko' : statut === 'EN_ATTENTE' ? 'warn' : '';
+  }
+
+  // ------------------------------------------------------------ Notifications
+
+  loadNotifications(): void {
+    this.notificationService.configurations().pipe(takeUntil(this.destroy$)).subscribe({
+      next: list => {
+        this.notifConfigs = (list || []).map(c => ({ ...c, utilisateurs: [...(c.utilisateurs || [])] }));
+        this.notifModifiees.clear();
+        this.cdr.markForCheck();
+      },
+      error: () => { /* réglage facultatif */ }
+    });
+  }
+
+  notifModifiee(c: NotificationConfig): void {
+    this.notifModifiees.add(c.categorie);
+  }
+
+  libelleIntervalle(minutes: number): string {
+    return minutes < 60
+      ? this.t('notif.minutes', { n: minutes })
+      : this.t('notif.hours', { n: minutes / 60 });
+  }
+
+  ajouterUtilisateurNotif(c: NotificationConfig): void {
+    const saisie = (this.notifUtilisateurAjout[c.categorie] || '').trim();
+    if (!saisie) return;
+    // Saisie d'un nom d'utilisateur ou de son adresse (suggestions).
+    const u = this.utilisateurs.find(x => x.username.toLowerCase() === saisie.toLowerCase()
+      || (x.email || '').toLowerCase() === saisie.toLowerCase());
+    const nom = u ? u.username : saisie;
+    if (!c.utilisateurs.includes(nom)) {
+      c.utilisateurs = [...c.utilisateurs, nom];
+      this.notifModifiee(c);
+    }
+    this.notifUtilisateurAjout[c.categorie] = '';
+  }
+
+  retirerUtilisateurNotif(c: NotificationConfig, nom: string): void {
+    c.utilisateurs = c.utilisateurs.filter(x => x !== nom);
+    this.notifModifiee(c);
+  }
+
+  enregistrerNotif(c: NotificationConfig): void {
+    this.busy = 'notif-' + c.categorie;
+    this.notificationService.modifierConfiguration(c.categorie, {
+      actif: c.actif,
+      surSucces: c.surSucces,
+      surEchec: c.surEchec,
+      surAttente: c.surAttente,
+      intervalleRelanceMinutes: c.intervalleRelanceMinutes,
+      versAdmins: c.versAdmins,
+      versDeclencheur: c.versDeclencheur,
+      utilisateurs: c.utilisateurs
+    }).pipe(takeUntil(this.destroy$), finalize(() => {
+      this.busy = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: maj => {
+        const i = this.notifConfigs.findIndex(x => x.categorie === maj.categorie);
+        if (i >= 0) this.notifConfigs[i] = { ...maj, utilisateurs: [...(maj.utilisateurs || [])] };
+        this.notifModifiees.delete(maj.categorie);
+        this.popupService.showSuccess(this.t('notif.saved'));
+        // L'intervalle de relance change la prochaine vérification affichée des envois en attente.
+        if (maj.attenteDisponible) this.load();
+      },
+      error: err => this.popupService.showError(this.errorMessage(err))
+    });
   }
 }
 

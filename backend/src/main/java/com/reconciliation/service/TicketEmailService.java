@@ -72,7 +72,7 @@ public class TicketEmailService {
                 + "\n\n--\nEnvoyé depuis ReconciliApp par " + username
                 + " le " + LocalDateTime.now().toString().replace('T', ' ').substring(0, 19);
         try {
-            emailService.sendClientVolumeAlertEmail(new ArrayList<>(to), new ArrayList<>(cc), objet, body);
+            emailService.sendTicketEmail(new ArrayList<>(to), new ArrayList<>(cc), objet, body);
         } catch (Exception e) {
             return new Result(502, Map.of("message", "E-mail non envoyé : " + e.getMessage(), "envoyes", 0));
         }

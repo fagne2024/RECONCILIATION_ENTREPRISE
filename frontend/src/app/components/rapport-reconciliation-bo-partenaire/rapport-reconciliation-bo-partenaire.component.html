@@ -61,9 +61,10 @@
         class="nav-btn secondary"
         (click)="ouvrirEnvoiRapport()"
         [disabled]="loading || !canExportPdf"
-        title="{{ 'RBP.mail.sendTitle' | translate }}"
+        [class.rrbp-send--blocked]="servicesNonCloturesEnvoi.length > 0"
+        [title]="(servicesNonCloturesEnvoi.length > 0 ? 'RBP.mail.notClosedTitle' : 'RBP.mail.sendTitle') | translate"
       >
-        <i class="fas fa-paper-plane"></i> {{ 'RBP.mail.send' | translate }}
+        <i class="fas" [ngClass]="servicesNonCloturesEnvoi.length > 0 ? 'fa-lock' : 'fa-paper-plane'"></i> {{ 'RBP.mail.send' | translate }}
       </button>
       <button type="button" class="nav-btn secondary" (click)="retourRapport()">
         <i class="fas fa-arrow-left"></i> {{ 'RBP.nav.backToReport' | translate }}

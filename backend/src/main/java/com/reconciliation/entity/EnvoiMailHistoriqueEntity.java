@@ -17,6 +17,8 @@ public class EnvoiMailHistoriqueEntity {
 
     public static final String DECLENCHEUR_AUTO = "AUTO";
     public static final String DECLENCHEUR_MANUEL = "MANUEL";
+    /** Nouvelle vérification d'un rapport en attente de clôture. */
+    public static final String DECLENCHEUR_RELANCE = "RELANCE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

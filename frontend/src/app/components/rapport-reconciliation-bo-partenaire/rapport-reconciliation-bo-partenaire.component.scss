@@ -1205,3 +1205,9 @@
     accent-color: var(--color-accent);
   }
 }
+
+/* Envoi bloqué : réconciliation pas encore « Validé & clôturé » (le clic explique pourquoi). */
+.nav-btn.rrbp-send--blocked {
+  opacity: 0.7;
+  border-style: dashed;
+}

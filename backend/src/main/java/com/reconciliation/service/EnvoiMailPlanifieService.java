@@ -55,6 +55,10 @@ public class EnvoiMailPlanifieService {
     static final int MAX_DESTINATAIRES = 50;
     static final int MAX_FILTRES = 200;
     private static final String EMETTEUR_AUTO = "Envoi automatique";
+    private static final String LIEN_CONFIGURATION = "/configuration/envois-mails";
+    private static final java.time.format.DateTimeFormatter FR_DATE = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final java.time.format.DateTimeFormatter FR_DATE_HEURE =
+        java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     /** Filtres du Rapport BO vs Partenaire (colonne {@code parametres}, JSON). */
     public static class ParametresRapport {
@@ -108,7 +112,12 @@ public class EnvoiMailPlanifieService {
         String dernierStatut,
         String dernierMessage,
         String creePar,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        /** Rapport en attente de clôture de la réconciliation (null : aucun). */
+        LocalDateTime attenteDepuis,
+        LocalDate attenteJour,
+        int nbRelances,
+        LocalDateTime prochaineRelance
     ) {}
 
     public record TypeEnvoi(String code, String libelle) {}
@@ -132,6 +141,7 @@ public class EnvoiMailPlanifieService {
     private final Result8RecRepository result8RecRepository;
     private final UserRepository userRepository;
     private final GroupeMailingService groupeService;
+    private final NotificationService notifications;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final boolean schedulerEnabled;
@@ -149,6 +159,7 @@ public class EnvoiMailPlanifieService {
         Result8RecRepository result8RecRepository,
         UserRepository userRepository,
         GroupeMailingService groupeService,
+        NotificationService notifications,
         JdbcTemplate jdbcTemplate,
         ObjectMapper objectMapper,
         @Value("${mail.planifie.scheduler-enabled:true}") boolean schedulerEnabled
@@ -160,6 +171,7 @@ public class EnvoiMailPlanifieService {
         this.result8RecRepository = result8RecRepository;
         this.userRepository = userRepository;
         this.groupeService = groupeService;
+        this.notifications = notifications;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.schedulerEnabled = schedulerEnabled;
@@ -304,6 +316,9 @@ public class EnvoiMailPlanifieService {
         e.setLibelle(libelle);
         e.setTypeEnvoi(type);
         e.setActif(req.actif == null || req.actif);
+        if (!Boolean.TRUE.equals(e.getActif())) {
+            terminerAttente(e);
+        }
         e.setFrequence(frequence);
         e.setHeureEnvoi(heure);
         e.setJoursSemaine(jours.isEmpty() ? null : String.join(",", jours.stream().map(String::valueOf).toList()));
@@ -320,9 +335,31 @@ public class EnvoiMailPlanifieService {
 
     // ------------------------------------------------------------------ exécution
 
-    /** Exécute un envoi pour le jour {@code jour} (période relative) et journalise le résultat. */
+    /**
+     * Exécute un envoi pour le jour {@code jour} (période relative) et journalise le résultat.
+     *
+     * <p>Le rapport n'est envoyé que si la réconciliation est terminée : chaque service doit être
+     * « Validé & clôturé ». Sinon l'envoi planifié passe en attente ({@code attente_depuis},
+     * {@code attente_jour}) : {@link #tick()} le revérifie à l'intervalle réglé dans les
+     * notifications (catégorie Rapport BO vs Partenaire), l'envoie dès la clôture et notifie à
+     * chaque vérification restée sans envoi. Un créneau suivant remplace l'attente en cours.</p>
+     */
     ResultatExecution executer(EnvoiMailPlanifieEntity e, String declencheur, String utilisateur, LocalDate jour) {
         LocalDateTime debut = LocalDateTime.now();
+        boolean manuel = EnvoiMailHistoriqueEntity.DECLENCHEUR_MANUEL.equals(declencheur);
+        boolean relance = EnvoiMailHistoriqueEntity.DECLENCHEUR_RELANCE.equals(declencheur);
+        LocalDateTime attenteAvant = e.getAttenteDepuis();
+        // Nouveau créneau automatique alors qu'un rapport précédent attend encore : il est abandonné.
+        if (!manuel && !relance && attenteAvant != null && e.getAttenteJour() != null && !e.getAttenteJour().equals(jour)) {
+            notifier(e, NotificationService.Evenement.ECHEC, "Rapport abandonné : " + e.getLibelle(),
+                "Le rapport du créneau du " + e.getAttenteJour().format(FR_DATE) + " n'a pas été envoyé : la réconciliation "
+                    + "n'a pas été validée et clôturée avant le créneau suivant (en attente depuis le "
+                    + attenteAvant.format(FR_DATE_HEURE) + ").", null);
+            terminerAttente(e);
+            attenteAvant = null;
+        }
+        int intervalle = notifications == null ? 60
+            : notifications.intervalleRelanceMinutes(NotificationService.CAT_RAPPORT_BO_PARTENAIRE);
         Periode periode = null;
         String statut;
         String message;
@@ -333,9 +370,15 @@ public class EnvoiMailPlanifieService {
             RapportBoPartenaireEnvoiRequest req = calculService.calculer(new RapportBoPartenaireCalculService.Perimetre(
                 p.pays, p.environnement, periode.debut(), periode.fin(), p.services, p.clients));
             req.setNomsClients(p.nomsClients);
+            List<String> enCours = req.getLignes() == null ? List.of()
+                : RapportBoPartenaireCalculService.servicesNonClotures(req.getLignes());
             if (req.getLignes() == null || req.getLignes().isEmpty()) {
                 statut = EnvoiMailPlanifieEntity.STATUT_VIDE;
                 message = "Aucune donnée de rapport sur la période : rien n'a été envoyé.";
+            } else if (!enCours.isEmpty()) {
+                statut = EnvoiMailPlanifieEntity.STATUT_EN_ATTENTE;
+                message = "Rapport non envoyé. " + RapportBoPartenaireMailService.messageNonCloture(enCours)
+                    + (manuel ? "" : " Nouvelle vérification dans " + intervalle + " min.");
             } else {
                 // Membres des groupes lus maintenant : une modification du groupe vaut pour cet envoi.
                 Destinataires dest = destinataires(decouper(e.getDestinataires()), decouper(e.getCopie()),
@@ -348,54 +391,118 @@ public class EnvoiMailPlanifieService {
                     .map(u -> u.getEmail())
                     .filter(m -> m != null && !m.isBlank())
                     .orElse(null);
-                String emetteur = EnvoiMailHistoriqueEntity.DECLENCHEUR_MANUEL.equals(declencheur) && utilisateur != null
-                    ? utilisateur : EMETTEUR_AUTO;
+                String emetteur = manuel && utilisateur != null ? utilisateur : EMETTEUR_AUTO;
                 nb = mailService.envoyerSansControle(req, emetteur, replyTo);
                 statut = EnvoiMailPlanifieEntity.STATUT_ENVOYE;
-                message = "Rapport envoyé à " + nb + " destinataire(s).";
+                message = "Rapport envoyé à " + nb + " destinataire(s)."
+                    + (attenteAvant != null && !manuel ? " Envoyé à la clôture de la réconciliation (en attente depuis le "
+                        + attenteAvant.format(FR_DATE_HEURE) + ")." : "");
             }
         } catch (RuntimeException ex) {
             log.warn("Envoi de mail automatique « {} » (id {}) en échec : {}", e.getLibelle(), e.getId(), ex.getMessage());
             statut = EnvoiMailPlanifieEntity.STATUT_ERREUR;
             message = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+            if (relance) message += " Nouvelle tentative dans " + intervalle + " min.";
         }
         message = message.length() > 1000 ? message.substring(0, 1000) : message;
+
+        // État d'attente de clôture.
+        if (EnvoiMailPlanifieEntity.STATUT_EN_ATTENTE.equals(statut) && !manuel) {
+            if (e.getAttenteDepuis() == null || !jour.equals(e.getAttenteJour())) {
+                e.setAttenteDepuis(debut);
+                e.setNbRelances(0);
+            } else {
+                e.setNbRelances((e.getNbRelances() == null ? 0 : e.getNbRelances()) + 1);
+            }
+            e.setAttenteJour(jour);
+            e.setDerniereRelance(debut);
+        } else if (EnvoiMailPlanifieEntity.STATUT_ERREUR.equals(statut) && relance) {
+            // Erreur pendant l'attente (SMTP…) : l'attente continue, nouvelle tentative à l'intervalle suivant.
+            e.setDerniereRelance(debut);
+            e.setNbRelances((e.getNbRelances() == null ? 0 : e.getNbRelances()) + 1);
+        } else if (!manuel || (EnvoiMailPlanifieEntity.STATUT_ENVOYE.equals(statut) && jour.equals(e.getAttenteJour()))) {
+            terminerAttente(e);
+        }
 
         e.setDernierEnvoiLe(debut);
         e.setDernierStatut(statut);
         e.setDernierMessage(message);
         repository.save(e);
 
-        EnvoiMailHistoriqueEntity h = new EnvoiMailHistoriqueEntity();
-        h.setEnvoiId(e.getId());
-        h.setLibelle(e.getLibelle());
-        h.setDeclencheur(declencheur);
-        h.setUtilisateur(utilisateur);
-        h.setDateDebut(periode == null ? null : periode.debut());
-        h.setDateFin(periode == null ? null : periode.fin());
-        h.setExecuteLe(debut);
-        h.setStatut(statut);
-        h.setNbDestinataires(nb);
-        h.setMessage(message);
-        historiqueRepository.save(h);
+        // Journal : les vérifications répétées d'un rapport toujours en attente n'y sont pas reprises.
+        boolean journaliser = !(relance && (EnvoiMailPlanifieEntity.STATUT_EN_ATTENTE.equals(statut)
+            || EnvoiMailPlanifieEntity.STATUT_ERREUR.equals(statut)));
+        LocalDate dateDebut = periode == null ? null : periode.debut();
+        LocalDate dateFin = periode == null ? null : periode.fin();
+        if (journaliser) {
+            EnvoiMailHistoriqueEntity h = new EnvoiMailHistoriqueEntity();
+            h.setEnvoiId(e.getId());
+            h.setLibelle(e.getLibelle());
+            h.setDeclencheur(declencheur);
+            h.setUtilisateur(utilisateur);
+            h.setDateDebut(dateDebut);
+            h.setDateFin(dateFin);
+            h.setExecuteLe(debut);
+            h.setStatut(statut);
+            h.setNbDestinataires(nb);
+            h.setMessage(message);
+            historiqueRepository.save(h);
+        }
         log.info("Envoi de mail automatique « {} » ({}) : {} – {}", e.getLibelle(), declencheur, statut, message);
-        return new ResultatExecution(statut, message, nb, h.getDateDebut(), h.getDateFin());
+
+        String periodeTexte = periode == null ? "" : " – " + periode.debut().format(FR_DATE)
+            + (periode.fin().equals(periode.debut()) ? "" : " au " + periode.fin().format(FR_DATE));
+        switch (statut) {
+            case EnvoiMailPlanifieEntity.STATUT_ENVOYE -> notifier(e, NotificationService.Evenement.SUCCES,
+                "Rapport envoyé : " + e.getLibelle() + periodeTexte, message, manuel ? utilisateur : null);
+            case EnvoiMailPlanifieEntity.STATUT_EN_ATTENTE -> {
+                // Envoi manuel refusé : l'administrateur voit déjà la raison à l'écran.
+                if (!manuel) {
+                    notifier(e, NotificationService.Evenement.ATTENTE, "Rapport non envoyé : " + e.getLibelle() + periodeTexte
+                        + (e.getNbRelances() != null && e.getNbRelances() > 0 ? " (relance " + e.getNbRelances() + ")" : ""),
+                        message, null);
+                }
+            }
+            case EnvoiMailPlanifieEntity.STATUT_VIDE -> notifier(e, NotificationService.Evenement.ECHEC,
+                "Rapport non envoyé (aucune donnée) : " + e.getLibelle() + periodeTexte, message, manuel ? utilisateur : null);
+            default -> notifier(e, NotificationService.Evenement.ECHEC,
+                "Échec de l'envoi : " + e.getLibelle() + periodeTexte, message, manuel ? utilisateur : null);
+        }
+        return new ResultatExecution(statut, message, nb, dateDebut, dateFin);
     }
 
-    /** Chaque minute : réserve et lance les créneaux dus, toutes entreprises confondues. */
+    private void notifier(EnvoiMailPlanifieEntity e, NotificationService.Evenement ev, String titre, String message, String utilisateur) {
+        if (notifications == null) return;
+        notifications.notifier(NotificationService.CAT_RAPPORT_BO_PARTENAIRE, ev, titre, message, LIEN_CONFIGURATION,
+            utilisateur != null ? utilisateur : e.getCreePar());
+    }
+
+    private static void terminerAttente(EnvoiMailPlanifieEntity e) {
+        e.setAttenteDepuis(null);
+        e.setAttenteJour(null);
+        e.setDerniereRelance(null);
+        e.setNbRelances(0);
+    }
+
+    /**
+     * Chaque minute : réserve et lance les créneaux dus, toutes entreprises confondues, puis les
+     * nouvelles vérifications des rapports en attente de clôture dont l'intervalle est écoulé.
+     */
     @Scheduled(cron = "${mail.planifie.check-cron:15 * * * * *}")
     public void tick() {
         if (!schedulerEnabled) return;
         List<Map<String, Object>> rows;
         try {
             rows = jdbcTemplate.queryForList(
-                "SELECT id, entreprise_id, frequence, heure_envoi, jours_semaine, jour_mois, dernier_creneau "
+                "SELECT id, entreprise_id, frequence, heure_envoi, jours_semaine, jour_mois, dernier_creneau, "
+                    + "attente_depuis, attente_jour, derniere_relance "
                     + "FROM envoi_mail_planifie WHERE actif = 1 AND supprime = 0");
         } catch (DataAccessException ex) {
             log.debug("Envois de mails automatiques : lecture impossible ({})", ex.getMessage());
             return;
         }
         LocalDateTime maintenant = LocalDateTime.now();
+        Map<Long, Integer> intervalles = new java.util.HashMap<>();
         for (Map<String, Object> row : rows) {
             Long id = ((Number) row.get("id")).longValue();
             Long entrepriseId = ((Number) row.get("entreprise_id")).longValue();
@@ -409,24 +516,52 @@ public class EnvoiMailPlanifieService {
             try {
                 creneau = PlanificationEnvoi.creneauDu(plan, maintenant);
             } catch (IllegalArgumentException ex) {
+                creneau = null;
+            }
+            if (creneau != null) {
+                int reserve = jdbcTemplate.update(
+                    "UPDATE envoi_mail_planifie SET dernier_creneau = ? WHERE id = ? AND entreprise_id = ? AND actif = 1 "
+                        + "AND supprime = 0 AND (dernier_creneau IS NULL OR dernier_creneau < ?)",
+                    Timestamp.valueOf(maintenant), id, entrepriseId, Timestamp.valueOf(creneau));
+                if (reserve == 1) {
+                    lancer(id, entrepriseId, EnvoiMailHistoriqueEntity.DECLENCHEUR_AUTO, creneau.toLocalDate());
+                }
                 continue;
             }
-            if (creneau == null) continue;
-            int reserve = jdbcTemplate.update(
-                "UPDATE envoi_mail_planifie SET dernier_creneau = ? WHERE id = ? AND entreprise_id = ? AND actif = 1 "
-                    + "AND supprime = 0 AND (dernier_creneau IS NULL OR dernier_creneau < ?)",
-                Timestamp.valueOf(maintenant), id, entrepriseId, Timestamp.valueOf(creneau));
-            if (reserve != 1) continue;
-            LocalDate jour = creneau.toLocalDate();
-            executor.submit(() -> {
+            // Rapport en attente de clôture : nouvelle vérification une fois l'intervalle écoulé.
+            if (row.get("attente_depuis") == null || row.get("attente_jour") == null) continue;
+            int minutes = intervalles.computeIfAbsent(entrepriseId, eid -> {
                 try {
-                    TenantContext.runAs(entrepriseId, () -> repository.findById(id).ifPresent(
-                        e -> executer(e, EnvoiMailHistoriqueEntity.DECLENCHEUR_AUTO, null, jour)));
+                    return TenantContext.callAs(eid,
+                        () -> notifications.intervalleRelanceMinutes(NotificationService.CAT_RAPPORT_BO_PARTENAIRE));
                 } catch (RuntimeException ex) {
-                    log.error("Envoi de mail automatique {} (entreprise {}) interrompu", id, entrepriseId, ex);
+                    return 60;
                 }
             });
+            LocalDateTime seuil = maintenant.minusMinutes(minutes);
+            LocalDateTime derniere = versDateHeure(row.get("derniere_relance"));
+            if (derniere != null && derniere.isAfter(seuil)) continue;
+            int reserve = jdbcTemplate.update(
+                "UPDATE envoi_mail_planifie SET derniere_relance = ? WHERE id = ? AND entreprise_id = ? AND actif = 1 "
+                    + "AND supprime = 0 AND attente_depuis IS NOT NULL AND (derniere_relance IS NULL OR derniere_relance <= ?)",
+                Timestamp.valueOf(maintenant), id, entrepriseId, Timestamp.valueOf(seuil));
+            if (reserve != 1) continue;
+            lancer(id, entrepriseId, EnvoiMailHistoriqueEntity.DECLENCHEUR_RELANCE, versDate(row.get("attente_jour")));
         }
+    }
+
+    private void lancer(Long id, Long entrepriseId, String declencheur, LocalDate jour) {
+        executor.submit(() -> {
+            try {
+                TenantContext.runAs(entrepriseId, () -> repository.findById(id).ifPresent(e -> {
+                    // L'attente a pu se terminer entre la lecture et l'exécution (envoi manuel, désactivation).
+                    if (EnvoiMailHistoriqueEntity.DECLENCHEUR_RELANCE.equals(declencheur) && e.getAttenteDepuis() == null) return;
+                    executer(e, declencheur, null, jour);
+                }));
+            } catch (RuntimeException ex) {
+                log.error("Envoi de mail automatique {} (entreprise {}) interrompu", id, entrepriseId, ex);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ utilitaires
@@ -447,7 +582,17 @@ public class EnvoiMailPlanifieService {
             GroupeMailingService.ids(e.getGroupesDestinataires()), GroupeMailingService.ids(e.getGroupesCopie()),
             e.getObjet(), e.getMessage(),
             lire(e.getParametres()), prochain, e.getDernierEnvoiLe(), e.getDernierStatut(), e.getDernierMessage(),
-            e.getCreePar(), e.getUpdatedAt());
+            e.getCreePar(), e.getUpdatedAt(),
+            e.getAttenteDepuis(), e.getAttenteJour(), e.getNbRelances() == null ? 0 : e.getNbRelances(),
+            prochaineRelance(e));
+    }
+
+    private LocalDateTime prochaineRelance(EnvoiMailPlanifieEntity e) {
+        if (e.getAttenteDepuis() == null || !Boolean.TRUE.equals(e.getActif())) return null;
+        int minutes = notifications == null ? 60
+            : notifications.intervalleRelanceMinutes(NotificationService.CAT_RAPPORT_BO_PARTENAIRE);
+        LocalDateTime base = e.getDerniereRelance() != null ? e.getDerniereRelance() : e.getAttenteDepuis();
+        return base.plusMinutes(minutes);
     }
 
     /** Destinataires effectifs : adresses saisies + membres des groupes, sans doublon (À prioritaire sur Cc). */
@@ -498,6 +643,14 @@ public class EnvoiMailPlanifieService {
 
     private static String texte(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    private static LocalDate versDate(Object valeur) {
+        if (valeur == null) return null;
+        if (valeur instanceof java.sql.Date d) return d.toLocalDate();
+        if (valeur instanceof LocalDate ld) return ld;
+        if (valeur instanceof Timestamp ts) return ts.toLocalDateTime().toLocalDate();
+        return LocalDate.parse(valeur.toString().substring(0, 10));
     }
 
     private static LocalDateTime versDateHeure(Object valeur) {

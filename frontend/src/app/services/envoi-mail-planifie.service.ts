@@ -37,11 +37,19 @@ export interface EnvoiMailPlanifie extends EnvoiMailRequest {
   id: number;
   prochainEnvoi: string | null;
   dernierEnvoiLe: string | null;
-  dernierStatut: 'ENVOYE' | 'VIDE' | 'ERREUR' | null;
+  dernierStatut: EnvoiMailStatut | null;
   dernierMessage: string | null;
   creePar: string | null;
   updatedAt: string | null;
+  /** Rapport en attente de clôture de la réconciliation (statut « Validé & clôturé » attendu). */
+  attenteDepuis: string | null;
+  attenteJour: string | null;
+  nbRelances: number;
+  prochaineRelance: string | null;
 }
+
+/** EN_ATTENTE : rapport non envoyé tant que la réconciliation n'est pas validée et clôturée. */
+export type EnvoiMailStatut = 'ENVOYE' | 'VIDE' | 'ERREUR' | 'EN_ATTENTE';
 
 export interface EnvoiMailOptions {
   types: { code: string; libelle: string }[];
@@ -57,18 +65,18 @@ export interface EnvoiMailHistorique {
   id: number;
   envoiId: number | null;
   libelle: string | null;
-  declencheur: 'AUTO' | 'MANUEL';
+  declencheur: 'AUTO' | 'MANUEL' | 'RELANCE';
   utilisateur: string | null;
   dateDebut: string | null;
   dateFin: string | null;
   executeLe: string;
-  statut: 'ENVOYE' | 'VIDE' | 'ERREUR';
+  statut: EnvoiMailStatut;
   nbDestinataires: number;
   message: string | null;
 }
 
 export interface EnvoiMailResultat {
-  statut: 'ENVOYE' | 'VIDE' | 'ERREUR';
+  statut: EnvoiMailStatut;
   message: string;
   destinataires: number;
   dateDebut: string | null;

@@ -40,6 +40,7 @@ import { AutocompleteInputComponent } from './components/shared/autocomplete-inp
 import { UsersComponent } from './components/users/users.component';
 import { AppRoutingModule } from './app-routing.module';
 import { SidebarComponent } from './components/sidebar/sidebar.component';
+import { NotificationBellComponent } from './components/notification-bell/notification-bell.component';
 import { ReconciliationService } from './services/reconciliation.service';
 import { Observable, of } from 'rxjs';
 import { LoginComponent } from './login/login.component';
@@ -143,6 +144,7 @@ registerLocaleData(localeEn, 'en');
     ],
     imports: [
         GroupesMailingPickerComponent,
+        NotificationBellComponent,
         BrowserModule,
         BrowserAnimationsModule,
         CommonModule,

@@ -39,8 +39,9 @@ class EnvoiMailPlanifieServiceTest {
     private final RapportBoPartenaireMailService mail = mock(RapportBoPartenaireMailService.class);
     private final UserRepository users = mock(UserRepository.class);
     private final GroupeMailingService groupes = mock(GroupeMailingService.class);
+    private final NotificationService notifications = mock(NotificationService.class);
     private final EnvoiMailPlanifieService service = new EnvoiMailPlanifieService(repository, historique, calcul, mail,
-        mock(Result8RecRepository.class), users, groupes, mock(JdbcTemplate.class), new ObjectMapper(), false);
+        mock(Result8RecRepository.class), users, groupes, notifications, mock(JdbcTemplate.class), new ObjectMapper(), false);
 
     private static EnvoiRequest requete() {
         EnvoiRequest r = new EnvoiRequest();
@@ -105,6 +106,7 @@ class EnvoiMailPlanifieServiceTest {
         RapportBoPartenaireEnvoiRequest rapport = new RapportBoPartenaireEnvoiRequest();
         Ligne l = new Ligne();
         l.setService("CASHIN");
+        l.setTraitement("Terminé");
         rapport.setLignes(List.of(l));
         when(calcul.calculer(any())).thenReturn(rapport);
         when(mail.envoyerSansControle(any(), anyString(), any())).thenReturn(3);
@@ -145,7 +147,9 @@ class EnvoiMailPlanifieServiceTest {
         assertThat(e.getGroupesCopie()).isEqualTo("8");
 
         RapportBoPartenaireEnvoiRequest rapport = new RapportBoPartenaireEnvoiRequest();
-        rapport.setLignes(List.of(new Ligne()));
+        Ligne terminee = new Ligne();
+        terminee.setTraitement("Terminé");
+        rapport.setLignes(List.of(terminee));
         when(calcul.calculer(any())).thenReturn(rapport);
         when(mail.envoyerSansControle(any(), anyString(), any())).thenReturn(3);
         e.setId(5L);
@@ -176,5 +180,42 @@ class EnvoiMailPlanifieServiceTest {
             LocalDate.of(2026, 12, 9));
         assertThat(erreur.statut()).isEqualTo(EnvoiMailPlanifieEntity.STATUT_ERREUR);
         assertThat(e.getDernierMessage()).isEqualTo("SMTP non configuré");
+    }
+
+    @Test
+    void rapportNonClotureEnAttentePuisEnvoyeALaRelanceSuivante() {
+        when(notifications.intervalleRelanceMinutes(NotificationService.CAT_RAPPORT_BO_PARTENAIRE)).thenReturn(30);
+        Ligne l = new Ligne();
+        l.setService("CASHIN");
+        l.setTraitement("En cours de clôture");
+        RapportBoPartenaireEnvoiRequest rapport = new RapportBoPartenaireEnvoiRequest();
+        rapport.setLignes(List.of(l));
+        when(calcul.calculer(any())).thenReturn(rapport);
+        EnvoiMailPlanifieEntity e = envoiEnregistre();
+        LocalDate jour = LocalDate.of(2026, 12, 9);
+
+        ResultatExecution attente = service.executer(e, EnvoiMailHistoriqueEntity.DECLENCHEUR_AUTO, null, jour);
+        assertThat(attente.statut()).isEqualTo(EnvoiMailPlanifieEntity.STATUT_EN_ATTENTE);
+        assertThat(attente.message()).contains("CASHIN").contains("30 min");
+        assertThat(e.getAttenteDepuis()).isNotNull();
+        assertThat(e.getAttenteJour()).isEqualTo(jour);
+        verify(mail, never()).envoyerSansControle(any(), anyString(), any());
+        verify(notifications).notifier(eq(NotificationService.CAT_RAPPORT_BO_PARTENAIRE),
+            eq(NotificationService.Evenement.ATTENTE), anyString(), anyString(), anyString(), eq("admin"));
+
+        // Relance encore en attente : pas de nouvelle ligne de journal, compteur incrémenté.
+        service.executer(e, EnvoiMailHistoriqueEntity.DECLENCHEUR_RELANCE, null, jour);
+        assertThat(e.getNbRelances()).isEqualTo(1);
+        verify(historique, org.mockito.Mockito.times(1)).save(any());
+
+        // Réconciliation clôturée : envoyé à la relance suivante, attente terminée.
+        l.setTraitement("Terminé");
+        when(mail.envoyerSansControle(any(), anyString(), any())).thenReturn(2);
+        ResultatExecution envoye = service.executer(e, EnvoiMailHistoriqueEntity.DECLENCHEUR_RELANCE, null, jour);
+        assertThat(envoye.statut()).isEqualTo(EnvoiMailPlanifieEntity.STATUT_ENVOYE);
+        assertThat(envoye.message()).contains("clôture");
+        assertThat(e.getAttenteDepuis()).isNull();
+        verify(notifications).notifier(eq(NotificationService.CAT_RAPPORT_BO_PARTENAIRE),
+            eq(NotificationService.Evenement.SUCCES), anyString(), anyString(), anyString(), eq("admin"));
     }
 }

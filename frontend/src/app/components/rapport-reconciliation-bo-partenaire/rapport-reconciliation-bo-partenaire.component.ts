@@ -391,6 +391,23 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
     return this.appState.hasCheckedAction(RapportReconciliationBoPartenaireComponent.ACCES_RAPPORT, 'envoyer_rapport');
   }
 
+  /**
+   * Règle d'envoi : le rapport n'est envoyé que si la réconciliation est terminée, c'est-à-dire si
+   * chaque service a le statut « Validé & clôturé » (traitement « Terminé »). Services qui ne le
+   * sont pas encore (vide : envoi possible). Le serveur applique la même règle.
+   */
+  get servicesNonCloturesEnvoi(): string[] {
+    const out: string[] = [];
+    for (const bloc of this.tableDisplayBlocks) {
+      for (const r of bloc.members) {
+        if (resolveTraitementKind(r.traitement) !== 'termine' && !out.includes(r.service)) {
+          out.push(r.service);
+        }
+      }
+    }
+    return out;
+  }
+
   get lignesRapportEnvoi(): RapportBoPartenaireLigne[] {
     const lignes: RapportBoPartenaireLigne[] = [];
     for (const bloc of this.tableDisplayBlocks) {
@@ -519,6 +536,12 @@ export class RapportReconciliationBoPartenaireComponent implements OnInit, OnDes
   async ouvrirEnvoiRapport(): Promise<void> {
     if (this.lignesRapportEnvoi.length === 0) {
       await this.popupService.showWarning(this.t('RBP.mail.noRows'));
+      return;
+    }
+    const enCours = this.servicesNonCloturesEnvoi;
+    if (enCours.length > 0) {
+      const liste = enCours.slice(0, 10).join(', ') + (enCours.length > 10 ? ` (+${enCours.length - 10})` : '');
+      await this.popupService.showWarning(this.t('RBP.mail.notClosed', { count: enCours.length, services: liste }));
       return;
     }
     const scope = this.perimetreEnvoi;

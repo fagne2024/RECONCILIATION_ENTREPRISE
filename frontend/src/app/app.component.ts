@@ -151,6 +151,11 @@ export class AppComponent implements OnInit {
     this.showSidebar = !this.isFullWidthPage;
   }
 
+  /** Barre du haut (cloche des notifications) : utilisateur d'entreprise connecté, hors pages plein écran. */
+  get showTopbar(): boolean {
+    return !this.isFullWidthPage && !!this.appState.getUsername() && !this.appState.isSuperAdmin();
+  }
+
   get showSidebarToggle(): boolean {
     return !this.isFullWidthPage;
   }

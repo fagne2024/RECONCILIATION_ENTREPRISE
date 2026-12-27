@@ -7059,7 +7059,9 @@
       "previewError": "Aperçu indisponible : {{message}}",
       "pdfError": "Impossible de générer le PDF : {{message}}",
       "allEnvs": "Tous les ENV",
-      "allCountries": "Tous les pays"
+      "allCountries": "Tous les pays",
+      "notClosed": "Le rapport n'est envoyé que lorsque la réconciliation est terminée (statut « Validé & clôturé »). {{count}} service(s) pas encore validé(s) et clôturé(s) : {{services}}.",
+      "notClosedTitle": "Envoi possible uniquement quand tous les services sont « Validé & clôturé »"
     }
   },
   "CIB": {
@@ -9456,7 +9458,8 @@
       "status": {
         "ENVOYE": "Envoyé",
         "VIDE": "Sans données",
-        "ERREUR": "Erreur"
+        "ERREUR": "Erreur",
+        "EN_ATTENTE": "En attente"
       },
       "runNow": "Envoyer maintenant",
       "activate": "Activer",
@@ -9483,7 +9486,40 @@
       "statusCol": "Statut",
       "errUnknown": "Erreur inattendue.",
       "nomsClients": "Noms des clients",
-      "nomsClientsHint": "Le détail par opérateur de jeu et le filtre Client affichent le nom configuré dans Configuration › Codes agences, ex. « XBET (RN245) »."
+      "nomsClientsHint": "Le détail par opérateur de jeu et le filtre Client affichent le nom configuré dans Configuration › Codes agences, ex. « XBET (RN245) ».",
+      "waitingSince": "En attente de clôture depuis le {{date}}",
+      "nextCheck": "prochaine vérification {{date}}",
+      "checksCount": "{{n}} relance(s)",
+      "triggerCheck": "Relance",
+      "notif": {
+        "title": "Notifications",
+        "subtitle": "Notifications de l'application (cloche) sur les mails envoyés : activez-les par type d'envoi, choisissez les événements notifiés, l'intervalle des relances d'un rapport non envoyé et qui les reçoit.",
+        "unavailable": "Réglage des notifications indisponible.",
+        "category": "Type d'envoi",
+        "enabled": "Actif",
+        "events": "Notifier",
+        "reminder": "Relance",
+        "recipients": "Destinataires",
+        "modifiedBy": "Modifié par {{user}} le {{date}}",
+        "onSuccess": "Mail envoyé",
+        "onFailure": "Échec / non envoyé",
+        "onPending": "Rapport en attente de clôture",
+        "reminderHint": "Le rapport non clôturé est revérifié à cet intervalle : envoyé dès la clôture, sinon une notification est envoyée.",
+        "toAdmins": "Administrateurs",
+        "toTrigger": "Auteur de l'envoi",
+        "addUser": "Ajouter un utilisateur",
+        "minutes": "Toutes les {{n}} min",
+        "hours": "Toutes les {{n}} h",
+        "saved": "Notifications enregistrées.",
+        "desc": {
+          "RAPPORT_BO_PARTENAIRE": "Envois manuels depuis l'écran et envois automatiques planifiés.",
+          "CONTROLE_INTERNE": "Mails de commentaires (contrôle interne BO vs Partenaire, rapports, banque, soldes).",
+          "RELANCE_RECO_BLOQUEE": "Relances quotidiennes de l'état des réconciliations.",
+          "ALERTE_VOLUME_CLIENT": "Alertes sur un nombre de transactions anormal.",
+          "TICKET": "Mails de ticket envoyés depuis les écrans de rapport et de banque.",
+          "SHAREPOINT": "Mails de fin de chargement des fichiers SharePoint."
+        }
+      }
     },
     "pays": {
       "title": "Pays",
@@ -10636,5 +10672,26 @@
     "doneKept": "{{count}} écart(s) gardé(s).",
     "doneNotFound": "{{count}} écart(s) non ajouté(s) : la ligne partenaire était déjà rapprochée.",
     "error": "La décision n'a pas pu être appliquée côté serveur. Les écrans d'écarts peuvent afficher l'ancien résultat : relancez la réconciliation si besoin."
+  },
+  "NOTIF": {
+    "title": "Notifications",
+    "ariaBell": "Notifications, {{n}} non lue(s)",
+    "markAllRead": "Tout marquer comme lu",
+    "close": "Fermer",
+    "all": "Toutes",
+    "unread": "Non lues",
+    "loading": "Chargement…",
+    "loadError": "Impossible de charger les notifications.",
+    "empty": "Aucune notification.",
+    "emptyUnread": "Aucune notification non lue.",
+    "unreadOne": "Non lue",
+    "category": {
+      "RAPPORT_BO_PARTENAIRE": "Rapport BO vs Partenaire",
+      "CONTROLE_INTERNE": "Commentaires et contrôle interne",
+      "RELANCE_RECO_BLOQUEE": "Relances des réconciliations bloquées",
+      "ALERTE_VOLUME_CLIENT": "Alertes volume par client",
+      "TICKET": "Tickets",
+      "SHAREPOINT": "Chargements SharePoint"
+    }
   }
 }

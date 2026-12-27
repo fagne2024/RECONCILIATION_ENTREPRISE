@@ -192,6 +192,15 @@ public class PermissionInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        // Notifications de l'utilisateur connecte (cloche) : chacun ne lit et ne marque que les
+        // siennes (filtre par nom d'utilisateur cote service) ; aucun module metier concerne.
+        if (isNotificationsPersonnellesPath(path)
+                && isAuthenticatedRequest()
+                && !isSuperAdminRequest()
+                && TenantContext.isSet()) {
+            return true;
+        }
+
         // Etape 5 : le module metier doit etre ACTIF pour l'entreprise de
         // l'utilisateur (403 cote backend sinon). L'annotation @RequiresModule,
         // si presente, prime ; sinon le module est resolu depuis le chemin HTTP
@@ -333,6 +342,13 @@ public class PermissionInterceptor implements HandlerInterceptor {
      */
     private boolean isGroupesMailingLecturePath(String path) {
         return path.equals("/api/groupes-mailing") || path.startsWith("/api/groupes-mailing?");
+    }
+
+    /** Notifications personnelles : /api/notifications et ses sous-chemins (lue, tout-lu, non-lues). */
+    private boolean isNotificationsPersonnellesPath(String path) {
+        return path.equals("/api/notifications")
+            || path.startsWith("/api/notifications/")
+            || path.startsWith("/api/notifications?");
     }
 
     private boolean isModelNormalisationPath(String path) {

@@ -50,6 +50,26 @@ body {
     }
 }
 
+.app-topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    height: 52px;
+    padding: 0 var(--space-6);
+    background-color: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+
+    // Barre latérale masquée : laisser la place au bouton d'ouverture (fixe, en haut à gauche).
+    &.app-topbar--sidebar-hidden {
+        padding-left: 56px;
+    }
+}
+
 .main-content.full-width {
     margin-left: 0;
     width: 100%;

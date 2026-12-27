@@ -45,7 +45,8 @@ class RapportBoPartenaireMailServiceTest {
     private static Ligne ligne(String service, double bo, double boVol, double part, double partVol, double ecN, double ecV) {
         Ligne l = new Ligne();
         l.setService(service);
-        l.setStatut("En validation");
+        l.setStatut("Validé & clôturé");
+        l.setTraitement("Terminé");
         l.setBoNombre(bo);
         l.setBoVolume(boVol);
         l.setPartenaireNombre(part);
@@ -277,6 +278,41 @@ class RapportBoPartenaireMailServiceTest {
             .isInstanceOf(ControleInterneAccessDeniedException.class);
         verify(emailService, never()).sendHtmlEmailWithAttachments(
             anyList(), anyList(), any(), anyString(), anyString(), anyString(), anyList(), anyList());
+    }
+
+    @Test
+    void envoiRefuseTantQueLaReconciliationNEstPasValideeEtCloturee() {
+        when(permissions.hasSubmenuActionPermission("agent", RapportBoPartenaireMailService.MODULE_ACCES, "envoyer_rapport"))
+            .thenReturn(true);
+        when(users.findByUsername("agent")).thenReturn(Optional.empty());
+        RapportBoPartenaireEnvoiRequest r = requete();
+        r.getLignes().get(1).setTraitement("En cours de validation");
+        r.getLignes().get(1).setStatut("En cours de validation");
+        assertThatThrownBy(() -> service.envoyer(r, "agent"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Validé & clôturé")
+            .hasMessageContaining("<script>alert(1)</script>");
+        // Même règle pour les envois automatiques.
+        assertThatThrownBy(() -> service.envoyerSansControle(r, "Envoi automatique", null))
+            .isInstanceOf(IllegalArgumentException.class);
+        verify(emailService, never()).sendHtmlEmailWithAttachments(
+            anyList(), anyList(), any(), anyString(), anyString(), anyString(), anyList(), anyList());
+    }
+
+    @Test
+    void libellesDeLEcranEnAnglaisSontReconnus() {
+        Ligne done = new Ligne();
+        done.setService("A");
+        done.setTraitement("Done");
+        done.setStatut("Validated & closed");
+        Ligne enCours = new Ligne();
+        enCours.setService("B");
+        enCours.setTraitement("Under closing");
+        enCours.setStatut("Under closing");
+        Ligne sansTraitement = new Ligne();
+        sansTraitement.setService("C");
+        assertThat(RapportBoPartenaireCalculService.servicesNonClotures(List.of(done, enCours, sansTraitement)))
+            .containsExactly("B", "C");
     }
 
     @Test

@@ -18514,6 +18514,8 @@ var fr_default = {
     },
     msg: {
       donneesPretesLeFormulaireEcartBo: "Donn\xE9es pr\xEAtes. Le formulaire D\xE9calage J-1, J+1 sera pr\xE9rempli ; vous pouvez modifier et ajouter la ligne.",
+      envFichierBoPartiel: "Le fichier BO indique l\u2019ENV d\u2019une partie des \xE9carts (colonne ENV) : ces lignes le reprennent, l\u2019ENV choisi ici ne s\u2019applique qu\u2019aux autres.",
+      envFichierBoSiPresent: "Si le fichier BO a une colonne ENV, chaque ligne reprend son ENV ; l\u2019ENV choisi ici ne s\u2019applique qu\u2019aux lignes sans ENV.",
       ligneSPretesEnvUtilisezSauvegarder: "{{p0}} ligne(s) pr\xEAtes (ENV : {{p1}}). Utilisez \xAB Sauvegarder \xBB pour enregistrer.",
       saisissezUnTokenPourRechercher: "\u274C Saisissez un token pour rechercher.",
       ligneSTrouveeSPourLe: "\u2705 {{p0}} ligne(s) trouv\xE9e(s) pour le token.",
@@ -23181,7 +23183,9 @@ Confirmez-vous ?`,
       previewError: "Aper\xE7u indisponible : {{message}}",
       pdfError: "Impossible de g\xE9n\xE9rer le PDF : {{message}}",
       allEnvs: "Tous les ENV",
-      allCountries: "Tous les pays"
+      allCountries: "Tous les pays",
+      notClosed: "Le rapport n'est envoy\xE9 que lorsque la r\xE9conciliation est termin\xE9e (statut \xAB Valid\xE9 & cl\xF4tur\xE9 \xBB). {{count}} service(s) pas encore valid\xE9(s) et cl\xF4tur\xE9(s) : {{services}}.",
+      notClosedTitle: "Envoi possible uniquement quand tous les services sont \xAB Valid\xE9 & cl\xF4tur\xE9 \xBB"
     }
   },
   CIB: {
@@ -25578,7 +25582,8 @@ Confirmez-vous ?`,
       status: {
         ENVOYE: "Envoy\xE9",
         VIDE: "Sans donn\xE9es",
-        ERREUR: "Erreur"
+        ERREUR: "Erreur",
+        EN_ATTENTE: "En attente"
       },
       runNow: "Envoyer maintenant",
       activate: "Activer",
@@ -25605,7 +25610,40 @@ Confirmez-vous ?`,
       statusCol: "Statut",
       errUnknown: "Erreur inattendue.",
       nomsClients: "Noms des clients",
-      nomsClientsHint: "Le d\xE9tail par op\xE9rateur de jeu et le filtre Client affichent le nom configur\xE9 dans Configuration \u203A Codes agences, ex. \xAB XBET (RN245) \xBB."
+      nomsClientsHint: "Le d\xE9tail par op\xE9rateur de jeu et le filtre Client affichent le nom configur\xE9 dans Configuration \u203A Codes agences, ex. \xAB XBET (RN245) \xBB.",
+      waitingSince: "En attente de cl\xF4ture depuis le {{date}}",
+      nextCheck: "prochaine v\xE9rification {{date}}",
+      checksCount: "{{n}} relance(s)",
+      triggerCheck: "Relance",
+      notif: {
+        title: "Notifications",
+        subtitle: "Notifications de l'application (cloche) sur les mails envoy\xE9s : activez-les par type d'envoi, choisissez les \xE9v\xE9nements notifi\xE9s, l'intervalle des relances d'un rapport non envoy\xE9 et qui les re\xE7oit.",
+        unavailable: "R\xE9glage des notifications indisponible.",
+        category: "Type d'envoi",
+        enabled: "Actif",
+        events: "Notifier",
+        reminder: "Relance",
+        recipients: "Destinataires",
+        modifiedBy: "Modifi\xE9 par {{user}} le {{date}}",
+        onSuccess: "Mail envoy\xE9",
+        onFailure: "\xC9chec / non envoy\xE9",
+        onPending: "Rapport en attente de cl\xF4ture",
+        reminderHint: "Le rapport non cl\xF4tur\xE9 est rev\xE9rifi\xE9 \xE0 cet intervalle : envoy\xE9 d\xE8s la cl\xF4ture, sinon une notification est envoy\xE9e.",
+        toAdmins: "Administrateurs",
+        toTrigger: "Auteur de l'envoi",
+        addUser: "Ajouter un utilisateur",
+        minutes: "Toutes les {{n}} min",
+        hours: "Toutes les {{n}} h",
+        saved: "Notifications enregistr\xE9es.",
+        desc: {
+          RAPPORT_BO_PARTENAIRE: "Envois manuels depuis l'\xE9cran et envois automatiques planifi\xE9s.",
+          CONTROLE_INTERNE: "Mails de commentaires (contr\xF4le interne BO vs Partenaire, rapports, banque, soldes).",
+          RELANCE_RECO_BLOQUEE: "Relances quotidiennes de l'\xE9tat des r\xE9conciliations.",
+          ALERTE_VOLUME_CLIENT: "Alertes sur un nombre de transactions anormal.",
+          TICKET: "Mails de ticket envoy\xE9s depuis les \xE9crans de rapport et de banque.",
+          SHAREPOINT: "Mails de fin de chargement des fichiers SharePoint."
+        }
+      }
     },
     pays: {
       title: "Pays",
@@ -26758,6 +26796,27 @@ Confirmez-vous ?`,
     doneKept: "{{count}} \xE9cart(s) gard\xE9(s).",
     doneNotFound: "{{count}} \xE9cart(s) non ajout\xE9(s) : la ligne partenaire \xE9tait d\xE9j\xE0 rapproch\xE9e.",
     error: "La d\xE9cision n'a pas pu \xEAtre appliqu\xE9e c\xF4t\xE9 serveur. Les \xE9crans d'\xE9carts peuvent afficher l'ancien r\xE9sultat : relancez la r\xE9conciliation si besoin."
+  },
+  NOTIF: {
+    title: "Notifications",
+    ariaBell: "Notifications, {{n}} non lue(s)",
+    markAllRead: "Tout marquer comme lu",
+    close: "Fermer",
+    all: "Toutes",
+    unread: "Non lues",
+    loading: "Chargement\u2026",
+    loadError: "Impossible de charger les notifications.",
+    empty: "Aucune notification.",
+    emptyUnread: "Aucune notification non lue.",
+    unreadOne: "Non lue",
+    category: {
+      RAPPORT_BO_PARTENAIRE: "Rapport BO vs Partenaire",
+      CONTROLE_INTERNE: "Commentaires et contr\xF4le interne",
+      RELANCE_RECO_BLOQUEE: "Relances des r\xE9conciliations bloqu\xE9es",
+      ALERTE_VOLUME_CLIENT: "Alertes volume par client",
+      TICKET: "Tickets",
+      SHAREPOINT: "Chargements SharePoint"
+    }
   }
 };
 

@@ -1,6 +1,7 @@
 package com.reconciliation.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -22,6 +23,43 @@ public class EmailService {
 
     @Value("${app.url:http://localhost:4200}")
     private String appUrl;
+
+    /**
+     * Notifications de l'application sur les mails envoyés (cloche) : null dans les tests unitaires.
+     * Les mails de compte (mot de passe, activation) ne sont pas suivis.
+     */
+    @Autowired(required = false)
+    @Lazy
+    private NotificationService notifications;
+
+    /**
+     * Exécute l'envoi et produit la notification de la catégorie (réussi / échec). L'exception
+     * d'envoi est relancée telle quelle : l'appelant garde son traitement d'erreur.
+     */
+    private void suivre(String categorie, String subject, List<String> to, List<String> cc, Runnable envoi) {
+        try {
+            envoi.run();
+        } catch (RuntimeException e) {
+            if (notifications != null) {
+                notifications.notifier(categorie, NotificationService.Evenement.ECHEC,
+                    "Échec d'envoi : " + (subject == null ? "" : subject),
+                    (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())
+                        + " — Destinataires : " + destinatairesTexte(to, cc),
+                    null, null);
+            }
+            throw e;
+        }
+        if (notifications != null) {
+            notifications.notifier(categorie, NotificationService.Evenement.SUCCES,
+                "Mail envoyé : " + (subject == null ? "" : subject),
+                "Destinataires : " + destinatairesTexte(to, cc), null, null);
+        }
+    }
+
+    private static String destinatairesTexte(List<String> to, List<String> cc) {
+        String a = to == null ? "" : String.join(", ", to);
+        return cc == null || cc.isEmpty() ? a : a + " | Cc : " + String.join(", ", cc);
+    }
 
     public String getLoginUrl() {
         String base = appUrl != null ? appUrl.trim() : "http://localhost:4200";
@@ -64,6 +102,10 @@ public class EmailService {
      * n'a pas pu partir (SMTP absent ou en erreur).
      */
     public void sendNotificationEmail(List<String> to, String subject, String body) {
+        suivre(NotificationService.CAT_SHAREPOINT, subject, to, List.of(), () -> envoyerNotification(to, subject, body));
+    }
+
+    private void envoyerNotification(List<String> to, String subject, String body) {
         if (fromEmail == null || fromEmail.trim().isEmpty()) {
             printToConsole(String.join(", ", to), subject, body);
             throw new IllegalStateException("SMTP non configuré (spring.mail.username vide) : copie imprimée dans la console du backend.");
@@ -84,6 +126,11 @@ public class EmailService {
         String subject,
         String body
     ) {
+        suivre(NotificationService.CAT_CONTROLE_INTERNE, subject, List.of(to), List.of(),
+            () -> envoyerControleInterne(to, subject, body));
+    }
+
+    private void envoyerControleInterne(String to, String subject, String body) {
         try {
             sendOrPrintConsole(to, subject, body, "contrôle interne");
             System.out.println("✅ E-mail contrôle interne envoyé à : " + to);
@@ -98,6 +145,11 @@ public class EmailService {
      * Lève une exception si l'e-mail n'a pas pu partir (SMTP absent ou en erreur).
      */
     public void sendRecoBlockingReminderEmail(List<String> to, List<String> cc, String subject, String body) {
+        suivre(NotificationService.CAT_RELANCE_RECO_BLOQUEE, subject, to, cc,
+            () -> envoyerRelanceReco(to, cc, subject, body));
+    }
+
+    private void envoyerRelanceReco(List<String> to, List<String> cc, String subject, String body) {
         if (fromEmail == null || fromEmail.trim().isEmpty()) {
             String recipients = String.join(", ", to) + (cc.isEmpty() ? "" : " | Cc : " + String.join(", ", cc));
             printToConsole(recipients, subject, body);
@@ -206,6 +258,16 @@ public class EmailService {
      * Lève une exception si l'e-mail n'a pas pu partir (SMTP absent ou en erreur).
      */
     public void sendClientVolumeAlertEmail(List<String> to, List<String> cc, String subject, String body) {
+        suivre(NotificationService.CAT_ALERTE_VOLUME_CLIENT, subject, to, cc,
+            () -> envoyerTexteAvecCopie(to, cc, subject, body));
+    }
+
+    /** Mail de ticket (écrans de rapport et de banque) : même format que l'alerte volume par client. */
+    public void sendTicketEmail(List<String> to, List<String> cc, String subject, String body) {
+        suivre(NotificationService.CAT_TICKET, subject, to, cc, () -> envoyerTexteAvecCopie(to, cc, subject, body));
+    }
+
+    private void envoyerTexteAvecCopie(List<String> to, List<String> cc, String subject, String body) {
         if (fromEmail == null || fromEmail.trim().isEmpty()) {
             String recipients = String.join(", ", to) + (cc.isEmpty() ? "" : " | Cc : " + String.join(", ", cc));
             printToConsole(recipients, subject, body);

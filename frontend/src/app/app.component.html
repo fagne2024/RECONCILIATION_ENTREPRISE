@@ -7,6 +7,10 @@
     </button>
     
     <main class="main-content" [class.full-width]="!showSidebar">
+        <!-- Barre du haut : notifications des envois de mails (cloche à droite) -->
+        <header class="app-topbar" *ngIf="showTopbar" [class.app-topbar--sidebar-hidden]="!showSidebar">
+            <app-notification-bell></app-notification-bell>
+        </header>
         <div class="page-content" [class.page-content--flush]="isFlushPage">
             <router-outlet></router-outlet>
         </div>

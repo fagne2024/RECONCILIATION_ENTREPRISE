@@ -225,6 +225,12 @@
                 <span class="status" [ngClass]="statutClasse(e.dernierStatut)">{{ ('CFG.envoisMails.status.' + e.dernierStatut) | translate }}</span>
                 <div class="muted">{{ e.dernierEnvoiLe | date:'dd/MM/yyyy HH:mm' }}</div>
                 <div class="msg" [title]="e.dernierMessage || ''">{{ e.dernierMessage }}</div>
+                <div class="muted" *ngIf="e.attenteDepuis">
+                  <i class="fas fa-hourglass-half"></i>
+                  {{ 'CFG.envoisMails.waitingSince' | translate: { date: (e.attenteDepuis | date:'dd/MM/yyyy HH:mm') } }}
+                  <ng-container *ngIf="e.prochaineRelance"> · {{ 'CFG.envoisMails.nextCheck' | translate: { date: (e.prochaineRelance | date:'dd/MM/yyyy HH:mm') } }}</ng-container>
+                  <ng-container *ngIf="e.nbRelances > 0"> · {{ 'CFG.envoisMails.checksCount' | translate: { n: e.nbRelances } }}</ng-container>
+                </div>
               </ng-container>
               <ng-template #jamais><span class="muted">{{ 'CFG.envoisMails.never' | translate }}</span></ng-template>
             </td>
@@ -453,6 +459,86 @@
     </div>
   </section>
 
+  <!-- Notifications de l'application sur les envois de mails -->
+  <section class="card wide">
+    <div class="card-head">
+      <i class="fas fa-bell"></i>
+      <div>
+        <h2>{{ 'CFG.envoisMails.notif.title' | translate }}</h2>
+        <p>{{ 'CFG.envoisMails.notif.subtitle' | translate }}</p>
+      </div>
+      <button type="button" class="icon-btn sm" (click)="loadNotifications()" [title]="'CFG.envoisMails.refresh' | translate">
+        <i class="fas fa-rotate"></i>
+      </button>
+    </div>
+    <p class="empty" *ngIf="!notifConfigs.length">{{ 'CFG.envoisMails.notif.unavailable' | translate }}</p>
+    <div class="tbl-wrap" *ngIf="notifConfigs.length">
+      <table class="tbl em-notif">
+        <thead>
+          <tr>
+            <th>{{ 'CFG.envoisMails.notif.category' | translate }}</th>
+            <th class="chk">{{ 'CFG.envoisMails.notif.enabled' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.notif.events' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.notif.reminder' | translate }}</th>
+            <th>{{ 'CFG.envoisMails.notif.recipients' | translate }}</th>
+            <th class="actions-col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let c of notifConfigs" [class.disabled]="!c.actif">
+            <td>
+              <b>{{ ('NOTIF.category.' + c.categorie) | translate }}</b>
+              <div class="muted">{{ ('CFG.envoisMails.notif.desc.' + c.categorie) | translate }}</div>
+              <div class="muted" *ngIf="c.modifiePar">{{ 'CFG.envoisMails.notif.modifiedBy' | translate: { user: c.modifiePar, date: (c.updatedAt | date:'dd/MM/yyyy HH:mm') } }}</div>
+            </td>
+            <td class="chk">
+              <input type="checkbox" [(ngModel)]="c.actif" [name]="'actif-' + c.categorie" (change)="notifModifiee(c)"
+                     [attr.aria-label]="'CFG.envoisMails.notif.enabled' | translate">
+            </td>
+            <td>
+              <label class="em-check"><input type="checkbox" [(ngModel)]="c.surSucces" [name]="'succes-' + c.categorie" [disabled]="!c.actif" (change)="notifModifiee(c)"> {{ 'CFG.envoisMails.notif.onSuccess' | translate }}</label>
+              <label class="em-check"><input type="checkbox" [(ngModel)]="c.surEchec" [name]="'echec-' + c.categorie" [disabled]="!c.actif" (change)="notifModifiee(c)"> {{ 'CFG.envoisMails.notif.onFailure' | translate }}</label>
+              <label class="em-check" *ngIf="c.attenteDisponible"><input type="checkbox" [(ngModel)]="c.surAttente" [name]="'attente-' + c.categorie" [disabled]="!c.actif" (change)="notifModifiee(c)"> {{ 'CFG.envoisMails.notif.onPending' | translate }}</label>
+            </td>
+            <td>
+              <ng-container *ngIf="c.attenteDisponible; else sansRelance">
+                <select [(ngModel)]="c.intervalleRelanceMinutes" [name]="'intervalle-' + c.categorie" (change)="notifModifiee(c)"
+                        [attr.aria-label]="'CFG.envoisMails.notif.reminder' | translate">
+                  <option *ngFor="let m of intervallesRelance" [ngValue]="m">{{ libelleIntervalle(m) }}</option>
+                </select>
+                <div class="muted">{{ 'CFG.envoisMails.notif.reminderHint' | translate }}</div>
+              </ng-container>
+              <ng-template #sansRelance><span class="muted">—</span></ng-template>
+            </td>
+            <td>
+              <label class="em-check"><input type="checkbox" [(ngModel)]="c.versAdmins" [name]="'admins-' + c.categorie" [disabled]="!c.actif" (change)="notifModifiee(c)"> {{ 'CFG.envoisMails.notif.toAdmins' | translate }}</label>
+              <label class="em-check"><input type="checkbox" [(ngModel)]="c.versDeclencheur" [name]="'decl-' + c.categorie" [disabled]="!c.actif" (change)="notifModifiee(c)"> {{ 'CFG.envoisMails.notif.toTrigger' | translate }}</label>
+              <div class="em-chips">
+                <span class="em-chip" *ngFor="let u of c.utilisateurs">
+                  {{ u }}
+                  <button type="button" (click)="retirerUtilisateurNotif(c, u)" [disabled]="!c.actif" [title]="'CFG.envoisMails.remove' | translate"><i class="fas fa-times"></i></button>
+                </span>
+              </div>
+              <div class="row-inline">
+                <input type="text" [name]="'user-' + c.categorie" [(ngModel)]="notifUtilisateurAjout[c.categorie]" list="em-notif-utilisateurs"
+                       [disabled]="!c.actif" (keydown.enter)="$event.preventDefault(); ajouterUtilisateurNotif(c)"
+                       [placeholder]="'CFG.envoisMails.notif.addUser' | translate">
+                <button type="button" class="btn ghost" (click)="ajouterUtilisateurNotif(c)" [disabled]="!c.actif"><i class="fas fa-plus"></i></button>
+              </div>
+            </td>
+            <td class="actions-col">
+              <button type="button" class="btn p" (click)="enregistrerNotif(c)" [disabled]="!notifModifiees.has(c.categorie) || busy === 'notif-' + c.categorie">
+                <i class="fas" [ngClass]="busy === 'notif-' + c.categorie ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                {{ 'CFG.envoisMails.save' | translate }}
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <datalist id="em-notif-utilisateurs"><option *ngFor="let u of utilisateurs" [value]="u.username">{{ u.email }}</option></datalist>
+    </div>
+  </section>
+
   <!-- Journal des envois -->
   <section class="card wide">
     <div class="card-head">
@@ -481,8 +567,8 @@
         <tbody>
           <tr *ngFor="let h of historique">
             <td>{{ h.executeLe | date:'dd/MM/yyyy HH:mm' }}</td>
-            <td>{{ (h.declencheur === 'AUTO' ? 'CFG.envoisMails.triggerAuto' : 'CFG.envoisMails.triggerManual') | translate }}
-              <div class="muted" *ngIf="h.declencheur !== 'AUTO' && h.utilisateur">{{ h.utilisateur }}</div></td>
+            <td>{{ ('CFG.envoisMails.trigger' + (h.declencheur === 'AUTO' ? 'Auto' : h.declencheur === 'RELANCE' ? 'Check' : 'Manual')) | translate }}
+              <div class="muted" *ngIf="h.declencheur === 'MANUEL' && h.utilisateur">{{ h.utilisateur }}</div></td>
             <td>{{ h.libelle || '—' }}</td>
             <td>
               <ng-container *ngIf="h.dateDebut; else sansPeriode">

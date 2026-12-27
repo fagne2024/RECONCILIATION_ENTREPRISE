@@ -7059,7 +7059,9 @@
       "previewError": "Preview unavailable: {{message}}",
       "pdfError": "Unable to generate the PDF: {{message}}",
       "allEnvs": "All ENVs",
-      "allCountries": "All countries"
+      "allCountries": "All countries",
+      "notClosed": "The report is only sent once the reconciliation is complete (status \"Validated & closed\"). {{count}} service(s) not validated and closed yet: {{services}}.",
+      "notClosedTitle": "Sending is only possible when every service is \"Validated & closed\""
     }
   },
   "CIB": {
@@ -9456,7 +9458,8 @@
       "status": {
         "ENVOYE": "Sent",
         "VIDE": "No data",
-        "ERREUR": "Error"
+        "ERREUR": "Error",
+        "EN_ATTENTE": "Pending"
       },
       "runNow": "Send now",
       "activate": "Activate",
@@ -9483,7 +9486,40 @@
       "statusCol": "Status",
       "errUnknown": "Unexpected error.",
       "nomsClients": "Client names",
-      "nomsClientsHint": "The breakdown by game operator and the Client filter show the name configured in Configuration › Agency codes, e.g. \"XBET (RN245)\"."
+      "nomsClientsHint": "The breakdown by game operator and the Client filter show the name configured in Configuration › Agency codes, e.g. \"XBET (RN245)\".",
+      "waitingSince": "Waiting for closing since {{date}}",
+      "nextCheck": "next check {{date}}",
+      "checksCount": "{{n}} reminder(s)",
+      "triggerCheck": "Reminder",
+      "notif": {
+        "title": "Notifications",
+        "subtitle": "In-app notifications (bell) about sent e-mails: enable them per send type, choose the notified events, the reminder interval for a report not sent yet and who receives them.",
+        "unavailable": "Notification settings unavailable.",
+        "category": "Send type",
+        "enabled": "Active",
+        "events": "Notify",
+        "reminder": "Reminder",
+        "recipients": "Recipients",
+        "modifiedBy": "Changed by {{user}} on {{date}}",
+        "onSuccess": "E-mail sent",
+        "onFailure": "Failed / not sent",
+        "onPending": "Report waiting for closing",
+        "reminderHint": "A report not closed yet is checked again at this interval: sent as soon as it is closed, otherwise a notification is sent.",
+        "toAdmins": "Administrators",
+        "toTrigger": "Sender",
+        "addUser": "Add a user",
+        "minutes": "Every {{n}} min",
+        "hours": "Every {{n}} h",
+        "saved": "Notifications saved.",
+        "desc": {
+          "RAPPORT_BO_PARTENAIRE": "Manual sends from the screen and scheduled automatic sends.",
+          "CONTROLE_INTERNE": "Comment e-mails (BO vs Partner internal control, reports, bank, balances).",
+          "RELANCE_RECO_BLOQUEE": "Daily reminders from the reconciliation status page.",
+          "ALERTE_VOLUME_CLIENT": "Alerts on an abnormal number of transactions.",
+          "TICKET": "Ticket e-mails sent from the report and bank screens.",
+          "SHAREPOINT": "End-of-load e-mails for SharePoint files."
+        }
+      }
     },
     "pays": {
       "title": "Countries",
@@ -10636,5 +10672,26 @@
     "doneKept": "{{count}} difference(s) kept.",
     "doneNotFound": "{{count}} difference(s) not added: the partner row was already matched.",
     "error": "The decision could not be applied on the server. Difference screens may show the previous result: run the reconciliation again if needed."
+  },
+  "NOTIF": {
+    "title": "Notifications",
+    "ariaBell": "Notifications, {{n}} unread",
+    "markAllRead": "Mark all as read",
+    "close": "Close",
+    "all": "All",
+    "unread": "Unread",
+    "loading": "Loading…",
+    "loadError": "Unable to load notifications.",
+    "empty": "No notifications.",
+    "emptyUnread": "No unread notifications.",
+    "unreadOne": "Unread",
+    "category": {
+      "RAPPORT_BO_PARTENAIRE": "BO vs Partner report",
+      "CONTROLE_INTERNE": "Comments and internal control",
+      "RELANCE_RECO_BLOQUEE": "Blocked reconciliation reminders",
+      "ALERTE_VOLUME_CLIENT": "Client volume alerts",
+      "TICKET": "Tickets",
+      "SHAREPOINT": "SharePoint loads"
+    }
   }
 }

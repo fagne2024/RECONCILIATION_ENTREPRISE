@@ -494,6 +494,36 @@ public class RapportBoPartenaireCalculService {
         return "none";
     }
 
+    /**
+     * Règle d'envoi du rapport : il n'est envoyé que si le traitement de chaque service est
+     * « Terminé », c'est-à-dire si son statut est « Validé & clôturé ». Retourne les services qui
+     * ne le sont pas encore (liste vide : rapport envoyable). Accepte les libellés envoyés par
+     * l'écran (français ou anglais) comme les valeurs brutes calculées par le serveur.
+     */
+    public static List<String> servicesNonClotures(List<RapportBoPartenaireEnvoiRequest.Ligne> lignes) {
+        List<String> out = new ArrayList<>();
+        if (lignes == null) return out;
+        for (RapportBoPartenaireEnvoiRequest.Ligne l : lignes) {
+            if (l == null || estValideEtCloture(l.getTraitement(), l.getStatut())) continue;
+            String service = l.getService() == null || l.getService().isBlank() ? "—" : l.getService().trim();
+            if (!out.contains(service)) out.add(service);
+        }
+        return out;
+    }
+
+    static boolean estValideEtCloture(String traitement, String statut) {
+        if ("termine".equals(traitementKind(traitement))) return true;
+        String t = sansAccents(traitement);
+        if ("done".equals(t) || "completed".equals(t)) return true;
+        String s = sansAccents(statut);
+        return "valide & cloture".equals(s) || "validated & closed".equals(s);
+    }
+
+    private static String sansAccents(String v) {
+        if (v == null) return "";
+        return Normalizer.normalize(v.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+    }
+
     /** Libellé de la colonne Statut (français, comme l'écran). */
     static String statutFromTraitement(String traitement) {
         return switch (traitementKind(traitement)) {

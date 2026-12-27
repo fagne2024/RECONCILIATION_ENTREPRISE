@@ -42,7 +42,7 @@ class TicketEmailServiceTest {
         ArgumentCaptor<List<String>> cc = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(email).sendClientVolumeAlertEmail(to.capture(), cc.capture(), subject.capture(), body.capture());
+        verify(email).sendTicketEmail(to.capture(), cc.capture(), subject.capture(), body.capture());
         assertEquals(List.of("a@x.com"), to.getValue());
         assertEquals(List.of("b@x.com"), cc.getValue());
         assertFalse(subject.getValue().contains("\n"));
@@ -58,18 +58,18 @@ class TicketEmailServiceTest {
         assertEquals(400, service.send(request(List.of(), List.of("b@x.com"), "o", "m"), "agent", "d").status());
         assertEquals(401, service.send(request(List.of("a@x.com"), null, "o", "m"), null, "d").status());
         assertEquals(400, service.send(request(List.of("a@x.com"), null, "o", "  "), "agent", "d").status());
-        verify(email, never()).sendClientVolumeAlertEmail(anyList(), anyList(), anyString(), anyString());
+        verify(email, never()).sendTicketEmail(anyList(), anyList(), anyString(), anyString());
     }
 
     @Test
     void objetParDefautEtEchecSmtpRenvoie502() {
         EmailService email = mock(EmailService.class);
         doThrow(new IllegalStateException("SMTP")).when(email)
-                .sendClientVolumeAlertEmail(anyList(), anyList(), any(), anyString());
+                .sendTicketEmail(anyList(), anyList(), any(), anyString());
         TicketEmailService service = new TicketEmailService(email, null);
 
         assertEquals(502, service.send(request(List.of("a@x.com"), null, "", "m"), "agent", "Opération bancaire en suspens").status());
-        verify(email).sendClientVolumeAlertEmail(anyList(), anyList(), org.mockito.ArgumentMatchers.eq("Opération bancaire en suspens"), anyString());
+        verify(email).sendTicketEmail(anyList(), anyList(), org.mockito.ArgumentMatchers.eq("Opération bancaire en suspens"), anyString());
     }
 
     @Test
@@ -84,7 +84,7 @@ class TicketEmailServiceTest {
         assertEquals(200, service.send(request(List.of("groupe:3"), List.of("b@x.com", "c@x.com"), "o", "m"), "agent", "d").status());
         ArgumentCaptor<List<String>> to = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<List<String>> cc = ArgumentCaptor.forClass(List.class);
-        verify(email).sendClientVolumeAlertEmail(to.capture(), cc.capture(), anyString(), anyString());
+        verify(email).sendTicketEmail(to.capture(), cc.capture(), anyString(), anyString());
         assertEquals(List.of("a@x.com", "b@x.com"), to.getValue());
         assertEquals(List.of("c@x.com"), cc.getValue());
     }
